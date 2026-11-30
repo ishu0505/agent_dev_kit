@@ -76,7 +76,7 @@ footer { color: var(--muted); font-size: 14px; }
 
 <div class="wrap">
 <header>
-  <span class="eyebrow">agent_dev_kit 0.20.0 · any agent · any language</span>
+  <span class="eyebrow">agent_dev_kit 0.21.0 · any agent · any language</span>
   <h1>Agent Context Kit</h1>
   <p class="lede">Give any coding agent a map of a repo instead of the whole codebase. Decisions keep their reasons, conventions are written once, checks keep the docs true without anyone remembering to run them, and local learning docs teach people the architecture.</p>
 </header>
@@ -115,7 +115,9 @@ footer { color: var(--muted); font-size: 14px; }
       <tr><td>Refresh a portfolio entry</td><td><code>portfolio-update</code></td><td>Opt in per source repo. Wrap-up proposes site edits and asks before applying them.</td></tr>
       <tr><td>Update your README and other docs</td><td><code>repo-md-sync</code></td><td>Only when you ask. Lists the Markdown files people wrote with how much code changed since each; you pick the files, then approve each file's edits. Never commits</td></tr>
       <tr><td>Learn the system</td><td><code>learning-docs</code></td><td>Writes local <code>learning_docs/</code>; <code>learning-docs stale</code> refreshes only what changed</td></tr>
-      <tr><td>Learn the system by clicking</td><td><code>interactive-docs</code></td><td>Only when you name it. One HTML page per learning doc in <code>learning_docs/interactive_l_docs/</code>: clickable diagrams, step-through flows, database diagrams, a quiz. <code>interactive-docs sync</code> rebuilds the pages whose learning doc changed; once you have pages, <code>wrap-up</code> and <code>docs-sync</code> ask whether to sync the stale ones</td></tr>
+      <tr><td>Simulate the system's flows &amp; failures</td><td><code>orca</code> <span class="pill ok">NEW 0.21.0</span></td><td>Only when you name it (replaces <code>interactive-docs</code>). Compresses learning docs into one tabbed HTML simulator in <code>learning_docs/orca/index.html</code>: moving SVG packets, fact bubbles, live payload diffs, 🦡 Honey Badger chaos switches, and a quiz. <code>orca sync</code> refreshes it; <code>wrap-up</code> and <code>docs-sync</code> ask when stale</td></tr>
+      <tr><td>Mount sibling repos zero-copy</td><td><code>pod-add</code> <span class="pill ok">NEW 0.21.0</span></td><td>Only when you name it (<code>pod-add ../frontend ../ai-backend</code>, <code>pod-drop</code>, <code>pod-open codex</code>). Links repos in-place with zero copies and no <code>git worktree</code> drift, syncing <code>additionalDirectories</code> and <code>.code-workspace</code></td></tr>
+      <tr><td>Simulate flows across multiple repos</td><td><code>orca-pod</code> <span class="pill ok">NEW 0.21.0</span></td><td>Only when you name it. Connects <code>frontend</code>, <code>backend</code>, <code>ai-backend</code>, <code>infra</code>, etc. into one multi-repo swimlane simulation with HTTP/queue/SSE stream packets and <code>⚠️ Contract Mismatch</code> bubbles</td></tr>
       <tr><td>See how the system scales</td><td><code>arch-emulator</code></td><td>Only when you name it. Read only: what fills up first as load grows, latency per path, pros and cons of each tool, gaps, tests, and fixes (quick, medium, long term). A dated report and a page with a load slider in <code>learning_docs/architecture/</code></td></tr>
       <tr><td>Deeply understand a PR, feature, bug, file, learning doc or concept</td><td><code>force-learn</code></td><td>Only when you name it. Incremental teacher with open-ended/MCQ quizzes, links to <code>learning_docs/</code> for big-picture gaps, and a running checklist in <code>.agents/work/</code></td></tr>
       <tr><td>Same, in your own words (no MCQs)</td><td><code>force-learn-deep</code></td><td>Only when you name it. Free-recall (Feynman) mastery check: you explain in your own words, the agent pinpoints gaps and edge cases, links <code>learning_docs/</code>, and re-tests until every item is verified</td></tr>
@@ -153,7 +155,7 @@ footer { color: var(--muted); font-size: 14px; }
 
 <section>
   <h2>Your skills are safe, and the repo gets a clean-up first</h2>
-  <p>The kit brings twenty-three skills (eleven of them, <code>interactive-docs</code>, <code>arch-emulator</code>, <code>repo-md-sync</code>, <code>force-learn</code>, <code>force-learn-deep</code>, <code>interrogate</code>, <code>blast-radius</code>, <code>formal-verify</code>, <code>correct</code>, <code>architect</code> and <code>refactor</code>, run only when you ask). A skill with any other name is never touched. For those it records a fingerprint at install, so it can tell whether you edited one.</p>
+  <p>The kit brings twenty-five skills (thirteen of them, <code>orca</code>, <code>orca-pod</code>, <code>pod-add</code>, <code>arch-emulator</code>, <code>repo-md-sync</code>, <code>force-learn</code>, <code>force-learn-deep</code>, <code>interrogate</code>, <code>blast-radius</code>, <code>formal-verify</code>, <code>correct</code>, <code>architect</code> and <code>refactor</code>, run only when you ask). A skill with any other name is never touched. For those it records a fingerprint at install, so it can tell whether you edited one.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>The skill in your repo</th><th>What the install does</th></tr></thead>
     <tbody>
@@ -175,7 +177,7 @@ footer { color: var(--muted); font-size: 14px; }
     <thead><tr><th>File</th><th>What</th><th>Owner</th></tr></thead>
     <tbody>
       <tr><td><code>.agents/kit/</code></td><td><code>check.sh</code>, the Stop and SessionStart hooks, <code>queue.sh</code>, <code>stale.sh</code>, <code>map-rows.sh</code>, <code>writing-style.agentk.md</code>, <code>coding-standard.agentk.md</code> (loaded at every session start), <code>VERSION</code></td><td><span class="pill ok">kit</span></td></tr>
-      <tr><td><code>.agents/skills/</code></td><td><code>lineage</code>, <code>scaffold</code>, <code>docs-sync</code>, <code>learning-docs</code>, <code>wrap-up</code>, <code>catch-up</code>, <code>explain-diff</code>, <code>explain-d-ez</code>, <code>explain-d-in</code>, <code>todo</code>, <code>use-adkit</code>, <code>portfolio-update</code>, <code>interactive-docs</code>, <code>arch-emulator</code>, <code>repo-md-sync</code>, <code>force-learn</code>, <code>force-learn-deep</code>, <code>interrogate</code>, <code>blast-radius</code>, <code>formal-verify</code>, <code>correct</code>, <code>architect</code>, <code>refactor</code>; <code>.claude/skills</code> links here</td><td><span class="pill ok">kit</span></td></tr>
+      <tr><td><code>.agents/skills/</code></td><td><code>lineage</code>, <code>scaffold</code>, <code>docs-sync</code>, <code>learning-docs</code>, <code>wrap-up</code>, <code>catch-up</code>, <code>explain-diff</code>, <code>explain-d-ez</code>, <code>explain-d-in</code>, <code>todo</code>, <code>use-adkit</code>, <code>portfolio-update</code>, <code>orca</code>, <code>orca-pod</code>, <code>pod-add</code>, <code>arch-emulator</code>, <code>repo-md-sync</code>, <code>force-learn</code>, <code>force-learn-deep</code>, <code>interrogate</code>, <code>blast-radius</code>, <code>formal-verify</code>, <code>correct</code>, <code>architect</code>, <code>refactor</code>; <code>.claude/skills</code> links here</td><td><span class="pill ok">kit</span></td></tr>
       <tr><td><code>.githooks/pre-commit</code>, <code>post-commit</code></td><td>Checks what a commit breaks; queues code committed without its docs</td><td><span class="pill ok">kit</span></td></tr>
       <tr><td><code>.agents/agent-kit.conf</code></td><td>Units, map thresholds, line limits, pointer files, interface files, ledger, decisions folder</td><td><span class="pill check">repo</span></td></tr>
       <tr><td><code>AGENTS.md</code> + <code>CLAUDE.md</code></td><td>Maps at the root and in every unit past the size threshold</td><td><span class="pill check">repo</span></td></tr>
@@ -184,7 +186,7 @@ footer { color: var(--muted); font-size: 14px; }
       <tr><td><code>TODO.agentk.md</code></td><td>The todo list: ideas and follow-ups for a later session. Pushed or local by share mode; always local in a team repo</td><td><span class="pill check">repo</span></td></tr>
       <tr><td><code>.claude/settings.json</code>, <code>.codex/hooks.json</code></td><td>Stop hook for Claude Code and Codex; SessionStart hook for Claude Code</td><td><span class="pill check">repo</span></td></tr>
       <tr><td><code>.agents/hooks.json</code></td><td>SessionStart and Stop hooks for Antigravity (agy CLI, IDE, app), through <code>.agents/kit/agy-hook.sh</code></td><td><span class="pill check">repo</span></td></tr>
-      <tr><td><code>learning_docs/</code></td><td>Learning docs; pushed or local by share mode. Inside: <code>interactive_l_docs/</code> (pages from <code>interactive-docs</code>) and <code>architecture/</code> (reviews from <code>arch-emulator</code>)</td><td><span class="pill check">repo</span></td></tr>
+      <tr><td><code>learning_docs/</code></td><td>Learning docs; pushed or local by share mode. Inside: <code>orca/index.html</code> (compressed simulator from <code>orca</code>) and <code>architecture/</code> (reviews from <code>arch-emulator</code>)</td><td><span class="pill check">repo</span></td></tr>
       <tr><td><code>.agents/work/</code></td><td>Task files: notes for one long task (goal, findings, decisions, plan, next step). Never committed, in every share mode; deleted by <code>wrap-up</code></td><td><span class="pill check">yours, local</span></td></tr>
     </tbody>
   </table></div>
@@ -350,9 +352,9 @@ the folder that contains this file. The kit gives the repo:
 3. **Skills** in `.agents/skills/`: `lineage`, `scaffold`, `docs-sync`,
    `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`,
    `explain-d-in`, `todo`, `use-adkit`, `portfolio-update` (per-repo
-   opt-in). Eleven more run on request:
-   `interactive-docs`, `arch-emulator`, `repo-md-sync` (edits the repo&#x27;s own
-   Markdown, file by file, after the user&#x27;s yes), `force-learn`,
+   opt-in). Thirteen more run on request:
+   `orca`, `orca-pod`, `pod-add`, `arch-emulator`, `repo-md-sync` (edits the
+   repo&#x27;s own Markdown, file by file, after the user&#x27;s yes), `force-learn`,
    `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`,
    `correct`, `architect`, and `refactor`.
 4. **Checks**: `.agents/kit/check.sh`, run on every commit (only what the

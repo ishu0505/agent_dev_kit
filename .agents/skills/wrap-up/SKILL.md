@@ -48,12 +48,12 @@ Refresh them now?" On yes, run the `learning-docs` skill with scope `stale`,
 then empty the stale-learning file. On no, leave the file; the next session
 start shows it.
 
-Then, if `<LEARNING_DIR>/interactive_l_docs/` has pages, run
-`sh .agents/skills/interactive-docs/status.sh`. If it lists `stale`,
-`missing` or `orphan` pages, ask once: "N interactive pages no longer match
-their learning docs. Sync them now?" On yes, run the `interactive-docs`
-skill in mode `sync`. With no pages, say nothing. When docs-sync already
-asked this in step 2, do not ask again.
+Then, if `<LEARNING_DIR>/orca/index.html` exists, run
+`sh .agents/skills/orca/status.sh`. If it prints `stale` or `orphan`, ask
+once: "The orca simulator in `<LEARNING_DIR>/orca/index.html` no longer
+matches its learning docs. Sync it now?" On yes, run the `orca` skill in mode
+`sync`. When `<LEARNING_DIR>/orca/index.html` does not exist, say nothing.
+When docs-sync already asked this in step 2, do not ask again.
 
 ## 4. Code written by hand, and other people's commits
 
@@ -108,6 +108,6 @@ second one). When the user asks for the plainer explanation, use
 ## 8. Report
 
 A short list: checks (pass or fixed), docs changed, learning docs
-refreshed or still stale, interactive pages synced or still stale, catch-up items, other people's commits waiting
+refreshed or still stale, orca simulator synced or still stale, catch-up items, other people's commits waiting
 for docs-sync, the task file (closed, paused, or none) and map rows added,
 and whether the pull request section was written.

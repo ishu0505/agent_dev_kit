@@ -1,8 +1,8 @@
 # Workspace: <name>
 
-This folder holds several git repos side by side. Each repo keeps its own
+This folder holds or links several git repos. Each repo keeps its own
 rules, its own commits and its own pull requests. This file says what each
-repo is and how the repos connect.
+repo is, where it lives, and how the repos connect.
 
 <!-- agent-kit:repos (written by workspace.sh scan; edit only the Role column) -->
 | Repo | Role | Kit | Read first |

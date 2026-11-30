@@ -454,25 +454,47 @@ def link_items(links: str, changed: dict[str, dict[str, str]], reminded: set[str
     return items
 
 
+def workspace_repo_map(root: Path, repos: list[str], config: dict) -> dict[str, Path]:
+    """Map each workspace repo alias to its resolved directory path."""
+    mapping: dict[str, Path] = {}
+    for token in config.get("REPOS", "").split():
+        alias, sep, raw_path = token.partition("=")
+        path_str = raw_path if sep else alias
+        key = alias if sep else Path(path_str).name
+        mapping[key] = (root / path_str).resolve()
+    for entry in repos:
+        alias, sep, raw_path = entry.partition("=")
+        path_str = raw_path if sep else alias
+        key = alias if sep else entry
+        mapping[key] = (root / path_str).resolve()
+    return mapping
+
+
 def run_workspace(root: Path, repos: list[str], event: dict, baseline: bool) -> str:
     """Every repo of a workspace: one merged reason, plus the LINKS between repos."""
     config = read_config_file(root / ".agent-workspace" / "workspace.conf")
     links = config.get("LINKS", "")
     state_dir = root / ".agent-workspace" / "state"
+    repo_paths = workspace_repo_map(root, repos, config)
+    kit_aliases: list[str] = []
+    for entry in repos:
+        alias, _, _ = entry.partition("=")
+        kit_aliases.append(alias)
     reasons, changed = [], {}
-    for name in repos:
-        repo = (root / name).resolve()
+    for alias in kit_aliases:
+        repo = repo_paths.get(alias, (root / alias).resolve())
         try:
             reason, changes = run_repo(repo, event, baseline)
         except Exception:  # noqa: BLE001 - one broken repo must not hide the others
             continue
-        changed[name] = changes
+        changed[alias] = changes
         if reason:
-            reasons.append(f"[{name}] {reason}")
-    providers = {link.partition(":")[0] for link in links.split()} - set(repos)
+            reasons.append(f"[{alias}] {reason}")
+    providers = {link.partition(":")[0] for link in links.split()} - set(kit_aliases)
     for name in sorted(providers):  # link providers without the kit: changes only
-        if (root / name / ".git").exists():
-            changed[name] = plain_changes((root / name).resolve(), state_dir, event, baseline)
+        provider_dir = repo_paths.get(name, (root / name).resolve())
+        if (provider_dir / ".git").exists():
+            changed[name] = plain_changes(provider_dir, state_dir, event, baseline)
     if baseline:
         return ""
     link_state = fresh_state_dir(state_dir) / f"{session_name(event)}-links.json"
@@ -497,16 +519,21 @@ def agy_event(event: dict) -> dict:
             "termination": event.get("terminationReason")}
 
 
-def agy_may_continue(repo: Path, event: dict, reason: str) -> bool:
+def agy_state_may_continue(state_dir: Path, event: dict, reason: str) -> bool:
     """Antigravity has no stop_hook_active, so the kit keeps its own: the stop
     right after a "continue" always goes through, as in Claude Code and Codex."""
-    git_dir = git(repo, "rev-parse", "--git-dir").strip()  # per worktree: worktrees share the common dir
-    marker = fresh_state_dir((repo / git_dir / "agent-kit" / "state").resolve()) / f"{session_name(event)}-agy-continued"
+    marker = fresh_state_dir(state_dir) / f"{session_name(event)}-agy-continued"
     if marker.exists() or not reason:
         marker.unlink(missing_ok=True)
         return False
     marker.write_text("1")
     return True
+
+
+def agy_may_continue(repo: Path, event: dict, reason: str) -> bool:
+    """Per-worktree Antigravity continue guard."""
+    git_dir = git(repo, "rev-parse", "--git-dir").strip()
+    return agy_state_may_continue((repo / git_dir / "agent-kit" / "state").resolve(), event, reason)
 
 
 def main(argv: list[str]) -> None:
@@ -522,8 +549,11 @@ def main(argv: list[str]) -> None:
         return
     workspace = option(argv, "--workspace")
     if workspace:  # a multi-repo workspace: --workspace <root> --repos <dir>...
+        ws_root = Path(workspace).resolve()
         repos = argv[argv.index("--repos") + 1:] if "--repos" in argv else []
-        reason = run_workspace(Path(workspace).resolve(), repos, event, baseline)
+        reason = run_workspace(ws_root, repos, event, baseline)
+        if agy and not baseline and not agy_state_may_continue(ws_root / ".agent-workspace" / "state", event, reason):
+            return
     else:
         repo = Path(option(argv, "--repo") or repo_root(event.get("cwd") or ".")).resolve()
         if not (repo / ".agents" / "kit" / "check.sh").exists():

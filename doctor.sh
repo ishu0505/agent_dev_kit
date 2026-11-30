@@ -5,13 +5,13 @@
 #
 # Usage: sh <agent_dev_kit>/doctor.sh [--stale] [folder]   (default: the current folder)
 #
-# For each git repo (the folder itself and its subfolders, two levels down):
+# For each git repo (the folder itself, its subfolders two levels down, and any
+# zero-copy linked REPOS in .agent-workspace/workspace.conf):
 # the kit version (or "no kit"), the level (repo, or part of a workspace), and
 # per agent its wiring and its last session start from that repo's
 # sessions.log. Cursor has no kit hooks: its sign is the first-reply line.
 # --stale also lists, per repo, the docs behind their code (stale.sh) and
-# the interactive pages that are stale or missing (interactive-docs
-# status.sh). No agent runs: it costs no tokens.
+# stale or orphaned orca / orca-pod simulators. No agent runs: zero tokens.
 KIT=$(cd "$(dirname "$0")" && pwd)
 LATEST=$(tr -d '\r\n' < "$KIT/VERSION")
 STALE=0
@@ -19,27 +19,42 @@ if [ "${1:-}" = --stale ]; then STALE=1; shift; fi
 FOLDER=${1:-.}
 cd "$FOLDER" || { echo "doctor: no folder $FOLDER"; exit 1; }
 FOLDER=$(pwd)
+TAB=$(printf '\t')
+IS_WS=0
+[ -f .agent-workspace/workspace.conf ] && IS_WS=1
 
-if [ -f .agent-workspace/workspace.conf ]; then
+if [ "$IS_WS" = 1 ]; then
   echo "Workspace: $FOLDER (kit $(tr -d '\r\n' < .agent-workspace/kit/VERSION 2>/dev/null), map WORKSPACE.agentk.md)"
+  if [ "$STALE" = 1 ] && [ -f .agent-workspace/orca/index.html ] && [ -f "$KIT/templates/skills/orca-pod/status.sh" ]; then
+    pod_line=$(sh "$KIT/templates/skills/orca-pod/status.sh" . 2>/dev/null)
+    pod_state=${pod_line%%"$TAB"*}
+    case "$pod_state" in
+      stale|orphan)
+        STALE_FOUND_POD=1
+        echo "  orca-pod simulator: $pod_state (${pod_line##*"$TAB"})" ;;
+    esac
+  fi
   echo
 fi
 
-STALE_FOUND=0
-stale_report() {  # stale_report <repo>: its stale docs and interactive pages, two lines at most
+STALE_FOUND=${STALE_FOUND_POD:-0}
+stale_report() {  # stale_report <repo>: its stale docs and orca simulator, two lines at most
   if [ ! -f "$1/.agents/kit/stale.sh" ]; then
     echo "  (this kit has no stale.sh: upgrade to see stale docs)"; return
   fi
   docs=$(cd "$1" && sh .agents/kit/stale.sh 2>/dev/null | cut -f1)
-  pages=""
-  if [ -f "$1/.agents/skills/interactive-docs/status.sh" ]; then
-    pages=$(cd "$1" && sh .agents/skills/interactive-docs/status.sh 2>/dev/null | cut -f1 |
+  sim=""
+  if [ -f "$1/.agents/skills/orca/status.sh" ]; then
+    sim=$(cd "$1" && sh .agents/skills/orca/status.sh 2>/dev/null | awk -F'\t' '
+      $1 == "stale" || $1 == "orphan" { print $1 " (" $3 ")" }')
+  elif [ -f "$1/.agents/skills/interactive-docs/status.sh" ]; then
+    sim=$(cd "$1" && sh .agents/skills/interactive-docs/status.sh 2>/dev/null | cut -f1 |
       awk '$1 == "current" || $1 == "stale" { built = 1 }
            $1 == "stale" || $1 == "orphan" || $1 == "missing" { count[$1]++ }
-           END { if (!built) delete count["missing"]  # no page was ever built: not wanted here
+           END { if (!built) delete count["missing"]
                  for (state in count) printf "%s%d %s", (n++ ? ", " : ""), count[state], state }')
   fi
-  if [ -z "$docs" ] && [ -z "$pages" ]; then echo "  docs: up to date"; return; fi
+  if [ -z "$docs" ] && [ -z "$sim" ]; then echo "  docs: up to date"; return; fi
   STALE_FOUND=1
   if [ -n "$docs" ]; then
     count=$(printf '%s\n' "$docs" | grep -c .)
@@ -47,16 +62,24 @@ stale_report() {  # stale_report <repo>: its stale docs and interactive pages, t
     more=""; [ "$count" -gt 3 ] && more=", ..."
     echo "  stale docs: $count ($first$more)"
   fi
-  [ -z "$pages" ] || echo "  interactive pages: $pages"
+  [ -z "$sim" ] || echo "  orca simulator: $sim"
 }
 
-repos=$( { [ -e .git ] && echo .
-  find . -mindepth 2 -maxdepth 3 -name .git -prune -print 2>/dev/null | sed 's|/\.git$||'
-} | LC_ALL=C sort -u)
-[ -n "$repos" ] || { echo "doctor: no git repos in $FOLDER or two levels below it."; exit 0; }
+if [ "$IS_WS" = 1 ] && [ -f .agent-workspace/kit/workspace.sh ]; then
+  entries=$(sh .agent-workspace/kit/workspace.sh repos --paths 2>/dev/null | awk -F'\t' '$3 != "symlink" { print $1 "\t" $2 }')
+else
+  entries=$( { [ -e .git ] && printf '.\t.\n'
+    find . -mindepth 2 -maxdepth 3 -name .git -prune -print 2>/dev/null | sed 's|/\.git$||' | while IFS= read -r r; do
+      printf '%s\t%s\n' "${r#./}" "$r"
+    done
+  } | LC_ALL=C sort -u)
+fi
+[ -n "$entries" ] || { echo "doctor: no git repos in $FOLDER or two levels below it."; exit 0; }
 
-for repo in $repos; do
-  name=${repo#./}; [ "$repo" = . ] && name="$(basename "$FOLDER") (this folder)"
+while IFS="$TAB" read -r label repo; do
+  [ -n "$repo" ] || continue
+  name=$label
+  [ "$repo" = . ] && name="$(basename "$FOLDER") (this folder)"
   if [ ! -f "$repo/.agents/kit/VERSION" ]; then
     echo "$name: no kit"
     continue
@@ -64,9 +87,13 @@ for repo in $repos; do
   version=$(tr -d '\r\n' < "$repo/.agents/kit/VERSION")
   note=""; [ "$version" = "$LATEST" ] || note=" (kit $LATEST is out: agent-kit upgrade)"
   level=repo
-  for up in .. ../..; do
-    [ -f "$repo/$up/.agent-workspace/workspace.conf" ] && { level="repo, in a workspace"; break; }
-  done
+  if [ "$IS_WS" = 1 ]; then
+    level="repo, in a workspace"
+  else
+    for up in .. ../..; do
+      [ -f "$repo/$up/.agent-workspace/workspace.conf" ] && { level="repo, in a workspace"; break; }
+    done
+  fi
   echo "$name: kit $version$note; level: $level"
   if [ -f "$repo/.agents/kit/sessions.sh" ]; then
     (cd "$repo" && sh .agents/kit/sessions.sh report) | awk -F '\t' '{ printf "  %-12s %-24s last session: %s\n", $1, $2, $3 }'
@@ -74,9 +101,11 @@ for repo in $repos; do
     echo "  (this kit has no session log: upgrade to 0.14.0 or later to see each agent)"
   fi
   [ "$STALE" = 1 ] && stale_report "$repo"
-done
+done <<EOF
+$entries
+EOF
 echo
 [ "$STALE_FOUND" = 1 ] &&
-  echo "Stale docs: run docs-sync in each repo listed (and interactive-docs sync for stale pages)."
+  echo "Stale docs: run docs-sync in each repo listed (and orca sync / orca-pod sync for stale simulators)."
 echo "A repo where an agent says never or no: that agent does not get the kit there."
 echo "Cursor: open a chat in each repo; its first reply must start with \"agent-kit\". If not, type /use-adkit."

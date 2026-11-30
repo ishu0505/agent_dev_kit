@@ -25,11 +25,14 @@ proposal first, "something else: type your own" last.
   `CLAUDE.md` in every parent folder. Codex reads the root files only when it
   starts here. Inside a repo with the kit, `.agents/kit/wire.sh` gives Codex a
   local pointer.
-- `.agent-workspace/`: the scripts, `workspace.conf` (`LINKS` between
-  repos), and light maps for repos without the kit.
-- Hooks at the root (`.claude/settings.json`, `.codex/hooks.json`): when an
-  agent works from this folder, every repo with the kit is checked after
-  each turn. A change to a `LINKS` provider names the consumer.
+- `.agent-workspace/`: the scripts, `workspace.conf` (`REPOS` for zero-copy
+  linked repos, `LINKS` between repos), and light maps for repos without the
+  kit. Linked repos also get `.claude/settings.local.json`
+  (`permissions.additionalDirectories`) and `<name>.code-workspace`.
+- Hooks at the root (`.claude/settings.json`, `.codex/hooks.json`,
+  `.agents/hooks.json`): when an agent works from this folder, every repo with
+  the kit is checked after each turn. A change to a `LINKS` provider names the
+  consumer.
 
 Nothing is written inside a repo except the kit install that the user
 approves. A "never" answer is a note in that repo's `.git` folder, which is
@@ -110,13 +113,18 @@ Show the final `WS scan` table and say how to use the workspace:
 - Start the agent in this folder for work across repos. Start it inside one
   repo for work there only.
 - `agent-kit workspace` (or `WS scan`) after you clone or copy in a new repo.
-- `WS add <url|path>` to bring a repo in. A repo that is already in another
-  workspace becomes a git worktree: one `.git`, its own folder. A branch can
-  be checked out in only one worktree at a time.
-- `WS where` (inside a repo) lists every workspace that holds it.
-- Copy-pasted repos work. Their `.git` comes with them, including the
-  kit's notes (a "never" answer, the catch-up queue). Symlinked repos are
-  not supported: the wrong workspace map would load.
+- `WS add <url|path>...` (or `pod-add <path>...`) to connect repos. Local repo
+  paths default to `--link` (zero-copy: the repo stays in its own folder with
+  no `git worktree` or copy drift, so overlapping workspaces can share it
+  freely; pass `--worktree`, `--clone` or `--move` only when you want a
+  physical subfolder). `WS drop <repo>` (`pod-drop`) unlinks a repo without
+  touching its files; `WS open <claude|codex|agy|cursor>` (`pod-open`) launches
+  with `--add-dir` / `<name>.code-workspace` pre-wired.
+- `orca-pod` builds an end-to-end multi-repo swimlane simulation in
+  `.agent-workspace/orca/index.html` and checks cross-repo contracts.
+- `WS where` (inside a repo) lists every workspace that holds or links it.
+- Copy-pasted repos work too. OS symlinks are not supported: use `WS add`
+  (`--link`) instead.
 
 ## Upgrade
 

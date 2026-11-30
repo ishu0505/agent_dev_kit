@@ -111,9 +111,9 @@ mode, stop here and change nothing, except to ask the step 5a question.
   repo-md-sync." Never offer, ask about or start that skill yourself.
 - Refresh stale learning docs with the `learning-docs` skill (it updates
   each `source_commit`).
-- Never edit `<LEARNING_DIR>/interactive_l_docs/` yourself (step 5a) or
-  `<LEARNING_DIR>/architecture/` (dated `arch-emulator` reviews; a
-  snapshot, never synced).
+- Never edit `<LEARNING_DIR>/orca/` yourself (step 5a), legacy
+  `<LEARNING_DIR>/interactive_l_docs/`, or `<LEARNING_DIR>/architecture/`
+  (dated `arch-emulator` reviews; a snapshot, never synced).
 - **Scope `pulled`: who fixes what.** Other people wrote these commits, so
   ask before each group:
 
@@ -123,14 +123,15 @@ mode, stop here and change nothing, except to ask the step 5a question.
   | Kit docs the repo shares (`SHARE="agent"` or `"all"`: maps, decisions; learning docs with `"all"` or `"learning"`) | The other person's pull request should have updated them. Report the drift. Offer the fix on a new branch (`docs/sync-<date>`) for a pull request; never commit it to the default branch |
   | Docs people wrote (`README.md` and the rest) | Report only, with a sentence to paste, as above |
 
-## 5a. Interactive pages (check and fix mode)
+## 5a. Orca simulator (check and fix mode)
 
-If `<LEARNING_DIR>/interactive_l_docs/` has pages, run
-`sh .agents/skills/interactive-docs/status.sh` after any learning-doc
-refresh. If it lists `stale`, `missing` or `orphan` pages, ask once: "N
-interactive pages no longer match their learning docs. Sync them now?" On
-yes, run the `interactive-docs` skill in mode `sync`. On no, list them in
-the report. With no pages, say nothing: the user never built them.
+If `<LEARNING_DIR>/orca/index.html` exists, run
+`sh .agents/skills/orca/status.sh` after any learning-doc refresh. If it
+prints `stale` or `orphan`, ask once: "The orca simulator in
+`<LEARNING_DIR>/orca/index.html` no longer matches its learning docs. Sync it
+now?" On yes, run the `orca` skill in mode `sync`. On no, list it in the
+report. When `<LEARNING_DIR>/orca/index.html` does not exist, say nothing: the
+user never built it.
 
 ## 6. Mark the docs as checked
 

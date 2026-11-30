@@ -20,13 +20,15 @@ and tells you when one no longer matches the code.
 | You wrote code by hand | `catch-up`: the agent explains it, proposes docs and docstrings, you approve |
 | Explain a branch or PR, with a quiz | `explain-diff` (`explain-diff --post` adds it to the PR) |
 | The same in plain words, quiz from easy to hard | `explain-d-ez` (`--post` adds it to the PR) |
-| The same as an interactive page | `explain-d-in` |
+| The same as a live Before/After diff simulator | `explain-d-in` |
 | Check the docs after a pull of other people's work | `docs-sync` with scope `pulled` |
 | Are code and docs in sync? | `docs-sync check` |
 | Make the docs match the code | `docs-sync fix` |
 | Update the README and other docs people wrote | `repo-md-sync` (only when you ask): lists them, you pick the files, you approve each file's edits; it never commits |
 | Learn the system | `learning-docs` (writes `learning_docs/`; pushed only in share mode `all` or `learning`) |
-| Learn the system by clicking | `interactive-docs` (pages in `learning_docs/interactive_l_docs/`); `interactive-docs sync` updates them; `wrap-up` and `docs-sync` ask when they are stale |
+| Simulate the repo's flows & failure branches | `orca` (only when you ask; writes `learning_docs/orca/index.html` with moving packets, fact bubbles, and 🦡 Honey Badger chaos switches); `orca sync` updates it; `wrap-up` and `docs-sync` ask when stale |
+| Mount sibling repos zero-copy (no worktrees) | `pod-add <path>...` (`pod-drop <repo>`, `pod-open <claude\|codex\|agy\|cursor>`) |
+| Simulate flows across multiple repos end to end | `orca-pod` (only when you ask): multi-repo swimlanes + cross-repo contract mismatch checker |
 | How does the system scale? | `arch-emulator`: a read-only review with gaps and fixes, in `learning_docs/architecture/` |
 | Make sure I truly understand a PR, feature, bug, file, learning doc or concept | `force-learn` (only when you ask): incremental teaching + quizzes, running checklist in `.agents/work/` |
 | Same, explaining in my own words (no MCQs) | `force-learn-deep` (only when you ask): free-recall mastery check, pinpoints gaps and links learning docs |

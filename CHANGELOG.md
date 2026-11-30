@@ -3,6 +3,54 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.21.0
+
+Live flow/diff simulators (`orca`, `orca-pod`, upgraded `explain-d-in`) with
+**🦡 Honey Badger Mode** fault switches, plus zero-copy multi-repo pod mounting
+(`pod-add`):
+
+- **`orca`** (replaces `interactive-docs`): compresses a repository's
+  `learning_docs/*.agentk.md` (or `AGENTS.md` + code when no learning docs
+  exist yet) into **one** self-contained, tabbed HTML simulator
+  (`<LEARNING_DIR>/orca/index.html`) driven by `<script type="application/json" id="sim-data">`:
+  auto-laid-out swimlanes, animated SVG packets (`sync`, `async`, and `stream`),
+  anchored fact & gotcha bubbles, live mutating JSON/state diffs, "Predict
+  Next!" checkpoints, **🦡 Honey Badger Mode** failure switches, and a
+  clickable quiz. `orca/status.sh` checks every compressed doc's `source_commit`.
+- **`pod-add`** (`pod-add`, `pod-drop`, `pod-open`) and zero-copy `REPOS` in
+  `workspace.sh`: `workspace.sh add <local-path>...` now defaults to `--link`
+  instead of `--worktree`, keeping repositories once in their canonical folders
+  with zero copy/branch drift across overlapping workspaces. Automatically
+  syncs `permissions.additionalDirectories` in `.claude/settings.local.json`,
+  generates `<workspace>.code-workspace` for Cursor/VS Code/Antigravity IDE,
+  wires Antigravity workspace hooks (`.agents/hooks.json`), and adds
+  `workspace.sh open <claude|codex|agy|cursor>` (`--add-dir` pre-filled). Also
+  works inside a standalone repo via `.git/agent-kit/pod-repos`.
+- **`orca-pod`**: connects 2+ repositories (`frontend`, `backend`,
+  `ai-backend`, `infra`, etc.) from a workspace, `pod-add` mounts, or explicit
+  sibling paths into one multi-repo swimlane simulation
+  (`.agent-workspace/orca/index.html` or `~/.agent-kit/orca/`), animating
+  cross-repo HTTP, queue, and SSE token streams and pinning
+  `⚠️ Contract Mismatch` bubbles where schemas, routes, env vars, or infra
+  timeouts disagree.
+- **`explain-d-in` ("Diff in Action")**: upgrades PR/diff pages with a live
+  **Before vs. After** flow simulator (`+ NEW`, `~ CHANGED`, `- REMOVED` graph
+  badges, side-by-side output comparison, 🦡 Honey Badger pre-fix bug switches,
+  and bidirectional Step <-> Code Hunk replay links).
+
+All new skills (`orca`, `orca-pod`, `pod-add`) run **only when you name them**
+(`wrap-up` and `docs-sync` ask to run `orca sync` only when an existing
+`<LEARNING_DIR>/orca/index.html` is stale).
+
+**Upgrade with `agent-kit upgrade`** (or `sh <kit>/install.sh <repo>`):
+installs `orca`, `orca-pod`, `pod-add`, and the upgraded `explain-d-in`, and
+retires unedited `.agents/skills/interactive-docs` automatically (customized
+copies are kept). To upgrade a multi-repo workspace, run
+`sh <kit>/templates/workspace/workspace.sh init` in the workspace folder. If a
+repo had old `<LEARNING_DIR>/interactive_l_docs/*.html` pages, run `/orca` once
+to build `<LEARNING_DIR>/orca/index.html`, then delete `interactive_l_docs/` if
+you no longer want the old per-doc pages.
+
 ## 0.20.0
 
 Two on-request design and refactoring skills (language-agnostic: Python,

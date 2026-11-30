@@ -24,6 +24,14 @@ per_skill() {  # beside mode: each kit skill in its own marked folder, beside an
     : > "$dest/.agent-kit"
     echo "copied $skill -> $dest"
   done
+  for existing in .claude/skills/*/; do
+    [ -d "$existing" ] || continue
+    ename=${existing%/}; ename=${ename##*/}
+    if [ -f "$existing/.agent-kit" ] && [ ! -d ".agents/skills/$ename" ]; then
+      rm -rf "$existing"
+      echo "removed retired .claude/skills/$ename"
+    fi
+  done
 }
 if [ "$MAPS" = beside ] && { { [ -d .claude/skills ] && [ ! -L .claude/skills ]; } || [ "$SKILLS_LINK" = copy ]; }; then
   per_skill  # a team repo: never replace a .claude/skills folder the team may own

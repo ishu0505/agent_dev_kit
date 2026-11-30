@@ -1,7 +1,7 @@
 # agent_dev_kit
 
 A kit that installs agent context into any repo: `AGENTS.md` maps, the
-decision lineage, twenty-three repo skills, docs checks, a catch-up queue for code
+decision lineage, twenty-five repo skills, docs checks, a catch-up queue for code
 written by hand, a notice for teammates' pulled commits, learning docs, and
 multi-repo workspaces. Every Markdown file it writes into a repo ends in
 `.agentk.md`; it never edits the repo's own docs. Humans start at
@@ -12,14 +12,14 @@ multi-repo workspaces. Every Markdown file it writes into a repo ends in
 | Path | What |
 |---|---|
 | `BOOTSTRAP.md` | The setup prompt an agent follows inside a target repo |
-| `WORKSPACE.md` | The setup prompt for a folder that holds several repos |
+| `WORKSPACE.md` | The setup prompt for a folder that holds or links several repos |
 | `install.sh` | Copies kit files into a target repo; also the upgrade |
 | `install-global.sh` | Links the `agent-kit` skill into each agent's skill folder |
-| `doctor.sh` | Read only: each repo in a folder, its kit version and level, and each agent's wiring and last session (`agent-kit doctor`); `--stale` adds each repo's stale docs and interactive pages |
+| `doctor.sh` | Read only: each repo in a folder, its kit version and level, and each agent's wiring and last session (`agent-kit doctor`); `--stale` adds each repo's stale docs and `orca` / `orca-pod` simulators |
 | `global-skills/agent-kit/` | The one global skill: setup, upgrade, check, workspace |
 | `templates/kit/` | `check.sh`, the Stop and SessionStart hooks, `queue.sh` (catch-up queue), `pulled.sh` (other people's commits since the docs were checked), `lib.sh` (config reader, shared helpers), `stale.sh`, `map-rows.sh`, `inventory.sh` (house cleaning), `agent-files.sh` (who owns each agent file), `wire.sh` (team repos: local wiring of the kit's maps), `writing-style.agentk.md`, `explain-standard.agentk.md` (80% STE, quiz ladder), `coding-standard.agentk.md` (KISS code rules the SessionStart hook prints), `agy-hook.sh` (Antigravity hook adapter), `pre-edit.sh` (PreToolUse: refuses agent edits to team files in team repos), `sessions.sh` (session log, the line every reply starts with and the per-prompt hook, per-agent report), `task.sh` + `task.agentk.md` (task files a target repo keeps in .agents/work/, never committed), `todo.sh` + `todo.agentk.md` (the todo list a target repo keeps at its root), `candidates.sh` (read-only candidates for a map's "Do not read" and "Lookalikes" rows); copied to `.agents/kit/` |
-| `templates/workspace/` | `workspace.sh` (init, add, scan, where, status, decline), `ws-hook.sh`, the workspace map and config; copied to `<workspace>/.agent-workspace/` |
-| `templates/skills/` | `lineage`, `scaffold`, `docs-sync`, `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`, `explain-d-in`, `todo`, `use-adkit` (loads the kit's context into a chat by hand), `portfolio-update` (opt-in offer at wrap-up); on request only: `interactive-docs` (pages in `<LEARNING_DIR>/interactive_l_docs/`, `status.sh`), `arch-emulator` (reviews in `<LEARNING_DIR>/architecture/`, benchmark vetting), `repo-md-sync` (edits the repo's own Markdown after the user's yes, `list.sh`), `force-learn` (incremental mastery with quizzes, checklist in .agents/work/), `force-learn-deep` (free-recall mastery, no MCQs, checklist in .agents/work/), `interrogate` (adversarial diff review, proven findings only), `blast-radius` (impact analysis with runtime proof), `formal-verify` (TLA+/SMT/Lean create, maintain, statechart), `correct` (encode recurring mistakes in structure, not prose), `architect` (two competing designs before coding), `refactor` (behavior-preserving reshape with approval before deleting dead code) |
+| `templates/workspace/` | `workspace.sh` (init, add `--link` default, drop, open, scan, where, status, decline), `ws-hook.sh`, `agy-hooks.json`, the workspace map and config; copied to `<workspace>/.agent-workspace/` |
+| `templates/skills/` | `lineage`, `scaffold`, `docs-sync`, `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`, `explain-d-in` (live Before/After diff simulator + hunk links), `todo`, `use-adkit`, `portfolio-update`; on request only: `orca` (tabbed single-repo simulator in `<LEARNING_DIR>/orca/`, `status.sh`), `orca-pod` (multi-repo swimlane simulator & contract checker, `status.sh`), `pod-add` (zero-copy repo mounting, `pod.sh`), `arch-emulator` (reviews in `<LEARNING_DIR>/architecture/`, benchmark vetting), `repo-md-sync` (`list.sh`), `force-learn`, `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`, `correct`, `architect`, `refactor` |
 | `templates/config/` | `agent-kit.conf`, Claude, Codex, Gemini (`gemini-settings.json`, the target repo's Gemini settings) and Antigravity (`agy-hooks.json`, installed as `.agents/hooks.json`) hook configs |
 | `templates/docs/` | Map (`AGENTS.root.md`, `AGENTS.beside.md` for team repos, `AGENTS.unit.md`), decision index and file, ledger, plan, learning-doc and command-card (`KIT.md`) templates |
 | `templates/githooks/` | The pre-commit, post-commit and post-merge hooks; post-checkout (team repos) |
@@ -27,6 +27,7 @@ multi-repo workspaces. Every Markdown file it writes into a repo ends in
 | `guide/` | The HTML guide: `template.html` + `build.py` |
 | `tests/run.sh` | End-to-end tests in throwaway repos |
 | `.github/workflows/test.yml` | CI: the tests on macOS, Ubuntu, Fedora and Windows |
+| `DECISIONS.agentk.md` | Project decision index; one file per decision in `docs/decisions/` |
 | `PLAN.agentk.md` | The one plan for every open todo: a section per `T-NNN`, what was dropped, what waits |
 | `TODO.agentk.md` | Open todo list of independent tasks and bugs (`sh .agents/kit/todo.sh list`) |
 | `docs/plans/` | Past release plans and deferred plans (not on the todo list); open todos are planned in `PLAN.agentk.md` |

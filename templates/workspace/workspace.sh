@@ -1,34 +1,37 @@
 #!/bin/sh
-# A multi-repo workspace: a folder (not a git repo) that holds several repos
-# side by side, e.g. frontend/ and backend/. The kit gives it one map,
-# WORKSPACE.agentk.md, that every agent reads, and hooks that check every repo
-# with the kit after an agent turn. Nothing is written inside a repo except
-# the kit's own install (with your yes) and, for "never install", a note in
-# that repo's .git folder, which is never committed or pushed.
+# A multi-repo workspace: a folder (not a git repo, unless --meta) that connects
+# several git repos — either subfolders here or zero-copy linked repos kept in
+# their own folders via REPOS in .agent-workspace/workspace.conf (pod-add).
+# The kit gives it one map, WORKSPACE.agentk.md, that every agent reads,
+# mounts linked repos into Claude (.claude/settings.local.json) and Cursor /
+# VS Code (<name>.code-workspace), and runs hooks across every kit repo.
+# Nothing is written inside a repo except the kit's own install (with your yes)
+# and, for "never install", a note in that repo's .git folder.
 #
-# Usage (from the workspace folder; the agent-kit skill runs these):
+# Usage (from the workspace folder; the agent-kit and pod-add skills run these):
 #   sh <kit>/templates/workspace/workspace.sh init [--name <name>] [--meta]
 #   sh .agent-workspace/kit/workspace.sh <command>
 #
 #   init            set up this folder as a workspace (again: refresh the kit
 #                   scripts; your files stay), then scan
-#   add <url|path> [--as <dir>] [--worktree|--clone|--move]
-#                   bring a repo in: a URL is cloned; a local repo becomes a
-#                   git worktree (default), a clone, or is moved here
-#   scan            find every repo here (also ones you copied or cloned by
-#                   hand), refresh the repo table in WORKSPACE.agentk.md, and
-#                   list the repos that wait for an answer about the kit
-#   repos           one line per repo: <dir> TAB <kit|declined|none|symlink>
+#   add <url|path>... [--as <alias>] [--link|--worktree|--clone|--move]
+#                   connect repos: local paths default to --link (zero-copy,
+#                   code stays where it is; no git worktree or copy drift);
+#                   URLs are cloned
+#   drop <repo>     (alias: remove) unlink a linked repo from REPOS and mounts
+#                   without touching the repo's folder on disk
+#   open [--dry-run] <claude|codex|agy|cursor> [-- <args>...]
+#                   launch the agent or IDE with linked repos pre-mounted
+#   scan            refresh WORKSPACE.agentk.md, sync mounts, and list repos
+#                   that wait for an answer about the kit
+#   repos [--paths] one line per repo: <alias> TAB <kit|declined|none|symlink>
+#                   (--paths: <alias> TAB <path> TAB <status>)
 #   status          per repo: kit, catch-up queue, other people's commits,
-#                   stale learning docs
+#                   stale learning docs (plus orca-pod status when present)
 #   where [<repo>]  the workspaces that hold this repo (default: the current one)
-#   decline <dir>   "never install the kit here": a note in <dir>'s .git folder
-#   undecline <dir> remove that note
+#   decline <repo>  "never install the kit here": a note in <repo>'s .git folder
+#   undecline <repo> remove that note
 #
-# --meta: the workspace folder is itself a git repo. The kit's files there
-# are kept out of git with .git/info/exclude.
-#
-# The registry of workspaces is ${AGENT_KIT_STATE:-~/.agent-kit}/workspaces.
 # POSIX sh with git, grep, awk, sed and cksum, like the rest of the kit.
 
 set -u
@@ -42,7 +45,6 @@ MARK="agent-kit workspace"
 
 die() { echo "workspace: $1"; [ -n "${2:-}" ] && echo "  fix: $2"; exit 1; }
 
-# The workspace root: the nearest folder up from here with .agent-workspace/.
 find_root() {
   d=$(pwd -P)
   while :; do
@@ -52,7 +54,6 @@ find_root() {
   done
 }
 
-# The kit folder: AGENT_KIT_HOME, the path init wrote, or this script's kit.
 kit_home() {
   if [ -n "${AGENT_KIT_HOME:-}" ] && [ -f "$AGENT_KIT_HOME/install.sh" ]; then echo "$AGENT_KIT_HOME"; return; fi
   if [ -f "$SELF_DIR/kit-path" ]; then k=$(cat "$SELF_DIR/kit-path"); [ -f "$k/install.sh" ] && { echo "$k"; return; }; fi
@@ -60,34 +61,118 @@ kit_home() {
   echo ""
 }
 
-common_dir() {  # common_dir <repo>: its shared .git folder, as a real path
+python_cmd() {
+  for python in python3 python py; do
+    if command -v "$python" >/dev/null 2>&1 &&
+       "$python" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+      echo "$python"; return 0
+    fi
+  done
+  return 1
+}
+
+common_dir() {  # common_dir <repo_path>: its shared .git folder, as a real path
   (cd "$1" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P)
 }
 
-# Repos in the workspace: folders one or two levels down with a .git folder or
-# file (a worktree or a submodule), not inside another repo found here.
-find_repos() {
+workspace_slug() {
+  raw=$(sed -n 's/^# Workspace:[[:space:]]*//p' WORKSPACE.agentk.md 2>/dev/null | tr -d '\r' | head -1)
+  [ -n "$raw" ] || raw=$(basename "$(pwd -P)")
+  printf '%s' "$raw" | sed 's/[^A-Za-z0-9._-]/-/g; s/^-*//; s/-*$//'
+}
+
+configured_repos() {  # <alias> TAB <path> from REPOS in .agent-workspace/workspace.conf
+  [ -f .agent-workspace/workspace.conf ] || return 0
+  raw=$(tr -d '\r' < .agent-workspace/workspace.conf | sed -n 's/^REPOS="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
+  for token in $raw; do
+    case "$token" in
+      *=*) alias=${token%%=*}; path=${token#*=} ;;
+      *) path=${token%/}; alias=$(basename "$path") ;;
+    esac
+    [ -n "$alias" ] && [ -n "$path" ] && printf '%s\t%s\n' "$alias" "$path"
+  done
+}
+
+save_configured_repos() {  # save_configured_repos "<alias=path ...>"
+  conf=.agent-workspace/workspace.conf
+  [ -f "$conf" ] || return 0
+  val=$1
+  if grep -q '^REPOS=' "$conf"; then
+    awk -v v="$val" '{ sub(/\r$/, "") } /^REPOS=/ { print "REPOS=\"" v "\""; next } { print }' "$conf" > "$conf.tmp" &&
+      mv "$conf.tmp" "$conf"
+  else
+    printf '\nREPOS="%s"\n' "$val" >> "$conf"
+  fi
+}
+
+rel_or_abs() {  # rel_or_abs <abs_repo_path>: clean relative path when nearby, else real path
+  ws_real=$(pwd -P)
+  target=$1
+  [ "$target" = "$ws_real" ] && die "cannot add the workspace folder itself"
+  case "$target" in "$ws_real"/*) printf '%s\n' "${target#"$ws_real"/}"; return ;; esac
+  p1=$(dirname "$ws_real")
+  if [ "$p1" != / ]; then
+    case "$target" in "$p1"/*) printf '../%s\n' "${target#"$p1"/}"; return ;; esac
+    p2=$(dirname "$p1")
+    if [ "$p2" != / ]; then
+      case "$target" in "$p2"/*) printf '../../%s\n' "${target#"$p2"/}"; return ;; esac
+    fi
+  fi
+  printf '%s\n' "$target"
+}
+
+find_child_repos() {  # physical child repos one or two levels down
   find . -mindepth 2 -maxdepth 3 \( -path './.*' -o -name node_modules \) -prune -o -name .git -print -prune 2>/dev/null |
     sed -e 's|^\./||' -e 's|/\.git$||' | LC_ALL=C sort | while IFS= read -r dir; do
       case "$dir" in */*) [ -e "${dir%/*}/.git" ] && continue ;; esac
       echo "$dir"
     done
 }
-find_links() {  # repos reached through a symlink: not supported (see scan)
+
+list_repo_entries() {  # <alias> TAB <path> for every active child and linked repo, deduplicated
+  {
+    find_child_repos | while IFS= read -r dir; do
+      [ -n "$dir" ] && printf '%s\t%s\n' "$dir" "$dir"
+    done
+    configured_repos | while IFS="$TAB" read -r alias path; do
+      [ -d "$path" ] && git -C "$path" rev-parse --git-dir >/dev/null 2>&1 && printf '%s\t%s\n' "$alias" "$path"
+    done
+  } | while IFS="$TAB" read -r alias path; do
+    cdir=$(common_dir "$path")
+    [ -n "$cdir" ] && printf '%s\t%s\t%s\n' "$alias" "$path" "$cdir"
+  done | awk -F'\t' '!seen[$3]++ && !alias_seen[$1]++ { print $1 "\t" $2 }'
+}
+
+broken_linked_repos() {  # <alias> TAB <path> for configured REPOS whose git folder is missing
+  configured_repos | while IFS="$TAB" read -r alias path; do
+    if [ ! -d "$path" ] || ! git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then
+      printf '%s\t%s\n' "$alias" "$path"
+    fi
+  done
+}
+
+resolve_repo() {  # resolve_repo <alias_or_path>: prints <alias> TAB <path>
+  want=${1%/}
+  match=$(list_repo_entries | awk -F'\t' -v w="$want" '$1 == w || $2 == w { print $1 "\t" $2; exit }')
+  if [ -n "$match" ]; then printf '%s\n' "$match"; return 0; fi
+  return 1
+}
+
+find_links() {  # repos reached through an OS symlink: not supported (use --link instead)
   for d in ./* ./*/*; do
     [ -L "$d" ] && [ -d "$d" ] && git -C "$d" rev-parse --git-dir >/dev/null 2>&1 && echo "${d#./}"
   done
 }
 
-conf_of() {  # conf_of <repo> <KEY>: a value from the repo's kit config
+conf_of() {
   tr -d '\r' < "$1/.agents/agent-kit.conf" 2>/dev/null | sed -n "s/^$2=\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" | tail -1
 }
-status_of() {  # status_of <repo>: kit | declined | none
+status_of() {
   if [ -f "$1/.agents/kit/VERSION" ]; then echo kit
   elif [ -f "$(common_dir "$1")/agent-kit/declined" ]; then echo declined
   else echo none; fi
 }
-kit_label() {  # kit_label <repo>: "kit 0.8.0, own" and the like
+kit_label() {
   case "$(status_of "$1")" in
     kit) maps=$(conf_of "$1" MAPS); echo "kit $(tr -d '\r\n' < "$1/.agents/kit/VERSION"), ${maps:-own}" ;;
     declined) echo "declined" ;;
@@ -95,44 +180,112 @@ kit_label() {  # kit_label <repo>: "kit 0.8.0, own" and the like
   esac
 }
 light_map() { echo ".agent-workspace/maps/$(printf '%s' "$1" | sed 's|/|__|g').agentk.md"; }
-read_first() {  # read_first <repo>: the file an agent reads before working there
-  if [ -f "$1/.agents/kit/VERSION" ] && [ "$(conf_of "$1" MAPS)" = beside ]; then
-    suffix=$(conf_of "$1" DOC_SUFFIX); echo "$1/AGENTS${suffix:-.agentk.md}"; return
+read_first() {  # read_first <alias> <path>
+  alias=$1; path=$2
+  if [ -f "$path/.agents/kit/VERSION" ] && [ "$(conf_of "$path" MAPS)" = beside ]; then
+    suffix=$(conf_of "$path" DOC_SUFFIX); echo "$path/AGENTS${suffix:-.agentk.md}"; return
   fi
-  [ -f "$1/AGENTS.md" ] && { echo "$1/AGENTS.md"; return; }
-  [ -f "$(light_map "$1")" ] && { light_map "$1"; return; }
-  for f in README.md README.rst README.txt README; do [ -f "$1/$f" ] && { echo "$1/$f"; return; }; done
+  [ -f "$path/AGENTS.md" ] && { echo "$path/AGENTS.md"; return; }
+  [ -f "$(light_map "$alias")" ] && { light_map "$alias"; return; }
+  for f in README.md README.rst README.txt README; do [ -f "$path/$f" ] && { echo "$path/$f"; return; }; done
   echo "-"
 }
-hint_of() {  # hint_of <repo>: team or personal, from the authors of recent commits
+hint_of() {
   n=$(git -C "$1" log -n 300 --format=%ae 2>/dev/null | LC_ALL=C sort -u | wc -l | tr -d ' ')
   agent_files=""; [ -f "$1/.agents/kit/VERSION" ] || agent_files=$(git -C "$1" ls-files AGENTS.md CLAUDE.md 2>/dev/null)
   if [ "${n:-0}" -gt 1 ] || [ -n "$agent_files" ]; then echo team; else echo personal; fi
 }
-light_age() {  # light_age <repo>: how many commits the light map is behind, or empty
+light_age() {  # light_age <alias> <path>
   map=$(light_map "$1"); [ -f "$map" ] || return 0
   sc=$(sed -n 's/^source_commit:[[:space:]]*\([0-9a-f]*\).*/\1/p' "$map" | head -1)
-  [ -n "$sc" ] && git -C "$1" cat-file -e "$sc^{commit}" 2>/dev/null || { echo "?"; return 0; }
-  git -C "$1" rev-list --count "$sc..HEAD" 2>/dev/null
+  [ -n "$sc" ] && git -C "$2" cat-file -e "$sc^{commit}" 2>/dev/null || { echo "?"; return 0; }
+  git -C "$2" rev-list --count "$sc..HEAD" 2>/dev/null
 }
 
-register() {  # register <root>: add to the registry; drop folders that are gone
+sync_mounts() {  # sync .claude/settings.local.json and <slug>.code-workspace when linked repos exist
+  entries=$(configured_repos | while IFS="$TAB" read -r alias path; do
+    [ -d "$path" ] && git -C "$path" rev-parse --git-dir >/dev/null 2>&1 || continue
+    real=$(cd "$path" && pwd -P)
+    printf '%s\t%s\t%s\n' "$alias" "$path" "$real"
+  done)
+  slug=$(workspace_slug)
+  ws_file="${slug:-workspace}.code-workspace"
+  if [ -z "$entries" ] && [ ! -f .claude/settings.local.json ] && [ ! -f "$ws_file" ]; then
+    return 0
+  fi
+  python=$(python_cmd || true)
+  if [ -n "$python" ]; then
+    printf '%s\n' "$entries" | "$python" -c '
+import json, pathlib, sys
+ws_file = pathlib.Path(sys.argv[1])
+rows = [line.rstrip("\r\n").split("\t") for line in sys.stdin if line.strip()]
+real_dirs = [r[2] for r in rows if len(r) >= 3]
+
+claude_local = pathlib.Path(".claude/settings.local.json")
+if real_dirs or claude_local.exists():
+    claude_local.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = json.loads(claude_local.read_text()) if claude_local.exists() else {}
+    except Exception:
+        data = {}
+    perms = data.setdefault("permissions", {})
+    perms["additionalDirectories"] = real_dirs
+    claude_local.write_text(json.dumps(data, indent=2) + "\n")
+
+if rows or ws_file.exists():
+    try:
+        ws_data = json.loads(ws_file.read_text()) if ws_file.exists() else {}
+    except Exception:
+        ws_data = {}
+    folders = [{"name": "workspace", "path": "."}]
+    for r in rows:
+        if len(r) >= 2:
+            folders.append({"name": r[0], "path": r[1]})
+    ws_data["folders"] = folders
+    ws_file.write_text(json.dumps(ws_data, indent=2) + "\n")
+' "$ws_file"
+    return 0
+  fi
+  # Pure-POSIX fallback when Python is unavailable.
+  mkdir -p .claude
+  printf '%s\n' "$entries" | awk -F'\t' '
+    BEGIN { print "{\n  \"permissions\": {\n    \"additionalDirectories\": [" }
+    NF >= 3 { items[++n] = $3 }
+    END {
+      for (i = 1; i <= n; i++) printf "      \"%s\"%s\n", items[i], (i < n ? "," : "")
+      print "    ]\n  }\n}"
+    }' > .claude/settings.local.json
+  printf '%s\n' "$entries" | awk -F'\t' '
+    BEGIN { print "{\n  \"folders\": [\n    { \"name\": \"workspace\", \"path\": \".\" }" }
+    NF >= 2 { printf "    ,{ \"name\": \"%s\", \"path\": \"%s\" }\n", $1, $2 }
+    END { print "  ]\n}" }' > "$ws_file"
+}
+
+register() {
   mkdir -p "$STATE_HOME"
   { [ -f "$REGISTRY" ] && cat "$REGISTRY"; echo "$1"; } | while IFS= read -r w; do
     [ -n "$w" ] && [ -f "$w/.agent-workspace/workspace.conf" ] && echo "$w"
   done | awk '!seen[$0]++' > "$REGISTRY.tmp" && mv "$REGISTRY.tmp" "$REGISTRY"
 }
 
-table() {  # table <old map>: the repo table, keeping the Role the people wrote
+table() {  # table <old map>: preserve Role column across child and linked repos
   printf '%s\n' "$REPOS_BEGIN" "| Repo | Role | Kit | Read first |" "|---|---|---|---|"
-  find_repos | while IFS= read -r repo; do
-    role=$(awk -F'|' -v r="\`$repo/\`" '{ c = $2; gsub(/^ +| +$/, "", c) } c == r { v = $3; gsub(/^ +| +$/, "", v); print v; exit }' "$1" 2>/dev/null)
-    first=$(read_first "$repo"); [ "$first" = - ] || first="\`$first\`"
-    printf '| `%s/` | %s | %s | %s |\n' "$repo" "${role:-_say what it is_}" "$(kit_label "$repo")" "$first"
+  list_repo_entries | while IFS="$TAB" read -r alias path; do
+    role=$(awk -F'|' -v a="\`$alias/\`" -v b="\`$alias\`" '
+      { c = $2; gsub(/^ +| +$/, "", c) }
+      c == a || c == b || index(c, b " (") == 1 { v = $3; gsub(/^ +| +$/, "", v); print v; exit }' "$1" 2>/dev/null)
+    first=$(read_first "$alias" "$path"); [ "$first" = - ] || first="\`$first\`"
+    if [ "$alias" = "$path" ]; then
+      cell="\`$alias/\`"
+    else
+      cell="\`$alias\` (\`$path\`)"
+    fi
+    printf '| %s | %s | %s | %s |\n' "$cell" "${role:-_say what it is_}" "$(kit_label "$path")" "$first"
   done
   echo "$REPOS_END"
 }
-refresh_table() {  # refresh_table: rewrite the block between the markers in WORKSPACE.agentk.md
+
+refresh_table() {
   map=WORKSPACE.agentk.md
   [ -f "$map" ] || return 0
   table "$map" > .agent-workspace/table.tmp
@@ -148,41 +301,72 @@ refresh_table() {  # refresh_table: rewrite the block between the markers in WOR
 
 cmd_scan() {
   refresh_table
+  sync_mounts
   printf '%-24s %-24s %-9s %s\n' REPO KIT HINT "READ FIRST"
-  find_repos | while IFS= read -r repo; do
-    first=$(read_first "$repo")
-    age=$(light_age "$repo")
+  list_repo_entries | while IFS="$TAB" read -r alias path; do
+    first=$(read_first "$alias" "$path")
+    age=$(light_age "$alias" "$path")
     [ -n "$age" ] && [ "$age" != 0 ] && first="$first ($age commits behind: refresh the light map)"
-    printf '%-24s %-24s %-9s %s\n' "$repo" "$(kit_label "$repo")" "$(hint_of "$repo")" "$first"
+    label=$alias; [ "$alias" = "$path" ] || label="$alias ($path)"
+    printf '%-24s %-24s %-9s %s\n' "$label" "$(kit_label "$path")" "$(hint_of "$path")" "$first"
+  done
+  broken_linked_repos | while IFS="$TAB" read -r alias path; do
+    printf '%-24s %s\n' "$alias" "missing linked repo at $path. Fix: sh .agent-workspace/kit/workspace.sh drop $alias"
   done
   find_links | while IFS= read -r link; do
-    printf '%-24s %s\n' "$link" "a symlink: not supported (the wrong workspace map would load). Fix: rm $link, then: sh .agent-workspace/kit/workspace.sh add <the real path> --as $link --worktree"
+    printf '%-24s %s\n' "$link" "a symlink: not supported (the wrong workspace map would load). Fix: rm $link, then: sh .agent-workspace/kit/workspace.sh add <the real path> --as $link"
   done
-  waiting=$(find_repos | while IFS= read -r repo; do [ "$(status_of "$repo")" = none ] && echo "$repo"; done)
+  waiting=$(list_repo_entries | while IFS="$TAB" read -r alias path; do [ "$(status_of "$path")" = none ] && echo "$alias"; done)
   if [ -n "$waiting" ]; then
     echo
     echo "Waiting for an answer about the kit: $(printf '%s' "$waiting" | tr '\n' ' ')"
-    echo "Ask for each: install (beside for a team repo, own for a personal one) / not now / never (workspace.sh decline <dir>)."
+    echo "Ask for each: install (beside for a team repo, own for a personal one) / not now / never (workspace.sh decline <repo>)."
   fi
 }
 
 cmd_repos() {
-  find_repos | while IFS= read -r repo; do printf '%s\t%s\n' "$repo" "$(status_of "$repo")"; done
-  find_links | while IFS= read -r link; do printf '%s\tsymlink\n' "$link"; done
+  with_paths=0
+  [ "${1:-}" = --paths ] && with_paths=1
+  list_repo_entries | while IFS="$TAB" read -r alias path; do
+    if [ "$with_paths" = 1 ]; then
+      printf '%s\t%s\t%s\n' "$alias" "$path" "$(status_of "$path")"
+    else
+      printf '%s\t%s\n' "$alias" "$(status_of "$path")"
+    fi
+  done
+  find_links | while IFS= read -r link; do
+    if [ "$with_paths" = 1 ]; then printf '%s\t%s\tsymlink\n' "$link" "$link"; else printf '%s\tsymlink\n' "$link"; fi
+  done
+}
+
+pod_sim_status() {  # optional summary when .agent-workspace/orca/index.html exists
+  [ -f .agent-workspace/orca/index.html ] || return 0
+  kit=$(kit_home)
+  if [ -n "$kit" ] && [ -f "$kit/templates/skills/orca-pod/status.sh" ]; then
+    out=$(sh "$kit/templates/skills/orca-pod/status.sh" . 2>/dev/null) && [ -n "$out" ] && echo "orca-pod: $out"
+    return 0
+  fi
+  list_repo_entries | while IFS="$TAB" read -r _ path; do
+    if [ -f "$path/.agents/skills/orca-pod/status.sh" ]; then
+      out=$(sh "$path/.agents/skills/orca-pod/status.sh" . 2>/dev/null) && [ -n "$out" ] && echo "orca-pod: $out"
+      break
+    fi
+  done
 }
 
 cmd_status() {
   printf '%-24s %-24s %-8s %-8s %s\n' REPO KIT QUEUE PULLED "STALE LEARNING"
-  find_repos | while IFS= read -r repo; do
+  list_repo_entries | while IFS="$TAB" read -r alias path; do
     q=-; p=-; s=-
-    if [ "$(status_of "$repo")" = kit ]; then
-      q=$(cd "$repo" && sh .agents/kit/queue.sh count 2>/dev/null)
-      [ -f "$repo/.agents/kit/pulled.sh" ] && p=$(cd "$repo" && sh .agents/kit/pulled.sh count 2>/dev/null)
-      f="$(cd "$repo" && cd "$(git rev-parse --git-dir)" && pwd -P)/agent-kit/stale-learning"  # per worktree
+    if [ "$(status_of "$path")" = kit ]; then
+      q=$(cd "$path" && sh .agents/kit/queue.sh count 2>/dev/null)
+      [ -f "$path/.agents/kit/pulled.sh" ] && p=$(cd "$path" && sh .agents/kit/pulled.sh count 2>/dev/null)
+      f="$(cd "$path" && cd "$(git rev-parse --git-dir)" && pwd -P)/agent-kit/stale-learning"
       s=0; [ -s "$f" ] && s=$(wc -l < "$f" | tr -d ' ')
     fi
-    printf '%-24s %-24s %-8s %-8s %s\n' "$repo" "$(kit_label "$repo")" "${q:--}" "${p:--}" "$s"
+    printf '%-24s %-24s %-8s %-8s %s\n' "$alias" "$(kit_label "$path")" "${q:--}" "${p:--}" "$s"
   done
+  pod_sim_status
 }
 
 cmd_where() {
@@ -191,67 +375,160 @@ cmd_where() {
   [ -f "$REGISTRY" ] || { echo "no workspaces registered yet"; return 0; }
   while IFS= read -r w; do
     [ -f "$w/.agent-workspace/workspace.conf" ] || continue
-    (cd "$w" && find_repos) | while IFS= read -r repo; do
-      [ "$(common_dir "$w/$repo")" = "$target" ] && printf '%s\t%s\n' "$w" "$repo"
+    (cd "$w" && list_repo_entries) | while IFS="$TAB" read -r alias path; do
+      [ "$(cd "$w" 2>/dev/null && common_dir "$path")" = "$target" ] && printf '%s\t%s\n' "$w" "$alias"
     done
   done < "$REGISTRY"
 }
 
 cmd_decline() {
-  [ -n "${1:-}" ] && [ -e "$1/.git" ] || die "${1:-<dir>} is not a repo in this workspace" "sh .agent-workspace/kit/workspace.sh repos"
-  dir=$(common_dir "$1")/agent-kit; mkdir -p "$dir"
+  resolved=$(resolve_repo "${1:-}") || die "${1:-<repo>} is not a repo in this workspace" "sh .agent-workspace/kit/workspace.sh repos"
+  alias=${resolved%%"$TAB"*}; path=${resolved#*"$TAB"}
+  dir=$(common_dir "$path")/agent-kit; mkdir -p "$dir"
   echo "Never install the agent kit in this repo (answered on $(date +%Y-%m-%d) in workspace $(pwd -P))." > "$dir/declined"
-  echo "noted in $1's .git folder (never committed): the kit is not installed there; agents read it without writing kit files"
-  refresh_table
-}
-cmd_undecline() {
-  [ -n "${1:-}" ] && [ -e "$1/.git" ] || die "${1:-<dir>} is not a repo in this workspace"
-  rm -f "$(common_dir "$1")/agent-kit/declined" && echo "removed the note: the next scan asks about $1 again"
+  echo "noted in $alias's .git folder (never committed): the kit is not installed there; agents read it without writing kit files"
   refresh_table
 }
 
-cmd_add() {
-  src=""; as=""; how=""
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --as) [ $# -ge 2 ] || die "--as needs a folder name"; as=$2; shift 2 ;;
-      --worktree|--clone|--move) how=${1#--}; shift ;;
-      *) src=$1; shift ;;
-    esac
-  done
-  [ -n "$src" ] || die "add needs a git URL or a local repo path" "workspace.sh add <url|path> [--as <dir>]"
+cmd_undecline() {
+  resolved=$(resolve_repo "${1:-}") || die "${1:-<repo>} is not a repo in this workspace"
+  alias=${resolved%%"$TAB"*}; path=${resolved#*"$TAB"}
+  rm -f "$(common_dir "$path")/agent-kit/declined" && echo "removed the note: the next scan asks about $alias again"
+  refresh_table
+}
+
+add_one_source() {  # add_one_source <src> <as> <how>
+  src=$1; as=$2; how=$3
+  local_src=""
   if [ -d "$src" ] && git -C "$src" rev-parse --git-dir >/dev/null 2>&1; then
-    src=$(cd "$src" && git rev-parse --show-toplevel)
-    dest=${as:-$(basename "$src")}
-    [ -e "$dest" ] && die "$dest already exists here" "choose another name with --as <dir>"
-    case "${how:-worktree}" in
+    local_src=$src
+  elif [ -d "$ORIG/$src" ] && git -C "$ORIG/$src" rev-parse --git-dir >/dev/null 2>&1; then
+    local_src="$ORIG/$src"
+  fi
+  if [ -n "$local_src" ]; then
+    abs_src=$(cd "$local_src" && cd "$(git rev-parse --show-toplevel)" && pwd -P)
+    dest=${as:-$(basename "$abs_src")}
+    case "${how:-link}" in
+      link)
+        stored_path=$(rel_or_abs "$abs_src")
+        existing=$(list_repo_entries | awk -F'\t' -v d="$dest" '$1 == d { print $2; exit }')
+        if [ -n "$existing" ] && [ "$(common_dir "$existing")" != "$(common_dir "$abs_src")" ]; then
+          die "$dest is already in this workspace ($existing)" "choose another alias with --as <name>"
+        fi
+        new_conf=$( { configured_repos | awk -F'\t' -v d="$dest" '$1 != d { print $1 "=" $2 }'
+          printf '%s=%s\n' "$dest" "$stored_path"; } | tr '\n' ' ' | sed 's/ $//')
+        save_configured_repos "$new_conf"
+        target_check=$abs_src
+        echo "linked $dest -> $stored_path (zero-copy; code stays in $abs_src)" ;;
       worktree)
-        git -C "$src" worktree add --detach "$(pwd -P)/$dest" >/dev/null 2>&1 ||
-          die "git worktree add failed for $src" "try --clone, or run: git -C $src worktree add --detach $(pwd -P)/$dest"
-        echo "added $dest/ as a git worktree of $src (one .git, its own folder; detached at $(git -C "$dest" rev-parse --short HEAD))"
+        [ -e "$dest" ] && die "$dest already exists here" "choose another name with --as <dir>"
+        git -C "$abs_src" worktree add --detach "$(pwd -P)/$dest" >/dev/null 2>&1 ||
+          die "git worktree add failed for $abs_src" "use --link (default) or --clone"
+        target_check="$(pwd -P)/$dest"
+        echo "added $dest/ as a git worktree of $abs_src (one .git, its own folder; detached at $(git -C "$dest" rev-parse --short HEAD))"
         echo "  pick a branch there: git -C $dest switch -c <new branch>   (a branch can be checked out in one worktree only)" ;;
       clone)
-        git clone -q "$src" "$dest" || die "git clone failed for $src"
-        echo "added $dest/ as an independent clone of $src" ;;
+        [ -e "$dest" ] && die "$dest already exists here" "choose another name with --as <dir>"
+        git clone -q "$abs_src" "$dest" || die "git clone failed for $abs_src"
+        target_check="$(pwd -P)/$dest"
+        echo "added $dest/ as an independent clone of $abs_src" ;;
       move)
-        mv "$src" "$dest" || die "could not move $src"
+        [ -e "$dest" ] && die "$dest already exists here" "choose another name with --as <dir>"
+        mv "$abs_src" "$dest" || die "could not move $abs_src"
         git -C "$dest" worktree repair >/dev/null 2>&1
-        echo "moved $src to $dest/" ;;
+        target_check="$(pwd -P)/$dest"
+        echo "moved $abs_src to $dest/" ;;
     esac
   else
     [ -z "$how" ] || [ "$how" = clone ] || die "--$how needs a local repo, not a URL"
     dest=${as:-$(basename "$src" .git)}
     [ -e "$dest" ] && die "$dest already exists here" "choose another name with --as <dir>"
     git clone -q "$src" "$dest" || die "git clone failed for $src"
+    target_check="$(pwd -P)/$dest"
     echo "cloned $src into $dest/"
   fi
-  others=$(cmd_where "$(pwd -P)/$dest" | awk -F"$TAB" -v me="$(pwd -P)" '$1 != me { print $1 }' | tr '\n' ' ')
+  others=$(cmd_where "$target_check" | awk -F"$TAB" -v me="$(pwd -P)" '$1 != me { print $1 }' | tr '\n' ' ')
   [ -n "$others" ] && echo "  this repo is also in: $others"
-  echo "  kit: $(kit_label "$dest"); hint: $(hint_of "$dest"). Ask: install (beside for a team repo, own for a personal one) / not now / never"
-  refresh_table
+  echo "  kit: $(kit_label "$target_check"); hint: $(hint_of "$target_check"). Ask: install (beside for a team repo, own for a personal one) / not now / never"
 }
 
-write_new() {  # write_new <path> <content file>: create it only when missing
+cmd_add() {
+  as=""; how=""; sources=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --as) [ $# -ge 2 ] || die "--as needs a name"; as=$2; shift 2 ;;
+      --link|--worktree|--clone|--move) how=${1#--}; shift ;;
+      *) sources="$sources
+$1"; shift ;;
+    esac
+  done
+  sources=$(printf '%s\n' "$sources" | sed '/^$/d')
+  [ -n "$sources" ] || die "add needs at least one git URL or local repo path" "workspace.sh add <path>... [--as <alias>] [--link|--worktree|--clone|--move]"
+  count=$(printf '%s\n' "$sources" | wc -l | tr -d ' ')
+  [ -n "$as" ] && [ "$count" -gt 1 ] && die "--as can only name one repo at a time"
+  register "$(pwd -P)"
+  while IFS= read -r item; do
+    [ -n "$item" ] && add_one_source "$item" "$as" "$how"
+  done <<EOF
+$sources
+EOF
+  refresh_table
+  sync_mounts
+}
+
+cmd_drop() {
+  [ -n "${1:-}" ] || die "drop needs a linked repo alias or path" "workspace.sh drop <repo>"
+  want=${1%/}
+  matched=$(configured_repos | awk -F'\t' -v w="$want" '$1 == w || $2 == w { print $1 "\t" $2; exit }')
+  if [ -z "$matched" ]; then
+    [ -e "$want/.git" ] && die "$want/ is a folder inside this workspace, not a linked REPOS entry" "move or delete $want/ yourself if you no longer want it here, then run scan"
+    die "$want is not in REPOS of .agent-workspace/workspace.conf" "sh .agent-workspace/kit/workspace.sh repos --paths"
+  fi
+  drop_alias=${matched%%"$TAB"*}; drop_path=${matched#*"$TAB"}
+  remaining=$(configured_repos | awk -F'\t' -v a="$drop_alias" '$1 != a { print $1 "=" $2 }' | tr '\n' ' ' | sed 's/ $//')
+  save_configured_repos "$remaining"
+  refresh_table
+  sync_mounts
+  echo "dropped $drop_alias ($drop_path) from this workspace (repo files on disk untouched)"
+}
+
+cmd_open() {
+  dry_run=0
+  if [ "${1:-}" = --dry-run ]; then dry_run=1; shift; fi
+  agent=${1:-claude}; [ $# -gt 0 ] && shift
+  [ "${1:-}" = -- ] && shift
+  sync_mounts
+  slug=$(workspace_slug)
+  ws_file="${slug:-workspace}.code-workspace"
+  real_dirs=$(configured_repos | while IFS="$TAB" read -r _ path; do
+    [ -d "$path" ] && git -C "$path" rev-parse --git-dir >/dev/null 2>&1 && (cd "$path" && pwd -P)
+  done)
+  case "$agent" in
+    cursor|code)
+      if [ ! -f "$ws_file" ]; then
+        printf '{\n  "folders": [\n    { "name": "workspace", "path": "." }\n  ]\n}\n' > "$ws_file"
+      fi
+      set -- "$agent" "$ws_file" "$@" ;;
+    claude|codex|agy)
+      extra="$*"
+      set -- "$agent"
+      while IFS= read -r d; do
+        [ -n "$d" ] && set -- "$@" --add-dir "$d"
+      done <<EOF
+$real_dirs
+EOF
+      # shellcheck disable=SC2086
+      [ -n "$extra" ] && set -- "$@" $extra ;;
+    *) die "unknown agent $agent" "use claude, codex, agy, cursor or code" ;;
+  esac
+  if [ "$dry_run" = 1 ]; then
+    printf '%s\n' "$*"
+    return 0
+  fi
+  exec "$@"
+}
+
+write_new() {
   if [ -e "$1" ]; then return 1; fi
   mkdir -p "$(dirname "$1")"; cp "$2" "$1"; echo "created $1"
 }
@@ -293,7 +570,7 @@ cmd_init() {
       made="$made CLAUDE.local.md"
     fi
   fi
-  printf '<!-- %s: written by workspace.sh init -->\n# Workspace\n\nThis folder holds several git repos. Read `WORKSPACE.agentk.md` before you\nwork: it lists the repos, what each one is, the contracts between them and\nthe rules. Inside a repo, that repo'"'"'s own AGENTS.md comes first.\n' "$MARK" > .agent-workspace/p.tmp
+  printf '<!-- %s: written by workspace.sh init -->\n# Workspace\n\nThis folder holds or links several git repos. Read `WORKSPACE.agentk.md` before you\nwork: it lists the repos, their paths, what each one is, the contracts between them and\nthe rules. Inside a repo, that repo'"'"'s own AGENTS.md comes first.\n' "$MARK" > .agent-workspace/p.tmp
   if write_new AGENTS.md .agent-workspace/p.tmp; then made="$made AGENTS.md"
   elif ! grep -q 'WORKSPACE.agentk.md' AGENTS.md; then
     echo "AGENTS.md here is not the kit's: kept it. Add a line that says to read WORKSPACE.agentk.md, if you want Codex to find it"
@@ -303,10 +580,13 @@ cmd_init() {
     grep -q 'ws-hook.sh\\" turn' .claude/settings.json || echo "NOTE .claude/settings.json exists: merge the hooks from $T/workspace/claude-settings.json"
   write_new .codex/hooks.json "$T/workspace/codex-hooks.json" && made="$made .codex/hooks.json" ||
     grep -q 'ws-hook.sh\\" turn' .codex/hooks.json || echo "NOTE .codex/hooks.json exists: merge the hooks from $T/workspace/codex-hooks.json"
+  if [ "$meta" = no ] && [ -f "$T/workspace/agy-hooks.json" ]; then
+    write_new .agents/hooks.json "$T/workspace/agy-hooks.json" && made="$made .agents/hooks.json" || true
+  fi
   if [ "$meta" = yes ]; then
     exclude=$(git rev-parse --git-path info/exclude)
     mkdir -p "$(dirname "$exclude")"
-    for path in /WORKSPACE.agentk.md /.agent-workspace/ $made; do
+    for path in /WORKSPACE.agentk.md /.agent-workspace/ /.claude/settings.local.json "/*.code-workspace" $made; do
       case "$path" in /*) ;; *) path="/$path" ;; esac
       grep -qxF "$path" "$exclude" 2>/dev/null || echo "$path" >> "$exclude"
     done
@@ -320,22 +600,24 @@ cmd_init() {
 
 cmd=${1:-scan}; [ $# -gt 0 ] && shift
 ORIG=$(pwd -P)
-if [ "$cmd" = where ]; then  # a path is relative to where you ran it
+if [ "$cmd" = where ]; then
   target=$(cd "$ORIG" && cd "${1:-.}" 2>/dev/null && pwd -P) || die "${1:-.} is not a folder"
   set -- "$target"
 fi
 if [ "$cmd" != init ] && [ "$cmd" != where ]; then
-  root=$(find_root) || die "not inside a workspace" "run: sh <agent_dev_kit>/templates/workspace/workspace.sh init  (in the folder that holds your repos)"
+  root=$(find_root) || die "not inside a workspace" "run: sh <agent_dev_kit>/templates/workspace/workspace.sh init  (in your workspace folder)"
   cd "$root" || exit 1
 fi
 case "$cmd" in
   init) cmd_init "$@" ;;
   add) cmd_add "$@" ;;
+  drop|remove) cmd_drop "$@" ;;
+  open) cmd_open "$@" ;;
   scan) cmd_scan ;;
-  repos) cmd_repos ;;
+  repos) cmd_repos "$@" ;;
   status) cmd_status ;;
   where) cmd_where "$@" ;;
   decline) cmd_decline "$@" ;;
   undecline) cmd_undecline "$@" ;;
-  *) echo "usage: workspace.sh init|add|scan|repos|status|where|decline|undecline (see the top of this file)"; exit 2 ;;
+  *) echo "usage: workspace.sh init|add|drop|open|scan|repos|status|where|decline|undecline (see the top of this file)"; exit 2 ;;
 esac
