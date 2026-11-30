@@ -1,9 +1,12 @@
 # Plan
 
-No open plan. Kit 0.16.0 shipped T-004, T-005 and T-009 (see
-`CHANGELOG.md`). Add the next todo's section here when work starts.
+No open plan. Kit `0.21.0` shipped `T-011`, `T-012`, `T-013` and `T-015`
+(see `CHANGELOG.md` and `docs/plans/orca-pod-and-simulators.agentk.md`). Add
+the next todo's section here when work starts.
 
 ## Later
 
-`T-010`, the headless overnight docs runner:
-`docs/plans/T-010-headless-docs-runner.agentk.md`.
+- `T-014` — Centralized web portal hub for all `*.agentk.md` docs, maps,
+  learning docs, and simulations (idea in `TODO.agentk.md`; no plan file yet).
+- `T-010` — Headless overnight docs runner (`sync-docs.sh --agent claude|codex|agy`):
+  `docs/plans/T-010-headless-docs-runner.agentk.md`.

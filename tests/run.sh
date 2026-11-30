@@ -241,12 +241,29 @@ skill_is "$V" "our own step" && [ ! -d "$(incoming "$V")" ] && ok "edited skill 
 sh "$KIT2/install.sh" "$V" > "$WORK/edited2.log" 2>&1
 skill_is "$V" "our own step" && ! skill_is "$V" "a step added in a newer kit" && grep -q "a step added in a newer kit" "$(incoming "$V")/SKILL.md" &&
   grep -q "Merge the new kit version" "$WORK/edited2.log" && ok "edited skill kept; newer kit version waits in incoming" || bad "edited skill kept; newer kit version waits in incoming" "$(cat "$WORK/edited2.log")"
-[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|interactive-docs|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
+[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|orca|orca-pod|pod-add|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
   ok "incoming versions stay out of the skills folder" || bad "incoming versions stay out of the skills folder" "$(ls "$V/.agents/skills")"
 git_quiet -C "$V" add -A
 expect_pass "checks pass while an update waits in incoming" "$V"
 sh "$KIT2/install.sh" "$V" > "$WORK/edited3.log" 2>&1
 ! grep -q "Merge the new kit version" "$WORK/edited3.log" && skill_is "$V" "our own step" && ok "the same update is offered only once" || bad "the same update is offered only once" "$(cat "$WORK/edited3.log")"
+
+V=$(variant retired_clean)
+mkdir -p "$V/.agents/skills/interactive-docs"
+printf 'old interactive skill\n' > "$V/.agents/skills/interactive-docs/SKILL.md"
+old_fp=$(cd "$V/.agents/skills/interactive-docs" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$f" "$(cksum < "$f")"; done | cksum | cut -d' ' -f1)
+printf 'interactive-docs %s %s\n' "$old_fp" "$old_fp" >> "$V/.agents/kit/skills.sum"
+out=$(sh "$KIT/install.sh" "$V" 2>&1)
+[ ! -d "$V/.agents/skills/interactive-docs" ] && [ -d "$V/.agents/skills/orca" ] && printf '%s' "$out" | grep -q 'retired .agents/skills/interactive-docs' &&
+  ok "upgrade retires unedited interactive-docs in favor of orca" || bad "upgrade retires unedited interactive-docs in favor of orca" "$out"
+
+V=$(variant retired_custom)
+mkdir -p "$V/.agents/skills/interactive-docs"
+printf 'customized interactive skill\n' > "$V/.agents/skills/interactive-docs/SKILL.md"
+printf 'interactive-docs 11111 11111\n' >> "$V/.agents/kit/skills.sum"
+out=$(sh "$KIT/install.sh" "$V" 2>&1)
+[ -d "$V/.agents/skills/interactive-docs" ] && printf '%s' "$out" | grep -q 'interactive-docs was edited here; kept it' &&
+  ok "upgrade preserves customized interactive-docs with a note" || bad "upgrade preserves customized interactive-docs with a note" "$out"
 
 V=$(variant owned); echo "- our own step" >> "$V/.agents/skills/scaffold/SKILL.md"
 edit 's/^OWN_SKILLS=.*/OWN_SKILLS="scaffold"/' "$V/.agents/agent-kit.conf"
@@ -847,10 +864,25 @@ grep -q '\.\./WORKSPACE.agentk.md' "$WS/front/AGENTS.override.md" && grep -q 'Th
 WS2="$WORK/ws2"; mkdir -p "$WS2"
 (cd "$WS2" && sh "$KIT/templates/workspace/workspace.sh" init > /dev/null 2>&1)
 out=$(cd "$WS2" && sh .agent-workspace/kit/workspace.sh add "$WS/back" 2>&1)
-[ -f "$WS2/back/.git" ] && printf '%s' "$out" | grep -q 'also in' &&
-  ok "workspace: add makes a worktree and names the other workspace" || bad "workspace: add makes a worktree and names the other workspace" "$out"
+[ ! -e "$WS2/back" ] && grep -q '^REPOS="back=' "$WS2/.agent-workspace/workspace.conf" &&
+  "$python" -c 'import json, sys; d = json.load(open(sys.argv[1])); assert len(d["permissions"]["additionalDirectories"]) == 1' "$WS2/.claude/settings.local.json" &&
+  "$python" -c 'import json, sys; d = json.load(open(sys.argv[1])); assert any(f.get("name") == "back" for f in d["folders"])' "$WS2/ws2.code-workspace" &&
+  printf '%s' "$out" | grep -q 'also in' &&
+  ok "workspace: add links a local repo zero-copy by default, writes mounts, and names the other workspace" ||
+  bad "workspace: add links a local repo zero-copy by default, writes mounts, and names the other workspace" "$out"
 [ "$(cd "$WS/back" && sh "$WS/.agent-workspace/kit/workspace.sh" where | wc -l | tr -d ' ')" = 2 ] &&
-  ok "workspace: where lists both workspaces" || bad "workspace: where lists both workspaces" "$(cd "$WS/back" && sh "$WS/.agent-workspace/kit/workspace.sh" where)"
+  ok "workspace: where lists both physical and zero-copy linked workspaces" || bad "workspace: where lists both physical and zero-copy linked workspaces" "$(cd "$WS/back" && sh "$WS/.agent-workspace/kit/workspace.sh" where)"
+open_cmd=$(cd "$WS2" && sh .agent-workspace/kit/workspace.sh open --dry-run codex)
+printf '%s' "$open_cmd" | grep -q '^codex --add-dir .*/ws/back$' &&
+  ok "workspace: open --dry-run passes --add-dir for linked repos" || bad "workspace: open --dry-run passes --add-dir for linked repos" "$open_cmd"
+WS3="$WORK/ws3"; mkdir -p "$WS3"
+(cd "$WS3" && sh "$KIT/templates/workspace/workspace.sh" init > /dev/null 2>&1)
+(cd "$WS3" && sh .agent-workspace/kit/workspace.sh add --worktree "$WS/front" > /dev/null 2>&1)
+[ -f "$WS3/front/.git" ] &&
+  ok "workspace: add --worktree still creates a git worktree when requested" || bad "workspace: add --worktree still creates a git worktree when requested"
+(cd "$WS2" && sh .agent-workspace/kit/workspace.sh drop back > /dev/null)
+! grep -q 'back=' "$WS2/.agent-workspace/workspace.conf" && [ -d "$WS/back/.git" ] &&
+  ok "workspace: drop unlinks a repo without touching its folder on disk" || bad "workspace: drop unlinks a repo without touching its folder on disk"
 git init -q "$WORK/elsewhere"; ln -s "$WORK/elsewhere" "$WS2/linked" 2>/dev/null
 if [ -L "$WS2/linked" ]; then
   (cd "$WS2" && sh .agent-workspace/kit/workspace.sh scan) | grep -q 'linked .*symlink: not supported' &&
@@ -859,6 +891,16 @@ fi
 mkdir -p "$WS2/copied"; git init -q "$WS2/copied"
 (cd "$WS2" && sh .agent-workspace/kit/workspace.sh repos) | grep -q "^copied	none" &&
   ok "workspace: a repo dropped in by hand is found" || bad "workspace: a repo dropped in by hand is found"
+
+# Standalone pod-add inside a single repo (including beside team-repo cleanliness).
+out=$(cd "$B" && sh .agents/skills/pod-add/pod.sh add "$WS/front" "$WS/back" 2>&1)
+[ -f "$B/.git/agent-kit/pod-repos" ] && [ -f "$B/.claude/settings.local.json" ] &&
+  [ -z "$(git -C "$B" status --porcelain)" ] &&
+  (cd "$B" && sh .agents/skills/pod-add/pod.sh open --dry-run agy) | grep -q '^agy --add-dir .*/ws/front --add-dir .*/ws/back$' &&
+  ok "pod-add: standalone repo mounts sibling repos zero-copy and keeps beside repo clean" ||
+  bad "pod-add: standalone repo mounts sibling repos zero-copy and keeps beside repo clean" "$out / $(git -C "$B" status --porcelain)"
+(cd "$B" && sh .agents/skills/pod-add/pod.sh drop back > /dev/null && sh .agents/skills/pod-add/pod.sh drop front > /dev/null)
+[ ! -f "$B/.git/agent-kit/pod-repos" ] && ok "pod-drop: cleans pod-repos when empty" || bad "pod-drop: cleans pod-repos when empty"
 
 printf 'LINKS="back:api.yaml>front:src/api"\n' >> "$WS/.agent-workspace/workspace.conf"
 ev="{\"session_id\":\"w1\",\"cwd\":\"$(native "$WS")\"}"
@@ -1084,32 +1126,51 @@ SKEL="$KIT/templates/skills/explain-d-in/page-skeleton.html"
 for python in python3 python; do command -v "$python" >/dev/null 2>&1 && break; done
 awk '/id="quiz-data"/ { on = 1; next } on && /<\/script>/ { exit } on { print }' "$SKEL" |
   "$python" -c 'import json, sys; d = json.load(sys.stdin); assert {"level", "q", "options", "answer", "why"} <= set(d[0])' 2>/dev/null &&
-  ok "explain-d-in skeleton: the quiz block is valid JSON" || bad "explain-d-in skeleton: the quiz block is valid JSON"
+  awk '/id="sim-data"/ { on = 1; next } on && /<\/script>/ { exit } on { print }' "$SKEL" |
+  "$python" -c 'import json, sys; d = json.load(sys.stdin); ids = {n["id"] for n in d["nodes"]}; assert d["enabled"] and d["cases"] and all(e["from"] in ids and e["to"] in ids for e in d["edges"])' 2>/dev/null &&
+  grep -q 'data-sim-step' "$SKEL" &&
+  ok "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links" || bad "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links"
 
-# --- On-request skills: interactive-docs, arch-emulator --------------------------
-for skill in interactive-docs arch-emulator; do
+# --- On-request simulator, pod & architecture skills: orca, orca-pod, pod-add, arch-emulator ---
+for skill in orca orca-pod pod-add arch-emulator; do
   [ -f "$R/.agents/skills/$skill/SKILL.md" ] && [ -f "$R/.claude/skills/$skill/SKILL.md" ] &&
     grep -q "^name: $skill\$" "$R/.agents/skills/$skill/SKILL.md" &&
     ok "$skill: installed for every agent, name matches its folder" || bad "$skill: installed for every agent, name matches its folder"
   grep '^description:' "$KIT/templates/skills/$skill/SKILL.md" | grep -q "ONLY when the user names it\|never start it without the user's yes" &&
     ok "$skill runs only on the user's request" || bad "$skill runs only on the user's request"
+done
+for skill in orca orca-pod arch-emulator; do
   grep -q 'explain-standard.agentk.md' "$KIT/templates/skills/$skill/SKILL.md" &&
     ok "$skill follows the explanation standard" || bad "$skill follows the explanation standard"
   SKEL="$KIT/templates/skills/$skill/page-skeleton.html"
   ! grep -qi '<script[^>]*src=' "$SKEL" && ! grep -qi '<link[^>]*stylesheet' "$SKEL" && grep -q 'white-space: pre' "$SKEL" &&
     ok "$skill skeleton: self-contained, code keeps its newlines" || bad "$skill skeleton: self-contained, code keeps its newlines"
-  for block in quiz-data emulator-data; do
+  for block in sim-data quiz-data emulator-data; do
     grep -q "id=\"$block\"" "$SKEL" || continue
     awk -v id="$block" '$0 ~ "id=\"" id "\"" { on = 1; next } on && /<\/script>/ { exit } on { print }' "$SKEL" |
-      "$python" -c 'import json, sys; json.load(sys.stdin)' 2>/dev/null &&
-      ok "$skill skeleton: the $block block is valid JSON" || bad "$skill skeleton: the $block block is valid JSON"
+      "$python" -c 'import json, sys; d = json.load(sys.stdin)
+if isinstance(d, dict) and "nodes" in d:
+    ids = {n["id"] for n in d["nodes"]}
+    assert all(e["from"] in ids and e["to"] in ids for e in d.get("edges", []))
+    for f in d.get("flows", []):
+        for sc in f.get("scenarios", []):
+            assert all(s["from"] in ids and s["to"] in ids for s in sc.get("steps", []))' 2>/dev/null &&
+      ok "$skill skeleton: the $block block is valid JSON and graph references resolve" || bad "$skill skeleton: the $block block is valid JSON and graph references resolve"
   done
 done
+if command -v node >/dev/null 2>&1; then
+  for skel in "$KIT/templates/skills/orca/page-skeleton.html" "$KIT/templates/skills/orca-pod/page-skeleton.html" "$KIT/templates/skills/explain-d-in/page-skeleton.html"; do
+    awk '/^<script>$/ { on = 1; next } on && /^<\/script>$/ { exit } on { print }' "$skel" > "$WORK/skel_check.js"
+    node --check "$WORK/skel_check.js" >/dev/null 2>&1 &&
+      ok "$(basename "$(dirname "$skel")") skeleton: inline JS passes node --check" || bad "$(basename "$(dirname "$skel")") skeleton: inline JS passes node --check"
+  done
+  rm -f "$WORK/skel_check.js"
+fi
 ! ls "$KIT/templates/skills/arch-emulator" | grep -v -E '^(SKILL\.md|.*\.agentk\.md|.*\.html)$' | grep -q '\.md$' &&
   ok "arch-emulator: its Markdown files end in .agentk.md" || bad "arch-emulator: its Markdown files end in .agentk.md"
 for skill in docs-sync wrap-up; do
-  grep -q 'interactive-docs/status.sh' "$KIT/templates/skills/$skill/SKILL.md" &&
-    ok "$skill asks to sync stale interactive pages" || bad "$skill asks to sync stale interactive pages"
+  grep -q 'orca/status.sh' "$KIT/templates/skills/$skill/SKILL.md" &&
+    ok "$skill asks to sync a stale orca simulator" || bad "$skill asks to sync a stale orca simulator"
 done
 
 # --- On-request mastery skills: force-learn, force-learn-deep -------------------
@@ -1152,37 +1213,68 @@ I="$WORK/ix"
 mkdir -p "$I/src" && printf 'def handle():\n    return 1\n' > "$I/src/api.py"
 git_quiet -C "$I" add -A && git_quiet -C "$I" commit --no-verify -m "api [no-docs]"
 c1=$(git -C "$I" rev-parse --short HEAD)
-mkdir -p "$I/learning_docs/interactive_l_docs" "$I/learning_docs/architecture"
+mkdir -p "$I/learning_docs/orca" "$I/learning_docs/interactive_l_docs" "$I/learning_docs/architecture"
+printf -- '---\ntitle: Overview\nsource_paths: [src/]\nsource_commit: %s\n---\n\n# Overview\n' "$c1" > "$I/learning_docs/00-overview.agentk.md"
 printf -- '---\ntitle: The API\nsource_paths: [src/]\nsource_commit: %s\n---\n\n# The API\n' "$c1" > "$I/learning_docs/01-api.agentk.md"
 printf -- '---\ntitle: Review\nreviewed_commit: %s\nreviewed_paths: [src/]\n---\n\n# Review\n' "$c1" > "$I/learning_docs/architecture/2026-01-01-review.agentk.md"
-STATUS=".agents/skills/interactive-docs/status.sh"
+STATUS=".agents/skills/orca/status.sh"
 out=$(cd "$I" && sh "$STATUS")
-printf '%s' "$out" | grep -q '^missing	learning_docs/interactive_l_docs/01-api.html	learning_docs/01-api.agentk.md$' &&
-  ok "interactive-docs status: a learning doc without a page is missing" || bad "interactive-docs status: a learning doc without a page is missing" "$out"
+printf '%s' "$out" | grep -q '^missing	learning_docs/orca/index.html	00-overview.agentk.md,01-api.agentk.md$' &&
+  ok "orca status: learning docs without an orca simulator report missing" || bad "orca status: learning docs without an orca simulator report missing" "$out"
 printf '%s' "$out" | grep -q 'architecture' &&
-  bad "interactive-docs status: architecture reviews are not learning docs" "$out" || ok "interactive-docs status: architecture reviews are not learning docs"
-printf '<html><head>\r\n<!-- agent-kit: interactive from=01-api.agentk.md source_commit=%s built=2026-01-01 -->\r\n</head></html>\r\n' "$c1" > "$I/learning_docs/interactive_l_docs/01-api.html"
+  bad "orca status: architecture reviews are not learning docs" "$out" || ok "orca status: architecture reviews are not learning docs"
+printf '<html><head>\r\n<!-- agent-kit: orca built=2026-01-01 mode=learning sources=00-overview.agentk.md@%s,01-api.agentk.md@%s -->\r\n</head></html>\r\n' "$c1" "$c1" > "$I/learning_docs/orca/index.html"
 out=$(cd "$I" && sh "$STATUS")
-printf '%s' "$out" | grep -q '^current	' &&
-  ok "interactive-docs status: a page built from the doc's source_commit is current (CRLF too)" || bad "interactive-docs status: a page built from the doc's source_commit is current (CRLF too)" "$out"
+printf '%s' "$out" | grep -q '^current	learning_docs/orca/index.html	00-overview.agentk.md,01-api.agentk.md$' &&
+  ok "orca status: multi-doc compressed simulator is current (CRLF too)" || bad "orca status: multi-doc compressed simulator is current (CRLF too)" "$out"
 printf 'def handle():\n    return 2\n' > "$I/src/api.py"
 git_quiet -C "$I" commit --no-verify -am "change [no-docs]"
+c2=$(git -C "$I" rev-parse --short HEAD)
 out=$(cd "$I" && sh "$STATUS")
 printf '%s' "$out" | grep -q '^current	.*(learning doc stale)$' &&
-  ok "interactive-docs status: says when the learning doc itself is stale" || bad "interactive-docs status: says when the learning doc itself is stale" "$out"
+  ok "orca status: says when an underlying learning doc is stale" || bad "orca status: says when an underlying learning doc is stale" "$out"
 out=$(cd "$I" && sh .agents/kit/stale.sh)
-printf '%s' "$out" | grep -q 'architecture\|interactive_l_docs' &&
-  bad "stale.sh skips architecture reviews and interactive pages" "$out" || ok "stale.sh skips architecture reviews and interactive pages"
-edit "s/^source_commit: .*/source_commit: $(git -C "$I" rev-parse --short HEAD)/" "$I/learning_docs/01-api.agentk.md"
+printf '%s' "$out" | grep -q 'architecture\|interactive_l_docs\|/orca' &&
+  bad "stale.sh skips architecture reviews and orca simulators" "$out" || ok "stale.sh skips architecture reviews and orca simulators"
+edit "s/^source_commit: .*/source_commit: $c2/" "$I/learning_docs/01-api.agentk.md"
 out=$(cd "$I" && sh "$STATUS")
-printf '%s' "$out" | grep -q '^stale	learning_docs/interactive_l_docs/01-api.html' &&
-  ok "interactive-docs status: a page is stale after its learning doc is refreshed" || bad "interactive-docs status: a page is stale after its learning doc is refreshed" "$out"
-rm "$I/learning_docs/01-api.agentk.md"
+printf '%s' "$out" | grep -q '^stale	learning_docs/orca/index.html	~01-api.agentk.md' &&
+  ok "orca status: simulator is stale when one compressed learning doc updates" || bad "orca status: simulator is stale when one compressed learning doc updates" "$out"
+sh "$KIT/doctor.sh" --stale "$I" | grep -q 'orca simulator: stale (~01-api.agentk.md' &&
+  ok "doctor --stale: reports stale orca simulator" || bad "doctor --stale: reports stale orca simulator" "$(sh "$KIT/doctor.sh" --stale "$I")"
+rm "$I/learning_docs/00-overview.agentk.md" "$I/learning_docs/01-api.agentk.md"
 out=$(cd "$I" && sh "$STATUS")
-printf '%s' "$out" | grep -q '^orphan	learning_docs/interactive_l_docs/01-api.html	learning_docs/01-api.agentk.md$' &&
-  ok "interactive-docs status: a page whose learning doc is gone is an orphan" || bad "interactive-docs status: a page whose learning doc is gone is an orphan" "$out"
+printf '%s' "$out" | grep -q '^orphan	learning_docs/orca/index.html	00-overview.agentk.md,01-api.agentk.md$' &&
+  ok "orca status: simulator whose learning docs are all gone is an orphan" || bad "orca status: simulator whose learning docs are all gone is an orphan" "$out"
+printf '<html><head><!-- agent-kit: orca built=2026-01-01 mode=code source_commit=%s source_paths=src/ --></head></html>\n' "$c2" > "$I/learning_docs/orca/index.html"
+(cd "$I" && sh "$STATUS") | grep -q '^current	learning_docs/orca/index.html	mode=code@' &&
+  ok "orca status: mode=code simulator is current at its commit" || bad "orca status: mode=code simulator is current at its commit"
 [ -z "$(git -C "$I" status --porcelain -- learning_docs)" ] &&
-  ok "interactive pages and architecture reviews stay local in share mode agent" || bad "interactive pages and architecture reviews stay local in share mode agent" "$(git -C "$I" status --porcelain)"
+  ok "orca simulators and architecture reviews stay local in share mode agent" || bad "orca simulators and architecture reviews stay local in share mode agent" "$(git -C "$I" status --porcelain)"
+
+# Multi-repo orca-pod status across zero-copy linked workspace repos.
+WSPOD="$WORK/wspod"; mkdir -p "$WSPOD"
+AGENT_KIT_STATE="$WORK/state"
+export AGENT_KIT_STATE
+(cd "$WSPOD" && sh "$KIT/templates/workspace/workspace.sh" init --name aipod > /dev/null 2>&1)
+(cd "$WSPOD" && sh .agent-workspace/kit/workspace.sh add "$WS/front" "$WS/back" > /dev/null 2>&1)
+POD_STATUS="$KIT/templates/skills/orca-pod/status.sh"
+out=$(sh "$POD_STATUS" "$WSPOD")
+printf '%s' "$out" | grep -q '^missing	\.agent-workspace/orca/index\.html	front,back$' &&
+  ok "orca-pod status: workspace without pod page reports missing" || bad "orca-pod status: workspace without pod page reports missing" "$out"
+sf=$(git -C "$WS/front" rev-parse --short HEAD); sb=$(git -C "$WS/back" rev-parse --short HEAD)
+mkdir -p "$WSPOD/.agent-workspace/orca"
+printf '<html><head>\r\n<!-- agent-kit: orca-pod built=2026-01-01 repos=front@%s,back@%s -->\r\n</head></html>\r\n' "$sf" "$sb" > "$WSPOD/.agent-workspace/orca/index.html"
+out=$(sh "$POD_STATUS" "$WSPOD")
+printf '%s' "$out" | grep -q '^current	\.agent-workspace/orca/index\.html	front,back$' &&
+  ok "orca-pod status: pod page matching all linked repo HEADs is current (CRLF too)" || bad "orca-pod status: pod page matching all linked repo HEADs is current (CRLF too)" "$out"
+echo 'z = 2' >> "$WS/back/app.py" && git_quiet -C "$WS/back" commit -am "advance back"
+out=$(sh "$POD_STATUS" "$WSPOD")
+printf '%s' "$out" | grep -q '^stale	\.agent-workspace/orca/index\.html	~back$' &&
+  sh "$KIT/doctor.sh" --stale "$WSPOD" | grep -q 'orca-pod simulator: stale (~back)' &&
+  ok "orca-pod status & doctor --stale: advancing one linked repo marks pod simulator stale" ||
+  bad "orca-pod status & doctor --stale: advancing one linked repo marks pod simulator stale" "$out"
+unset AGENT_KIT_STATE
 
 # --- repo-md-sync: the people's own Markdown, edited only after a yes ---------
 [ -f "$R/.agents/skills/repo-md-sync/SKILL.md" ] && [ -f "$R/.claude/skills/repo-md-sync/SKILL.md" ] &&

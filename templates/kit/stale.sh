@@ -114,7 +114,7 @@ done
 
 # Learning docs.
 if [ -n "$LEARNING_DIR" ] && [ -d "$LEARNING_DIR" ]; then
-  for doc in $(find "$LEARNING_DIR" -name '*.md' -type f | LC_ALL=C sort); do
+  for doc in $(find "$LEARNING_DIR" \( -path "$LEARNING_DIR/orca" -o -path "$LEARNING_DIR/interactive_l_docs" -o -path "$LEARNING_DIR/architecture" \) -prune -o -name '*.md' -type f -print | LC_ALL=C sort); do
     paths=$(front_paths "$doc" source_paths); [ -n "$paths" ] || continue
     base=$(base_of "$doc" "$(front_paths "$doc" source_commit | tr -d ' ')"); [ -n "$base" ] || continue
     # shellcheck disable=SC2086

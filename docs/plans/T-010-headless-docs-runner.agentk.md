@@ -31,7 +31,7 @@ Provide:
 - `templates/config/claude-settings.json` (optional/wired read-only kit commands + `LEARNING_DIR/` write allowlist or generated `--settings` for unattended runs, coordinating with `T-004` `PreToolUse` guardrails)
 - `templates/skills/docs-sync/SKILL.md` (add `--force` mode for `check --force` and `fix --force`: no pauses, read code across repo/workspace, write only kit `*.agentk.md` docs in `fix` mode and nothing in `check` mode, never edit code or commit)
 - `templates/skills/learning-docs/SKILL.md` (add `--force` / unattended mode: skip plan-approval pause, read code across repo/workspace, write **only** inside `LEARNING_DIR/`, never edit code or commit)
-- `templates/skills/interactive-docs/SKILL.md` (add `--force` / unattended mode for `sync --force`: skip confirmation pauses, read code/docs across repo/workspace, write **only** inside `LEARNING_DIR/interactive_l_docs/`, never delete orphans silently, never edit code or commit)
+- `templates/skills/orca/SKILL.md` (supports `--force` / unattended mode for `sync --force`: skip confirmation pauses, read code/docs across repo/workspace, write **only** inside `LEARNING_DIR/orca/`, never delete orphans silently, never edit code or commit)
 - `global-skills/agent-kit/SKILL.md` (document `doctor --stale` and `sync-docs.sh` in the global skill reference)
 - `AGENTS.md` and `README.md` (add `sync-docs.sh` to the map and CLI usage docs)
 - `tests/run.sh` (test target discovery, clean-repo skip, `--dry-run`, and mock-CLI invocation for `claude`, `codex`, and `agy`)

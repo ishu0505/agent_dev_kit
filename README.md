@@ -37,14 +37,14 @@ names keep no suffix, because agents load them only by these exact names:
 | Pointer files | `CLAUDE.md` (and `GEMINI.md`) beside each map | Contain only `@AGENTS.md`, so every agent reads the same map |
 | Lineage | `DECISIONS.agentk.md` (an index) + one file per decision in `docs/decisions/` (+ an optional experiment ledger) | Project decisions with reasons, alternatives, evidence, and what would reverse them |
 | Plan | `PLAN.agentk.md` (new projects) | The goal, the first milestone, the planned units |
-| Skills | `.agents/skills/` (`.claude/skills` links here) | `lineage`, `scaffold`, `docs-sync`, `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`, `explain-d-in`, `todo`, `use-adkit`, `portfolio-update` (per-repo opt-in). On request: `interactive-docs`, `arch-emulator`, `repo-md-sync`, `force-learn`, `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`, `correct`, `architect`, `refactor` |
+| Skills | `.agents/skills/` (`.claude/skills` links here) | `lineage`, `scaffold`, `docs-sync`, `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`, `explain-d-in`, `todo`, `use-adkit`, `portfolio-update` (per-repo opt-in). On request: `orca`, `orca-pod`, `pod-add`, `arch-emulator`, `repo-md-sync`, `force-learn`, `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`, `correct`, `architect`, `refactor` |
 | Checks | `.agents/kit/check.sh` | Fails when a map is too long or names a missing path (in a table or in prose), a big unit has no map, a decision is missing from the index, agent files are not in git, a hook is not portable, or learning docs are tracked. Optional: env var names, and the map's own run commands |
 | Automatic runs | `.githooks/pre-commit`, `post-commit`, SessionStart and Stop hooks, CI | Before a commit: only what the commit breaks blocks. After a commit: code without its docs is queued for `catch-up`. After an agent turn: checks only what the turn changed. In CI: the same checks, so a skipped hook cannot let drift in |
 | Writing style | `.agents/kit/writing-style.agentk.md` | ASD-STE100 Simplified Technical English, written for an intern, plus **No AI slop** (**NEW in 0.19.0**); every skill that writes follows it |
 | Coding standard | `.agents/kit/coding-standard.agentk.md` | KISS + production-rigor rules for every language (**updated in 0.19.0**): subtract first, reuse first, small focused functions, full-word names, early returns, explicit errors & root-cause fixes, boundary parsing & idempotency, no comment slop, prove it works & attack the premise, behavior-driven & property-based testing (PBT) + TDD for bugs. Loaded at SessionStart in Claude, Codex and Antigravity; `wrap-up` reviews the diff against it. The repo's own `## Code style` wins on conflict. Off: `CODING_STANDARD="off"` |
 | Config | `.agents/agent-kit.conf` | Which folders are units, map thresholds, line limits, pointer files, interface files |
 | Learning docs | `learning_docs/` | Plain-language explanations of the architecture, each unit and each flow, with quizzes. Refreshed at the end of a task. Local or pushed, by share mode |
-| Interactive learning docs | `learning_docs/interactive_l_docs/` | One HTML page per learning doc: clickable diagrams, step-through flows, database diagrams, a clickable quiz. Made and updated only by `interactive-docs`; `wrap-up` and `docs-sync` ask to sync them when they fall behind |
+| Orca simulator | `learning_docs/orca/index.html` | One compressed, tabbed HTML flow & state simulator for the repo: moving SVG packets, anchored fact bubbles, live payload/state diffs, **🦡 Honey Badger Mode** failure switches, and a quiz. Built and updated only by `orca`; `wrap-up` and `docs-sync` ask to sync it when stale |
 | Architecture reviews | `learning_docs/architecture/` | Dated scale and latency reviews from `arch-emulator`, a report and a page with a load emulator. A snapshot: never synced |
 | Warning rows | Optional sections in any map: "Do not read unless asked", "Lookalikes", "Hidden links" | Short facts you confirmed: what to skip, which folder only looks right, and which change breaks a file far away in a way search does not show. `candidates.sh` proposes rows; it never writes them |
 | Todo list | `TODO.agentk.md` at the root; pushed or local by share mode, always local in a team repo | Ideas and follow-ups for a later session: `T-NNN` items with a category (task, bug, chore, experiment), a status (open, doing) and refs to files or folders as context. Written by the `todo` skill; a done item is deleted |
@@ -280,12 +280,12 @@ unit gets its map, and `check.sh` stays green.
 
 ## Your skills are safe
 
-The kit brings twenty-three skills: `lineage`, `scaffold`, `docs-sync`,
+The kit brings twenty-five skills: `lineage`, `scaffold`, `docs-sync`,
 `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`,
-`explain-d-in`, `todo`, `use-adkit`, `interactive-docs`, `arch-emulator`,
-`repo-md-sync`, `portfolio-update`, `force-learn`, `force-learn-deep`,
-`interrogate`, `blast-radius`, `formal-verify`, `correct`, `architect`,
-`refactor`. A skill with any
+`explain-d-in`, `todo`, `use-adkit`, `orca`, `orca-pod`, `pod-add`,
+`arch-emulator`, `repo-md-sync`, `portfolio-update`, `force-learn`,
+`force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`,
+`correct`, `architect`, `refactor`. A skill with any
 other name is never touched. For these, `install.sh` records a fingerprint of each one it installs
 (`.agents/kit/skills.sum`) and on every later run:
 
@@ -378,7 +378,7 @@ mode.
 | Document code you wrote yourself | `catch-up` | Explains each change, asks what it is for, proposes docs and docstrings; applies only what you approve |
 | Understand a branch or PR | `explain-diff` | Background, intuition, code walkthrough, five-question quiz. `--post` puts it in the PR |
 | The same, in plain words | `explain-d-ez` | About 80% of ASD-STE100; six questions from easy to hard. `--post` puts it in the PR |
-| The same, as an interactive page | `explain-d-in` | Diagrams, before/after and step-through widgets, a clickable quiz. A private Artifact in Claude Code; a local HTML file elsewhere |
+| The same, as a live diff simulator | `explain-d-in` **`UPDATED in 0.21.0`** | Live Before vs. After packet/state simulator, `+ NEW` / `~ CHANGED` / `- REMOVED` graph badges, 🦡 Honey Badger edge-case switches, bidirectional code-hunk links, and a clickable quiz. A private Artifact in Claude Code; a local HTML file elsewhere |
 | Catch up after a pull | `docs-sync pulled` | Checks the docs and learning docs against other people's commits since the last check |
 | Know if code and docs agree | `docs-sync check` | Report only. Reads only docs whose anchors changed (`since main` by default) |
 | See what may be stale | `sh .agents/kit/stale.sh` | No AI. Each doc whose code changed since the doc did |
@@ -386,10 +386,12 @@ mode.
 | See that the kit is in use, and what the agent used | every reply | Every reply starts with `agent-kit 0.15.0 · level: repo · map: AGENTS.md` and ends with `agent-kit used: maps ... · skills ... · tools Read ×3, Bash ×2`. The level says repo, workspace, or both. A per-prompt hook asks for it in Claude, Codex, Gemini and Antigravity; Cursor reads the ask in the root map. The tools count is the agent's own. First reply only: `SESSION_BANNER="first"`; off: `"off"` |
 | Load the kit by hand in a chat | `/use-adkit` (Codex: `$use-adkit`) | Before or inside a prompt, when a reply had no `agent-kit` line (Cursor, or hooks that did not run). Reads the maps, says the session line, then does the prompt |
 | Which repos and agents use the kit | `agent-kit doctor [folder]` | Read only. For each repo in a folder (a Cursor workspace too): kit version or "no kit", level, and per agent its wiring and last session from the local session log |
-| Which repos have stale docs | `agent-kit doctor --stale [folder]` | Read only, no tokens. Adds, per repo, the docs behind their code and the interactive pages that are stale or missing; run `docs-sync` in the repos it lists |
+| Which repos have stale docs | `agent-kit doctor --stale [folder]` | Read only, no tokens. Adds, per repo, the docs behind their code and any stale `orca` / `orca-pod` simulators; run `docs-sync` in the repos it lists |
 | Update your README and other docs | `repo-md-sync` | Only when you ask. Lists the Markdown files people wrote (never `.agentk.md` or agent files) with how much code changed since each; you pick the files, then approve each file's edits. Never commits. No other skill starts it; `docs-sync` only names it under its "Your docs" table |
 | Learn the system | `learning-docs` | First time: all, or overview only. Later: `learning-docs stale` |
-| Learn the system by clicking | `interactive-docs` | Only when you name it. One page per learning doc in `learning_docs/interactive_l_docs/`. `interactive-docs sync` rebuilds the pages whose learning doc changed; once you have pages, `wrap-up` and `docs-sync` ask whether to sync the stale ones |
+| Simulate the repo's flows & failure branches | `orca` **`NEW in 0.21.0`** | Only when you name it (replaces `interactive-docs`). Compresses all learning docs (or `AGENTS.md` + code) into one tabbed simulator in `learning_docs/orca/index.html` with moving SVG packets, fact bubbles, live payload diffs, and 🦡 Honey Badger chaos switches. `orca sync` updates it; `wrap-up` and `docs-sync` ask when stale |
+| Mount sibling repos zero-copy (no worktrees) | `pod-add` **`NEW in 0.21.0`** | Only when you name it (`pod-add ../frontend ../ai-backend`, `pod-drop`, `pod-open codex`). Links repos in-place without copies or `git worktree` drift, syncing `.claude/settings.local.json` (`additionalDirectories`), `<name>.code-workspace`, and `--add-dir` launches |
+| Simulate flows across multiple repos end to end | `orca-pod` **`NEW in 0.21.0`** | Only when you name it (`/orca-pod`, Codex `$orca-pod`). Connects `frontend`, `backend`, `ai-backend`, `infra`, etc. into one multi-repo swimlane simulation (`.agent-workspace/orca/index.html` or `~/.agent-kit/orca/`) with HTTP/queue/SSE stream packets and `⚠️ Contract Mismatch` bubbles |
 | See how the system scales | `arch-emulator` | Only when you name it. Read only: what fills up first as load grows, latency per request path, pros and cons of each tool (queues, HTTP, databases), gaps, tests to run, fixes (quick, medium, long term). A dated report and a page with a load slider in `learning_docs/architecture/` |
 | Make sure you deeply understand a PR, feature, bug, file, learning doc or concept | `force-learn` | Only when you name it (`/force-learn`, Codex `$force-learn`). Incremental teaching + open-ended/MCQ quizzes, references `learning_docs/` for big-picture gaps, tracks mastery in `.agents/work/learn-<slug>.agentk.md` |
 | Same, explaining in your own words (no MCQs) | `force-learn-deep` | Only when you name it (`/force-learn-deep`, Codex `$force-learn-deep`). Free-recall (Feynman) mastery check: you explain in your own words, the agent pinpoints gaps and missed edge cases, links `learning_docs/`, and re-tests until every checklist item is solid |
@@ -526,13 +528,20 @@ folder and set the folder up as a workspace. In that folder, say:
   repo's `.git` folder, so nothing changes in the repo and nothing reaches
   the team. The agent then keeps a short "light map" of that repo in
   `.agent-workspace/maps/`, never inside the repo.
-- **Bring repos in** with `agent-kit workspace add <url|path>`, or clone or
-  copy them in by hand and run `agent-kit workspace scan`.
-- **The same repo in several workspaces**: `add` makes it a git worktree
-  (one `.git`, a folder in each workspace). The role and contracts belong to
-  each workspace; the kit, the "never" note and the queues belong to the
-  repo. `agent-kit workspace where` lists a repo's workspaces. Symlinked
-  repos are not supported.
+- **Bring or link repos in** with `agent-kit workspace add <url|path>...` (or
+  `pod-add <path>...`), or clone them in by hand and run
+  `agent-kit workspace scan`.
+- **The same repo in several workspaces (zero-copy by default)**: `add` links
+  a local repo in-place (`REPOS="alias=path"` in
+  `.agent-workspace/workspace.conf`) without copying files or creating a `git
+  worktree`, and syncs `.claude/settings.local.json`
+  (`permissions.additionalDirectories`) plus `<name>.code-workspace` (`pod-open
+  codex|agy` launches CLIs with `--add-dir`; pass `--worktree` or `--clone`
+  when you want a separate checkout). `agent-kit workspace drop <repo>`
+  (`pod-drop`) detaches a repo without deleting its code; `agent-kit workspace
+  where` lists every workspace holding or linking a repo; `orca-pod` builds an
+  end-to-end cross-repo simulator in `.agent-workspace/orca/index.html`. OS
+  symlinks are not supported.
 - **Start the agent in the workspace folder** for a change across repos:
   after each turn, every repo with the kit is checked, and a change to a
   provider file in `LINKS` (for example `backend:openapi.yaml>frontend:src/api`

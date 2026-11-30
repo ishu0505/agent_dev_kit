@@ -347,6 +347,24 @@ for skill in "$T"/skills/*/; do
     fi
   fi
 done
+# Retire removed kit skills when the repo never edited them.
+for old_name in interactive-docs; do
+  old_dest=".agents/skills/$old_name"
+  [ -d "$old_dest" ] || continue
+  case " $(conf OWN_SKILLS) " in
+    *" $old_name "*) say "kept $old_dest (in OWN_SKILLS)"; continue ;;
+  esac
+  old_installed=$(recorded "$old_name" 2)
+  old_current=$(skill_sum "$old_dest")
+  if [ -n "$old_installed" ] && [ "$old_installed" != "-" ] && [ "$old_current" = "$old_installed" ]; then
+    rm -rf "$old_dest"
+    [ -f ".claude/skills/$old_name/.agent-kit" ] && rm -rf ".claude/skills/$old_name"
+    say "retired $old_dest (replaced by orca)"
+  else
+    remember "$old_name" "${old_installed:--}" "-"
+    note "$old_dest was edited here; kept it (the kit replaced $old_name with orca)"
+  fi
+done
 printf '%s' "$NEW_SUMS" > "$SUMS"
 say "recorded skill fingerprints in $SUMS"
 

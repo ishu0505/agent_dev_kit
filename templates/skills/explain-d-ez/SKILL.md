@@ -100,5 +100,5 @@ same length. Put the answers in one block:
 - Do not commit the section to the repo.
 - **A large change** (about 8 or more files, 400 or more changed lines, or
   changes in more than one repo of a workspace): end with one line that
-  offers `explain-d-in`, an interactive page with diagrams and a clickable
-  quiz.
+  offers `explain-d-in`, an interactive page with a live Before/After diff
+  simulator, hunk links, and a clickable quiz.
