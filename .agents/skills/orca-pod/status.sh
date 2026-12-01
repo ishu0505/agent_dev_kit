@@ -84,4 +84,32 @@ if [ "$state" = current ]; then
   detail=$(printf '%s' "$detail" | sed 's/@[^,]*//g')
 fi
 printf '%s\t%s\t%s\n' "$state" "$PAGE" "$detail"
+
+# Also check any saved workspace orca-dig micro-simulations (non-intrusive commit count).
+if [ -d ".agent-workspace/orca/digs" ]; then
+  for dig in .agent-workspace/orca/digs/*.html; do
+    [ -f "$dig" ] || continue
+    d_repos=$(tr -d '\r' < "$dig" | sed -n 's/.*<!-- agent-kit: orca-dig .*repos=\([^ ]*\).*-->.*/\1/p' | head -1)
+    [ -n "$d_repos" ] || continue
+    behind_total=0; behind_parts=""
+    OLDIFS=$IFS; IFS=','
+    for pair in $d_repos; do
+      IFS=$OLDIFS
+      al=${pair%@*}; sha=${pair#*@}
+      rpath=$(printf '%s\n' "$entries" | awk -F'\t' -v a="$al" '$1 == a { print $2; exit }')
+      [ -n "$rpath" ] && git -C "$rpath" cat-file -e "$sha^{commit}" 2>/dev/null || continue
+      n=$(git -C "$rpath" rev-list --count "$sha..HEAD" 2>/dev/null)
+      if [ "${n:-0}" -gt 0 ]; then
+        behind_total=$((behind_total + n))
+        behind_parts="${behind_parts:+$behind_parts,}$al:+$n"
+      fi
+    done
+    IFS=$OLDIFS
+    if [ "$behind_total" -gt 0 ]; then
+      printf 'stale\t%s\t%s commit(s) behind (%s)\n' "$dig" "$behind_total" "$behind_parts"
+    else
+      printf 'current\t%s\tup to date\n' "$dig"
+    fi
+  done
+fi
 exit 0

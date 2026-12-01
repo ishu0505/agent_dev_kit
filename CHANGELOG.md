@@ -3,6 +3,39 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.23.0
+
+3-layer interactive simulation world (`orca` & `orca-pod`) and the new
+`orca-dig` deep-dive micro-simulation library (`T-017`):
+
+- **3-layer `orca-pod` & `orca` simulation worlds**:
+  - **Layer 1 — Action & Flow**: interactive mock UI buttons (or API/event
+    triggers for backend-only repos) + **Focus active path** mode (dims
+    non-participating repos/nodes to eliminate spaghetti) + **🔍 Zoom in**
+    links to service micro-simulations.
+  - **Layer 2 — Comms & Wire**: separated hop-by-hop sequence waterfall (zero
+    crossing arrows) with color- and icon-coded transport pipes (`🌐 HTTP/GraphQL`,
+    `📬 SQS/SNS`, `⚡ NATS/SSE`, `🪣 S3`), transport filter pills, and click-to-inspect
+    payload JSON + `⚠️ Contract Mismatch` badges.
+  - **Layer 3 — Infra & Stress** (lightweight; auto-hidden for pure libraries):
+    pulls Terraform/IaC resources out of the runtime canvas into their own
+    infra-to-service grid with 2–3 interactive load sliders anchored to
+    **Verified config (`file:line`)** limits (explicitly labeled as estimated
+    heuristics; defers deep capacity planning to `arch-emulator`).
+  - **Per-pane "⚡ Special Cases & Exceptions" footer** on every layer.
+- **`orca-dig`** (on request only: `/orca-dig <plain-English question>`):
+  turns any specific question about a module, algorithm, or cross-repo flow
+  into a fun, visual, icon-rich, example-first micro-simulation (with a
+  collapsible raw JSON toggle and Special Cases & Exceptions footer), saves it
+  into `<LEARNING_DIR>/orca/digs/` or `.agent-workspace/orca/digs/`, and
+  auto-links it into the parent `orca` / `orca-pod` **📚 Deep-Dive Library**.
+- **Non-intrusive commit-drift tracking for `orca-dig`**: `orca/status.sh`,
+  `orca-pod/status.sh`, `doctor.sh --stale`, `docs-sync`, and `wrap-up` report
+  how many commits behind a saved dig is (`N commit(s) behind`) and offer an
+  optional refresh (`orca-dig sync <slug>`), never auto-rewriting.
+
+**Upgrade with `agent-kit upgrade`** (in repos or at a workspace root).
+
 ## 0.22.3
 
 Workspace-level batch commands for multi-repo lifecycle and checks (`T-016`):

@@ -25,14 +25,21 @@ IS_WS=0
 
 if [ "$IS_WS" = 1 ]; then
   echo "Workspace: $FOLDER (kit $(tr -d '\r\n' < .agent-workspace/kit/VERSION 2>/dev/null), map WORKSPACE.agentk.md)"
-  if [ "$STALE" = 1 ] && [ -f .agent-workspace/orca/index.html ] && [ -f "$KIT/templates/skills/orca-pod/status.sh" ]; then
-    pod_line=$(sh "$KIT/templates/skills/orca-pod/status.sh" . 2>/dev/null)
-    pod_state=${pod_line%%"$TAB"*}
-    case "$pod_state" in
-      stale|orphan)
-        STALE_FOUND_POD=1
-        echo "  orca-pod simulator: $pod_state (${pod_line##*"$TAB"})" ;;
-    esac
+  if [ "$STALE" = 1 ] && [ -f "$KIT/templates/skills/orca-pod/status.sh" ] && { [ -f .agent-workspace/orca/index.html ] || [ -d .agent-workspace/orca/digs ]; }; then
+    pod_out=$(sh "$KIT/templates/skills/orca-pod/status.sh" . 2>/dev/null)
+    while IFS="$TAB" read -r pod_state pod_page pod_detail; do
+      [ -n "$pod_state" ] || continue
+      case "$pod_state" in
+        stale|orphan)
+          STALE_FOUND_POD=1
+          case "$pod_page" in
+            */digs/*) echo "  orca-dig: $pod_page — $pod_detail" ;;
+            *) echo "  orca-pod simulator: $pod_state ($pod_detail)" ;;
+          esac ;;
+      esac
+    done <<EOF
+$pod_out
+EOF
   fi
   echo
 fi
@@ -43,10 +50,13 @@ stale_report() {  # stale_report <repo>: its stale docs and orca simulator, two 
     echo "  (this kit has no stale.sh: upgrade to see stale docs)"; return
   fi
   docs=$(cd "$1" && sh .agents/kit/stale.sh 2>/dev/null | cut -f1)
-  sim=""
+  sim=""; digs=""
   if [ -f "$1/.agents/skills/orca/status.sh" ]; then
-    sim=$(cd "$1" && sh .agents/skills/orca/status.sh 2>/dev/null | awk -F'\t' '
-      $1 == "stale" || $1 == "orphan" { print $1 " (" $3 ")" }')
+    orca_out=$(cd "$1" && sh .agents/skills/orca/status.sh 2>/dev/null)
+    sim=$(printf '%s\n' "$orca_out" | awk -F'\t' '
+      $2 !~ /\/digs\// && ($1 == "stale" || $1 == "orphan") { print $1 " (" $3 ")" }')
+    digs=$(printf '%s\n' "$orca_out" | awk -F'\t' '
+      $2 ~ /\/digs\// && $1 == "stale" { print $2 " — " $3 }')
   elif [ -f "$1/.agents/skills/interactive-docs/status.sh" ]; then
     sim=$(cd "$1" && sh .agents/skills/interactive-docs/status.sh 2>/dev/null | cut -f1 |
       awk '$1 == "current" || $1 == "stale" { built = 1 }
@@ -54,7 +64,7 @@ stale_report() {  # stale_report <repo>: its stale docs and orca simulator, two 
            END { if (!built) delete count["missing"]
                  for (state in count) printf "%s%d %s", (n++ ? ", " : ""), count[state], state }')
   fi
-  if [ -z "$docs" ] && [ -z "$sim" ]; then echo "  docs: up to date"; return; fi
+  if [ -z "$docs" ] && [ -z "$sim" ] && [ -z "$digs" ]; then echo "  docs: up to date"; return; fi
   STALE_FOUND=1
   if [ -n "$docs" ]; then
     count=$(printf '%s\n' "$docs" | grep -c .)
@@ -63,6 +73,7 @@ stale_report() {  # stale_report <repo>: its stale docs and orca simulator, two 
     echo "  stale docs: $count ($first$more)"
   fi
   [ -z "$sim" ] || echo "  orca simulator: $sim"
+  [ -z "$digs" ] || printf '%s\n' "$digs" | sed 's/^/  orca-dig: /'
 }
 
 if [ "$IS_WS" = 1 ] && [ -f .agent-workspace/kit/workspace.sh ]; then

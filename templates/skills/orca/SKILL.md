@@ -72,39 +72,39 @@ Mark toy request/message values as invented.
 ## 3. Compress into `#sim-data` and `#quiz-data`
 
 Copy `page-skeleton.html` to `<LEARNING_DIR>/orca/index.html`. Keep its CSS and
-`<script>` engine intact; replace every `FILL` placeholder and populate the two
-JSON blocks:
+`<script>` engine intact; replace every `FILL` placeholder and populate the
+**3-layer Simulation World** JSON blocks:
 
-1. **`lanes` (3–5 architectural layers):** e.g., `Entry / API`, `Core / Logic`,
-   `Workers & Streams`, `Storage & Queues`.
+1. **`triggers` & `lanes` (Layer 1 — Action & Flow):**
+   - `triggers`: 1–4 interactive mock UI buttons (or API/event/CLI triggers
+     for backend-only repos) mapped to `flowId`.
+   - `lanes` (3–5 architectural layers): e.g., `Entry / API`, `Core / Logic`,
+     `Workers & Streams`, `Storage & Queues`.
+   - Set `podHref` when this repo belongs to a workspace with an existing
+     `.agent-workspace/orca/index.html` so the header shows a *"← Back to Orca-Pod"* link.
 2. **`nodes` (every major unit, queue, cache, or DB table across the repo):**
-   - `id`, `lane`, `label`, `kind` (`service`, `worker`, `queue`, `table`,
-     `cache`, `client`), `summary`, `in`, `out`, `code` (`path/file:line`),
-     and `doc` (`../01-api.agentk.md` when `mode=learning`).
-   - For tables/stores, include `columns`, `writes`, and `reads` so the
-     **🗄 Data & Queues** tab and Unit Inspector render automatically.
-3. **`edges`:** `sync` (HTTP/gRPC/SQL/call), `async` (queue/event/cron), or
-   `stream` (SSE/WebSocket/token stream).
-4. **`contracts` (`inbound` and `outbound`):** record external HTTP routes,
-   streams, queues, and env vars so `orca-pod` can stitch this repo into a
-   multi-repo pod simulation later without re-scanning from scratch.
-5. **`flows` (2–5 end-to-end flows as tabs):**
-   - Each flow has `scenarios`: start with `Happy Path` (`"chaos": false`),
-     followed by 1–3 code-grounded **🦡 Honey Badger Mode** failure scenarios
-     (`"chaos": true`, e.g., `DB Timeout`, `429 Rate Limit`, `Duplicate Job`,
-     `Crash Before ACK`).
-   - Each step gives `from`, `to`, `edge`, `packet` (short animated pill text),
-     `what` (plain STE explanation), `code`, `codeHref` (relative path such as
-     `../../src/...`), `state` (key-value strip), `payload` (JSON snapshot—the
-     engine auto-diffs step $k$ vs step $k-1$), and 1–2 `bubbles` (`fact`,
-     `gotcha`, `contract`, `chaos`) with `proof: "path/file:line"`.
-   - Add a `checkpoint` ("Predict Next!") on the 1–2 most counter-intuitive
-     transitions.
-6. **`#quiz-data`:** six multiple-choice questions on the ladder (`easy`,
-   `easy`, `medium`, `medium`, `hard`, `hard`), four options each, at least
-   three different correct letters, no letter three times, options of similar
-   length, and `why` citing code and explaining why the strongest distractor
-   fails. Escape `<` as `\u003c` inside JSON strings.
+   - `id`, `lane`, `icon`, `label`, `kind` (`service`, `worker`, `queue`,
+     `table`, `cache`, `client`), `summary`, `code` (`path/file:line`).
+3. **`edges` & `contracts` (Layer 2 — Comms & Calls):**
+   - Set explicit `transport` (`http`, `graphql`, `grpc`, `sqs`, `sns`, `nats`,
+     `sse`, `ws`, `s3`, `internal`), `channel` (route, queue, or function),
+     `kind` (`sync`, `async`, `stream`), `evidence`, and toy `payload`.
+   - `contracts` (`inbound` and `outbound`): external routes, streams, queues,
+     and env vars so `orca-pod` can stitch this repo without re-scanning.
+4. **`flows` (2–5 end-to-end flows):**
+   - Each flow has `exceptions[]` (rendered in the bottom **"⚡ Special Cases
+     & Exceptions"** drawer) and `scenarios`: start with `Happy Path`
+     (`"chaos": false`), followed by 1–3 **🦡 Honey Badger Mode** failure
+     scenarios (`"chaos": true`).
+5. **`infra` (Layer 3 — lightweight, auto-hidden if empty):**
+   - Optional `{ resources[], sliders[], exceptions[] }` anchored to real
+     config limits (`verifiedLimit` + `code: "path:line"`). Leave `resources: []`
+     for pure libraries; defer deep capacity planning to `arch-emulator`.
+6. **`digs` & `#quiz-data` (Layer 4 — Deep-Dive Library & Quiz):**
+   - `digs`: preserve links to any saved `<LEARNING_DIR>/orca/digs/*.html`
+     deep dives created by `orca-dig`.
+   - `#quiz-data`: six multiple-choice questions on the ladder (`easy` x2,
+     `medium` x2, `hard` x2) following `.agents/kit/explain-standard.agentk.md`.
 
 ## 4. Check and report
 

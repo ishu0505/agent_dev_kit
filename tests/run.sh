@@ -241,7 +241,7 @@ skill_is "$V" "our own step" && [ ! -d "$(incoming "$V")" ] && ok "edited skill 
 sh "$KIT2/install.sh" "$V" > "$WORK/edited2.log" 2>&1
 skill_is "$V" "our own step" && ! skill_is "$V" "a step added in a newer kit" && grep -q "a step added in a newer kit" "$(incoming "$V")/SKILL.md" &&
   grep -q "Merge the new kit version" "$WORK/edited2.log" && ok "edited skill kept; newer kit version waits in incoming" || bad "edited skill kept; newer kit version waits in incoming" "$(cat "$WORK/edited2.log")"
-[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|orca|orca-pod|pod-add|contract-map|organize-braindump|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
+[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|orca|orca-pod|orca-dig|pod-add|contract-map|organize-braindump|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
   ok "incoming versions stay out of the skills folder" || bad "incoming versions stay out of the skills folder" "$(ls "$V/.agents/skills")"
 git_quiet -C "$V" add -A
 expect_pass "checks pass while an update waits in incoming" "$V"
@@ -1200,20 +1200,20 @@ awk '/id="quiz-data"/ { on = 1; next } on && /<\/script>/ { exit } on { print }'
   ok "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links" || bad "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links"
 
 # --- On-request simulator, pod, contract & architecture skills ---
-for skill in orca orca-pod pod-add contract-map organize-braindump arch-emulator; do
+for skill in orca orca-pod orca-dig pod-add contract-map organize-braindump arch-emulator; do
   [ -f "$R/.agents/skills/$skill/SKILL.md" ] && [ -f "$R/.claude/skills/$skill/SKILL.md" ] &&
     grep -q "^name: $skill\$" "$R/.agents/skills/$skill/SKILL.md" &&
     ok "$skill: installed for every agent, name matches its folder" || bad "$skill: installed for every agent, name matches its folder"
   grep '^description:' "$KIT/templates/skills/$skill/SKILL.md" | grep -q "ONLY when the user names it\|never start it without the user's yes" &&
     ok "$skill runs only on the user's request" || bad "$skill runs only on the user's request"
 done
-for skill in orca orca-pod arch-emulator; do
+for skill in orca orca-pod orca-dig arch-emulator; do
   grep -q 'explain-standard.agentk.md' "$KIT/templates/skills/$skill/SKILL.md" &&
     ok "$skill follows the explanation standard" || bad "$skill follows the explanation standard"
   SKEL="$KIT/templates/skills/$skill/page-skeleton.html"
   ! grep -qi '<script[^>]*src=' "$SKEL" && ! grep -qi '<link[^>]*stylesheet' "$SKEL" && grep -q 'white-space: pre' "$SKEL" &&
     ok "$skill skeleton: self-contained, code keeps its newlines" || bad "$skill skeleton: self-contained, code keeps its newlines"
-  for block in sim-data quiz-data emulator-data; do
+  for block in sim-data quiz-data emulator-data dig-data; do
     grep -q "id=\"$block\"" "$SKEL" || continue
     awk -v id="$block" '$0 ~ "id=\"" id "\"" { on = 1; next } on && /<\/script>/ { exit } on { print }' "$SKEL" |
       "$python" -c 'import json, sys; d = json.load(sys.stdin)
@@ -1227,7 +1227,7 @@ if isinstance(d, dict) and "nodes" in d:
   done
 done
 if command -v node >/dev/null 2>&1; then
-  for skel in "$KIT/templates/skills/orca/page-skeleton.html" "$KIT/templates/skills/orca-pod/page-skeleton.html" "$KIT/templates/skills/explain-d-in/page-skeleton.html"; do
+  for skel in "$KIT/templates/skills/orca/page-skeleton.html" "$KIT/templates/skills/orca-pod/page-skeleton.html" "$KIT/templates/skills/orca-dig/page-skeleton.html" "$KIT/templates/skills/explain-d-in/page-skeleton.html"; do
     awk '/^<script>$/ { on = 1; next } on && /^<\/script>$/ { exit } on { print }' "$skel" > "$WORK/skel_check.js"
     node --check "$WORK/skel_check.js" >/dev/null 2>&1 &&
       ok "$(basename "$(dirname "$skel")") skeleton: inline JS passes node --check" || bad "$(basename "$(dirname "$skel")") skeleton: inline JS passes node --check"
@@ -1342,6 +1342,18 @@ printf '%s' "$out" | grep -q '^stale	\.agent-workspace/orca/index\.html	~back$' 
   sh "$KIT/doctor.sh" --stale "$WSPOD" | grep -q 'orca-pod simulator: stale (~back)' &&
   ok "orca-pod status & doctor --stale: advancing one linked repo marks pod simulator stale" ||
   bad "orca-pod status & doctor --stale: advancing one linked repo marks pod simulator stale" "$out"
+
+mkdir -p "$I/learning_docs/orca/digs" "$WSPOD/.agent-workspace/orca/digs"
+printf '<html><head><!-- agent-kit: orca-dig built=2026-01-01 scope=repo source_commit=%s source_paths=src/ --></head></html>\n' "$c1" > "$I/learning_docs/orca/digs/split.html"
+(cd "$I" && sh "$STATUS") | grep -q '^stale	learning_docs/orca/digs/split.html	1 commit(s) behind' &&
+  sh "$KIT/doctor.sh" --stale "$I" | grep -q 'orca-dig: learning_docs/orca/digs/split.html — 1 commit(s) behind' &&
+  ok "orca-dig status & doctor --stale: reports repo dig commits behind" ||
+  bad "orca-dig status & doctor --stale: reports repo dig commits behind" "$(cd "$I" && sh "$STATUS")"
+printf '<html><head><!-- agent-kit: orca-dig built=2026-01-01 scope=workspace repos=front@%s,back@%s --></head></html>\n' "$sf" "$sb" > "$WSPOD/.agent-workspace/orca/digs/flow.html"
+(cd "$WSPOD" && sh "$POD_STATUS" .) | grep -q '^stale	\.agent-workspace/orca/digs/flow.html	1 commit(s) behind (back:+1)' &&
+  sh "$KIT/doctor.sh" --stale "$WSPOD" | grep -q 'orca-dig: \.agent-workspace/orca/digs/flow.html — 1 commit(s) behind' &&
+  ok "orca-dig status & doctor --stale: reports workspace dig commits behind" ||
+  bad "orca-dig status & doctor --stale: reports workspace dig commits behind" "$(cd "$WSPOD" && sh "$POD_STATUS" .)"
 unset AGENT_KIT_STATE
 
 # --- repo-md-sync: the people's own Markdown, edited only after a yes ---------

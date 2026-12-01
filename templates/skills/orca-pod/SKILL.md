@@ -82,19 +82,39 @@ Choose the output path (never inside a team repo's tracked tree):
   `${AGENT_KIT_ORCA_DIR:-$HOME/.agent-kit/orca}/YYYY-MM-DD-<pod-slug>.html`.
 
 Copy `page-skeleton.html`, keep CSS and `<script>` unchanged, replace every
-`FILL`, and populate:
+`FILL`, and populate the **3-layer Simulation World**:
 
-1. **`lanes`:** one swimlane per repository (`id`, `label`, `role`, `commit`,
-   `path`).
-2. **`nodes` & `edges`:** the boundary-crossing units, queues, streams, and
-   infra resources across all repos (`sync`, `async`, `stream`).
-3. **`crossContracts`:** one row per repo-to-repo handoff (`fromRepo`, `toRepo`,
-   `protocol`, `contract`, `status`, `evidence`, `note`).
-4. **`flows`:** 1–4 end-to-end flows crossing repos, each with `Happy Path` plus
-   1–3 **🦡 Honey Badger Mode** cross-boundary failure scenarios (`429 Rate Limit`,
-   `Stream Drop`, `Ingress Timeout`, `Duplicate Event`, `Schema Mismatch`).
-5. **`#quiz-data`:** six cross-repo questions (`easy` x2, `medium` x2, `hard` x2)
-   following `.agents/kit/explain-standard.agentk.md`.
+1. **`triggers` & `flows` (Layer 1 — Action & Flow):**
+   - `triggers`: 1–4 interactive mock UI buttons (or API/event triggers for
+     backend-only pods) mapped to `flowId`.
+   - `lanes`: one swimlane per runtime repository (keep pure `*-infra`
+     Terraform repos in Layer 3 `infra.resources` so the runtime canvas stays
+     uncluttered!).
+   - `nodes`: runtime units with `icon`, `label`, `kind`, `summary`, `code`,
+     and optional `microSim` (relative link to `<repo>/learning_docs/orca/index.html`
+     when built).
+   - `flows`: 1–4 end-to-end flows, each with `Happy Path`, 1–3 **🦡 Honey
+     Badger Mode** chaos scenarios, and `exceptions[]` (for the bottom
+     **"⚡ Special Cases & Exceptions"** drawer).
+2. **`edges` & `crossContracts` (Layer 2 — Comms & Wire):**
+   - Set explicit `transport` on every edge (`http`, `graphql`, `grpc`, `sqs`,
+     `sns`, `nats`, `sse`, `ws`, `s3`, `internal`) plus `channel` (route, queue
+     or topic name), `timeout`, `retries`, `evidence`, and toy `payload` so the
+     Comms waterfall renders color-coded pipes without crossing arrows.
+   - `crossContracts`: one row per repo-to-repo handoff (`fromRepo`, `toRepo`,
+     `protocol`, `contract`, `status`, `evidence`, `note`).
+3. **`infra` (Layer 3 — Infra & Stress, lightweight):**
+   - `resources`: map each infra repo's real resources (`verifiedLimit` +
+     `code: "infra/file.tf:line"`) to the runtime service they back.
+   - `sliders`: 2–3 simple sliders (`rpm`, `latency`, `workers`) clearly
+     labeled as estimated heuristics from verified config limits (defer deep
+     capacity planning to `arch-emulator`).
+   - `exceptions`: infra/scaling edge cases (DLQ spillover, timeout mismatch).
+4. **`digs` & `#quiz-data` (Layer 4 — Library, Contracts & Quiz):**
+   - `digs`: list any saved `.agent-workspace/orca/digs/*.html` deep dives
+     created by `orca-dig` (keep existing entries on `sync`).
+   - `#quiz-data`: six cross-repo questions (`easy` x2, `medium` x2, `hard` x2)
+     following `.agents/kit/explain-standard.agentk.md`.
 
 ## 4. Check and report
 

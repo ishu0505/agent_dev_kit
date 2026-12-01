@@ -48,12 +48,14 @@ Refresh them now?" On yes, run the `learning-docs` skill with scope `stale`,
 then empty the stale-learning file. On no, leave the file; the next session
 start shows it.
 
-Then, if `<LEARNING_DIR>/orca/index.html` exists, run
-`sh .agents/skills/orca/status.sh`. If it prints `stale` or `orphan`, ask
-once: "The orca simulator in `<LEARNING_DIR>/orca/index.html` no longer
-matches its learning docs. Sync it now?" On yes, run the `orca` skill in mode
-`sync`. When `<LEARNING_DIR>/orca/index.html` does not exist, say nothing.
-When docs-sync already asked this in step 2, do not ask again.
+Then, if `<LEARNING_DIR>/orca/index.html` or `<LEARNING_DIR>/orca/digs/` exists,
+run `sh .agents/skills/orca/status.sh`. If it prints `stale` or `orphan` for
+`index.html`, ask once: "The orca simulator in `<LEARNING_DIR>/orca/index.html`
+no longer matches its learning docs. Sync it now?" On yes, run the `orca` skill
+in mode `sync`. For any stale `digs/*.html` line, tell the user how many commits
+behind it is and offer the option to refresh (`orca-dig sync <slug>`); never
+rewrite without a yes. When neither exists, say nothing. When `docs-sync`
+already asked this in step 2, do not ask again.
 
 ## 4. Code written by hand, and other people's commits
 
