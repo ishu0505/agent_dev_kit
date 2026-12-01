@@ -1,6 +1,6 @@
 # Todo
 
-Next ID: 17
+Next ID: 18
 
 <!-- Ideas and follow-ups for a later session, one block per item. The todo
 skill writes this file with sh .agents/kit/todo.sh (add, list, show, set,

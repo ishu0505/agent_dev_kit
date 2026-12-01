@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- agent-kit: orca-dig built=YYYY-MM-DD scope=repo source_commit=FILL source_paths=src/ -->
+<!-- orca-dig lean visual micro-simulation (agent_dev_kit). Copy to
+     <LEARNING_DIR>/orca/digs/<slug>.html or .agent-workspace/orca/digs/<slug>.html,
+     fill the header marker, title, summary, and #dig-data. Keep CSS and script intact. -->
+<title>FILL: Deep-Dive Title | Orca-Dig</title>
+<style>
+:root {
+  --bg: #f8f7f4; --surface: #ffffff; --surface-2: #f1f3f6; --text: #1c2026; --muted: #59636e;
+  --line: #d6dce3; --accent: #0969da; --accent-soft: #e6f1fe;
+  --good: #1a7f37; --good-soft: #e6f6ec; --warn: #b45309; --warn-soft: #fef3c7;
+  --purple: #7c3aed; --purple-soft: #f2ebfe; --code-bg: #f3f4f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1318; --surface: #171c23; --surface-2: #1f2630; --text: #e6edf3; --muted: #9198a1;
+    --line: #2d3540; --accent: #58a6ff; --accent-soft: #132740;
+    --good: #3fb950; --good-soft: #122919; --warn: #f59e0b; --warn-soft: #2e2310;
+    --purple: #a78bfa; --purple-soft: #231b38; --code-bg: #1c222b;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1318; --surface: #171c23; --surface-2: #1f2630; --text: #e6edf3; --muted: #9198a1;
+  --line: #2d3540; --accent: #58a6ff; --accent-soft: #132740;
+  --good: #3fb950; --good-soft: #122919; --warn: #f59e0b; --warn-soft: #2e2310;
+  --purple: #a78bfa; --purple-soft: #231b38; --code-bg: #1c222b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15.5px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1020px; margin: 0 auto; padding: 20px 18px 72px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font: .86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { white-space: pre; overflow-x: auto; background: var(--code-bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 12px; margin: 8px 0; font: 12.6px/1.46 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; font-size: .88rem; color: var(--muted); }
+header h1 { font-size: 1.65rem; line-height: 1.25; margin: 0 0 6px; }
+header .meta { color: var(--muted); font-size: .86rem; margin: 0 0 6px; }
+header .summary { max-width: 820px; margin: 0 0 16px; }
+button { font: inherit; font-size: .86rem; cursor: pointer; border: 1px solid var(--line); background: var(--surface);
+  color: var(--text); border-radius: 8px; padding: 5px 12px; transition: background .15s, border-color .15s; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .42; cursor: default; }
+.toolbar { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dots { display: flex; gap: 5px; margin-left: auto; flex-wrap: wrap; }
+.dot { width: 26px; height: 26px; border-radius: 999px; padding: 0; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; }
+.stage-card { background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+.stage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.stage-head h2 { margin: 0; font-size: 1.2rem; }
+.visual-strip { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; }
+.v-tile { background: var(--surface); border: 1.5px solid var(--accent); border-radius: 10px; padding: 9px 13px; display: flex; flex-direction: column; gap: 2px; min-width: 120px; }
+.v-tile.good { border-color: var(--good); background: var(--good-soft); }
+.v-tile.warn { border-color: var(--warn); background: var(--warn-soft); }
+.v-tile.purple { border-color: var(--purple); background: var(--purple-soft); }
+.v-tile .v-ico { font-size: 1.25rem; }
+.v-tile strong { font-size: .9rem; }
+.v-tile span { font-size: .8rem; color: var(--muted); }
+.v-arrow { font-size: 1.2rem; color: var(--accent); font-weight: 700; }
+.example-box { background: var(--good-soft); border-left: 4px solid var(--good); border-radius: 0 10px 10px 0; padding: 10px 14px; margin: 12px 0; font-size: .92rem; }
+.json-toggle { margin-top: 10px; }
+.json-toggle summary { cursor: pointer; font-size: .86rem; font-weight: 600; color: var(--accent); }
+.exceptions-box { margin-top: 16px; background: var(--warn-soft); border: 1.5px dashed var(--warn); border-radius: 12px; padding: 12px 16px; }
+.exceptions-box summary { cursor: pointer; font-weight: 700; color: var(--warn); font-size: .95rem; }
+.exc-list { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 7px; font-size: .9rem; }
+.muted { color: var(--muted); font-size: .86rem; }
+</style>
+</head>
+<body>
+<main>
+<div class="topbar">
+  <span>🔬 <strong>Orca-Dig</strong> · visual deep-dive micro-simulation <span id="back-crumb"></span></span>
+  <button type="button" id="theme-btn" aria-label="Toggle color theme">◐ Theme</button>
+</div>
+<header>
+  <h1 id="dig-title">FILL: Deep-Dive Title</h1>
+  <p class="meta" id="dig-meta">FILL: Scope · YYYY-MM-DD</p>
+  <p class="summary" id="dig-summary">FILL: One or two plain-English sentences answering the question at a high level.</p>
+</header>
+
+<div class="toolbar">
+  <button type="button" id="btn-reset">⏮ Reset</button>
+  <button type="button" id="btn-prev">← Back</button>
+  <button type="button" id="btn-play">▶ Play</button>
+  <button type="button" id="btn-next">Next →</button>
+  <div class="dots" id="step-dots"></div>
+</div>
+
+<article class="stage-card">
+  <div class="stage-head">
+    <h2 id="step-title">Step 1</h2>
+    <span class="muted" id="step-code"></span>
+  </div>
+  <div class="visual-strip" id="visual-mount"></div>
+  <p id="step-what"></p>
+  <div class="example-box" id="example-box"></div>
+  <details class="json-toggle" id="json-toggle">
+    <summary>📦 Show raw JSON / data snapshot</summary>
+    <pre id="json-mount"></pre>
+  </details>
+</article>
+
+<details class="exceptions-box" open>
+  <summary>⚡ Special Cases &amp; Exceptions</summary>
+  <ul class="exc-list" id="exc-list"></ul>
+</details>
+</main>
+
+<script type="application/json" id="dig-data">
+{
+  "title": "How PDF Pages Are Split During Indexing",
+  "meta": "Repo: example · src/indexer/ · 2026-01-01",
+  "summary": "Walk through an invented 10-page invoice PDF to see how the indexer slices pages into overlapping batches before embedding.",
+  "backHref": "../index.html",
+  "backLabel": "← Back to Orca",
+  "steps": [
+    {
+      "title": "1. Read PDF page count",
+      "code": "src/indexer/split.py:18",
+      "visual": [
+        { "icon": "📄", "label": "inv_10p.pdf", "sub": "10 pages", "tone": "" },
+        { "arrow": "→" },
+        { "icon": "🔍", "label": "Page Reader", "sub": "counts pages", "tone": "purple" }
+      ],
+      "what": "The indexer opens the uploaded PDF and counts pages without rendering images yet.",
+      "example": "Invented example: inv_10p.pdf has 10 pages, so the splitter plans 3 batches of 4 pages (with 1-page overlap).",
+      "data": { "file": "inv_10p.pdf", "pageCount": 10, "batchSize": 4, "overlap": 1 }
+    },
+    {
+      "title": "2. Slice into overlapping chunks",
+      "code": "src/indexer/split.py:34",
+      "visual": [
+        { "icon": "✂️", "label": "Chunk 1", "sub": "pp. 1–4", "tone": "good" },
+        { "icon": "✂️", "label": "Chunk 2", "sub": "pp. 4–7", "tone": "good" },
+        { "icon": "✂️", "label": "Chunk 3", "sub": "pp. 7–10", "tone": "good" }
+      ],
+      "what": "Each chunk repeats the previous chunk's last page so tables split across page breaks stay intact.",
+      "example": "Invented example: a line-item table starting on page 4 and ending on page 5 stays together inside Chunk 2 (pp. 4–7).",
+      "data": { "chunks": [[1, 4], [4, 7], [7, 10]] }
+    }
+  ],
+  "exceptions": [
+    { "case": "Encrypted or password-protected PDF", "behavior": "Reader raises PdfLockedError and marks the file status as needs_password without retrying.", "proof": "src/indexer/split.py:22" },
+    { "case": "0-page or corrupt PDF", "behavior": "Returns an empty chunk list and emits an indexing_skipped event.", "proof": "src/indexer/split.py:27" }
+  ]
+}
+</script>
+
+<script>
+(function () {
+  var dig = JSON.parse(document.getElementById("dig-data").textContent);
+  var steps = dig.steps || [], idx = 0, timer = null;
+
+  document.getElementById("dig-title").textContent = dig.title || "Orca-Dig";
+  document.getElementById("dig-meta").textContent = dig.meta || "";
+  document.getElementById("dig-summary").textContent = dig.summary || "";
+  if (dig.backHref) {
+    var c = document.getElementById("back-crumb");
+    c.innerHTML = " · <a href='" + dig.backHref + "'>" + (dig.backLabel || "← Back") + "</a>";
+  }
+
+  document.getElementById("theme-btn").addEventListener("click", function () {
+    var r = document.documentElement;
+    r.setAttribute("data-theme", r.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  });
+
+  function stopPlay() { if (timer) { clearInterval(timer); timer = null; } document.getElementById("btn-play").textContent = "▶ Play"; }
+
+  function render() {
+    var st = steps[idx]; if (!st) return;
+    document.getElementById("step-title").textContent = st.title || ("Step " + (idx + 1));
+    document.getElementById("step-code").innerHTML = st.code ? "Source: <code>" + st.code + "</code>" : "";
+    document.getElementById("step-what").textContent = st.what || "";
+    var exBox = document.getElementById("example-box");
+    exBox.hidden = !st.example;
+    exBox.innerHTML = st.example ? "<strong>💡 Example:</strong> " + st.example : "";
+
+    var vMount = document.getElementById("visual-mount"); vMount.textContent = "";
+    (st.visual || []).forEach(function (item) {
+      if (item.arrow) {
+        var ar = document.createElement("span"); ar.className = "v-arrow"; ar.textContent = item.arrow; vMount.appendChild(ar);
+      } else {
+        var tile = document.createElement("div"); tile.className = "v-tile " + (item.tone || "");
+        tile.innerHTML = "<span class='v-ico'>" + (item.icon || "🔹") + "</span><strong>" + (item.label || "") + "</strong><span>" + (item.sub || "") + "</span>";
+        vMount.appendChild(tile);
+      }
+    });
+
+    var jTog = document.getElementById("json-toggle");
+    jTog.hidden = !st.data;
+    document.getElementById("json-mount").textContent = st.data ? JSON.stringify(st.data, null, 2) : "";
+
+    var dots = document.getElementById("step-dots"); dots.textContent = "";
+    steps.forEach(function (_, i) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "dot"; b.textContent = String(i + 1);
+      b.setAttribute("aria-pressed", String(i === idx));
+      b.addEventListener("click", function () { stopPlay(); idx = i; render(); });
+      dots.appendChild(b);
+    });
+    document.getElementById("btn-prev").disabled = idx === 0;
+    document.getElementById("btn-next").disabled = idx >= steps.length - 1;
+  }
+
+  var excList = document.getElementById("exc-list"); excList.textContent = "";
+  (dig.exceptions || []).forEach(function (ex) {
+    var li = document.createElement("li");
+    li.innerHTML = "<strong>" + (ex.case || "Edge case") + ":</strong> " + (ex.behavior || "") + (ex.proof ? " <code>" + ex.proof + "</code>" : "");
+    excList.appendChild(li);
+  });
+
+  document.getElementById("btn-reset").addEventListener("click", function () { stopPlay(); idx = 0; render(); });
+  document.getElementById("btn-prev").addEventListener("click", function () { stopPlay(); if (idx > 0) { idx--; render(); } });
+  document.getElementById("btn-next").addEventListener("click", function () { stopPlay(); if (idx < steps.length - 1) { idx++; render(); } });
+  document.getElementById("btn-play").addEventListener("click", function () {
+    if (timer) { stopPlay(); return; }
+    document.getElementById("btn-play").textContent = "⏸ Pause";
+    if (idx >= steps.length - 1) { idx = 0; render(); }
+    timer = setInterval(function () { if (idx < steps.length - 1) { idx++; render(); } else { stopPlay(); } }, 1600);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

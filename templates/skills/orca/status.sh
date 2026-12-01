@@ -61,11 +61,32 @@ if [ ! -f "$PAGE" ]; then
 fi
 
 mode=$(marker "$PAGE" mode)
+check_digs() {
+  [ -d "$LEARNING_DIR/orca/digs" ] || return 0
+  for dig in "$LEARNING_DIR/orca/digs"/*.html; do
+    [ -f "$dig" ] || continue
+    d_sc=$(tr -d '\r' < "$dig" | sed -n 's/.*<!-- agent-kit: orca-dig .*source_commit=\([^ ]*\).*-->.*/\1/p' | head -1)
+    d_paths=$(tr -d '\r' < "$dig" | sed -n 's/.*<!-- agent-kit: orca-dig .*source_paths=\([^ ]*\).*-->.*/\1/p' | head -1 | tr ',' ' ')
+    if [ -z "$d_sc" ] || ! git cat-file -e "$d_sc^{commit}" 2>/dev/null; then
+      printf 'stale\t%s\tcommit %s missing\n' "$dig" "${d_sc:-unknown}"
+      continue
+    fi
+    # shellcheck disable=SC2086
+    n=$(git rev-list --count "$d_sc..HEAD" -- $d_paths 2>/dev/null)
+    if [ "${n:-0}" -gt 0 ]; then
+      printf 'stale\t%s\t%s commit(s) behind (%s)\n' "$dig" "$n" "${d_paths:-repo}"
+    else
+      printf 'current\t%s\tup to date\n' "$dig"
+    fi
+  done
+}
+
 if [ "$mode" = code ]; then
   sc=$(marker "$PAGE" source_commit)
   raw_paths=$(marker "$PAGE" source_paths | tr ',' ' ')
   if [ -z "$sc" ] || ! git cat-file -e "$sc^{commit}" 2>/dev/null; then
     printf 'stale\t%s\tcommit %s missing\n' "$PAGE" "${sc:-unknown}"
+    check_digs
     exit 0
   fi
   # shellcheck disable=SC2086
@@ -77,6 +98,7 @@ if [ "$mode" = code ]; then
   else
     printf 'current\t%s\tmode=code@%s\n' "$PAGE" "$sc"
   fi
+  check_digs
   exit 0
 fi
 
@@ -116,4 +138,5 @@ else
   }')
   printf 'stale\t%s\t%s%s\n' "$PAGE" "$drift" "$stale_note"
 fi
+check_digs
 exit 0
