@@ -684,6 +684,49 @@ resolve_targets() {  # resolve_targets [--all | <alias>...]: print <alias> TAB <
   done
 }
 
+orca_upgrade_report() {  # orca_upgrade_report <targets_tsv> <kit_dir>
+  targets_in=$1; kit_dir=$2
+  lines=""
+  if [ -f .agent-workspace/orca/index.html ]; then
+    reason=""
+    if ! grep -q 'engine=v2' .agent-workspace/orca/index.html 2>/dev/null; then
+      reason="older UI engine"
+    elif [ -f "$kit_dir/templates/skills/orca-pod/status.sh" ] &&
+         sh "$kit_dir/templates/skills/orca-pod/status.sh" . 2>/dev/null | grep -q "^stale${TAB}.*orca/index\.html"; then
+      reason="stale"
+    fi
+    if [ -n "$reason" ]; then
+      lines="${lines}  workspace   .agent-workspace/orca/index.html ($reason) -> orca-pod sync
+"
+    fi
+  fi
+  while IFS="$TAB" read -r alias path; do
+    [ -n "$alias" ] || continue
+    [ "$(status_of "$path")" = kit ] || continue
+    ldir=$(conf_of "$path" LEARNING_DIR); [ -n "$ldir" ] || ldir=learning_docs
+    sim="$path/$ldir/orca/index.html"
+    [ -f "$sim" ] || continue
+    reason=""
+    if ! grep -q 'engine=v2' "$sim" 2>/dev/null; then
+      reason="older UI engine"
+    elif [ -f "$path/.agents/skills/orca/status.sh" ] &&
+         (cd "$path" && sh .agents/skills/orca/status.sh 2>/dev/null | grep -q "^stale${TAB}.*orca/index\.html"); then
+      reason="stale"
+    fi
+    if [ -n "$reason" ]; then
+      lines="${lines}  $(printf '%-11s' "$alias") $ldir/orca/index.html ($reason) -> orca sync in $alias
+"
+    fi
+  done <<EOF
+$targets_in
+EOF
+  if [ -n "$lines" ]; then
+    echo
+    echo "Orca simulators needing upgrade/sync:"
+    printf '%s' "$lines"
+  fi
+}
+
 cmd_upgrade() {
   if [ "${1:-}" = --all ]; then shift; fi
   for arg in "$@"; do
@@ -731,6 +774,7 @@ cmd_upgrade() {
 $targets
 EOF
   refresh_table
+  orca_upgrade_report "$targets" "$kit"
   return "$failed"
 }
 

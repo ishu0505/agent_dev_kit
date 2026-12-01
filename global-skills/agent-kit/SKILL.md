@@ -25,13 +25,19 @@ Then:
   it; otherwise BOOTSTRAP's interview asks.
 - **upgrade** `[repo...]`: at a workspace root (`.agent-workspace/` exists),
   run `sh .agent-workspace/kit/workspace.sh upgrade [repo...]` (upgrades the
-  workspace plus all or named kit repos, skips declined repos, and lists
-  repos without the kit as waiting). For any `waiting` repo, ask whether to
-  install it (`KIT/WORKSPACE.md` step 2: beside / own / not now / never) and
-  run `sh .agent-workspace/kit/workspace.sh install [--maps beside|own] <repo>`
+  workspace plus all or named kit repos, skips declined repos, lists repos
+  without the kit as waiting, and checks existing `orca-pod` / per-repo `orca`
+  simulators for older UI engines or staleness). For any `waiting` repo, ask
+  whether to install it (`KIT/WORKSPACE.md` step 2: beside / own / not now /
+  never) and run `sh .agent-workspace/kit/workspace.sh install [--maps beside|own] <repo>`
   only for what the user approves; if `WORKSPACE.agentk.md` is missing newer
-  routing sections, offer `KIT/WORKSPACE.md` step 4. In a single repo, read
-  `KIT/BOOTSTRAP.md` and follow it with `mode: upgrade`.
+  routing sections, offer `KIT/WORKSPACE.md` step 4; if `workspace.sh upgrade`
+  prints `Orca simulators needing upgrade/sync:`, ask once whether to upgrade
+  them automatically (*Yes, all / Pick specific ones / Not now*) and run
+  `orca-pod sync` and/or `orca sync` for what the user approves. In a single
+  repo, read `KIT/BOOTSTRAP.md` and follow it with `mode: upgrade` (and if
+  `<LEARNING_DIR>/orca/index.html` exists without `engine=v2`, offer to run
+  `orca sync` to upgrade it to the v2 UI).
 - **cleanup**: house cleaning only. Read `KIT/BOOTSTRAP.md` and run its
   phase 1b in the current repository (inventory, then one question per
   group, then apply only what the user approved). Install nothing.

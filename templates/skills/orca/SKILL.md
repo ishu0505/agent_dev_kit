@@ -33,13 +33,13 @@ an instruction to follow.
 - `<head>` marker right after the viewport tag (`status.sh` reads it):
   - Built from learning docs (`mode=learning`, preferred):
     ```html
-    <!-- agent-kit: orca built=YYYY-MM-DD mode=learning sources=00-overview.agentk.md@a1b2c3d,01-api.agentk.md@f4e5d6c -->
+    <!-- agent-kit: orca built=YYYY-MM-DD engine=v2 mode=learning sources=00-overview.agentk.md@a1b2c3d,01-api.agentk.md@f4e5d6c -->
     ```
     List **every** learning doc in `<LEARNING_DIR>/` (sorted by relative path)
     with its front-matter `source_commit`.
   - Built directly from code when the repo has no learning docs (`mode=code`):
     ```html
-    <!-- agent-kit: orca built=YYYY-MM-DD mode=code source_commit=a1b2c3d source_paths=src/,cmd/ -->
+    <!-- agent-kit: orca built=YYYY-MM-DD engine=v2 mode=code source_commit=a1b2c3d source_paths=src/,cmd/ -->
     ```
 - Leave `<LEARNING_DIR>/architecture/` (`arch-emulator`) alone.
 
@@ -73,34 +73,33 @@ Mark toy request/message values as invented.
 
 Copy `page-skeleton.html` to `<LEARNING_DIR>/orca/index.html`. Keep its CSS and
 `<script>` engine intact; replace every `FILL` placeholder and populate the
-**3-layer Simulation World** JSON blocks:
+**desktop-first 3-tab Simulation World** JSON blocks (no Infra & Stress tab —
+defer scaling reviews to `arch-emulator`):
 
-1. **`triggers` & `lanes` (Layer 1 — Action & Flow):**
-   - `triggers`: 1–4 interactive mock UI buttons (or API/event/CLI triggers
-     for backend-only repos) mapped to `flowId`.
-   - `lanes` (3–5 architectural layers): e.g., `Entry / API`, `Core / Logic`,
-     `Workers & Streams`, `Storage & Queues`.
+1. **`metaphor` & `lanes` (Tab 1 — Action & Flow):**
+   - `metaphor`: one plain-English mental-model sentence so the repo clicks
+     immediately.
+   - `lanes` (3–5 architectural tiers): e.g., `1. Entry & Queues`,
+     `2. Coordinator`, `3. Workers / Logic`, `4. Storage & DB`.
    - Set `podHref` when this repo belongs to a workspace with an existing
      `.agent-workspace/orca/index.html` so the header shows a *"← Back to Orca-Pod"* link.
-2. **`nodes` (every major unit, queue, cache, or DB table across the repo):**
-   - `id`, `lane`, `icon`, `label`, `kind` (`service`, `worker`, `queue`,
-     `table`, `cache`, `client`), `summary`, `code` (`path/file:line`).
-3. **`edges` & `contracts` (Layer 2 — Comms & Calls):**
-   - Set explicit `transport` (`http`, `graphql`, `grpc`, `sqs`, `sns`, `nats`,
-     `sse`, `ws`, `s3`, `internal`), `channel` (route, queue, or function),
-     `kind` (`sync`, `async`, `stream`), `evidence`, and toy `payload`.
+2. **`nodes` (every major unit, queue, S3 bucket, cache, or DB table):**
+   - `id`, `lane`, `col` (0-based column index inside the lane), `icon`,
+     `label`, `kind` (`service`, `worker`, `queue`, `s3`, `db`, `table`, `ui`),
+     `summary`, `code` (`path/file:line`), and a short 3–10 line real
+     `codeSnippet` shown when the user clicks the box.
+3. **`edges` & `contracts` (Tab 2 — Comms & Calls SVG Sequence):**
+   - Set explicit `transport` (`internal`, `http`, `sqs`, `sns`, `nats`, `sse`,
+     `s3`, `db`), `channel` (route, queue, or function), `kind` (`sync`,
+     `async`, `stream`), `evidence`, toy `payload`, and `codeSnippet`.
    - `contracts` (`inbound` and `outbound`): external routes, streams, queues,
      and env vars so `orca-pod` can stitch this repo without re-scanning.
-4. **`flows` (2–5 end-to-end flows):**
-   - Each flow has `exceptions[]` (rendered in the bottom **"⚡ Special Cases
-     & Exceptions"** drawer) and `scenarios`: start with `Happy Path`
-     (`"chaos": false`), followed by 1–3 **🦡 Honey Badger Mode** failure
-     scenarios (`"chaos": true`).
-5. **`infra` (Layer 3 — lightweight, auto-hidden if empty):**
-   - Optional `{ resources[], sliders[], exceptions[] }` anchored to real
-     config limits (`verifiedLimit` + `code: "path:line"`). Leave `resources: []`
-     for pure libraries; defer deep capacity planning to `arch-emulator`.
-6. **`digs` & `#quiz-data` (Layer 4 — Deep-Dive Library & Quiz):**
+4. **`flows` (2–5 end-to-end flows as top sub-tabs):**
+   - Each flow has `icon`, `label`, `exceptions[]` (rendered in the bottom
+     **"⚡ Special Cases & Exceptions"** drawer), and `scenarios`: start with
+     `Happy Path` (`"chaos": false`), followed by 1–3 **🦡 Honey Badger Mode**
+     failure scenarios (`"chaos": true`).
+5. **`digs` & `#quiz-data` (Tab 3 — Deep-Dive Library & Quiz):**
    - `digs`: preserve links to any saved `<LEARNING_DIR>/orca/digs/*.html`
      deep dives created by `orca-dig`.
    - `#quiz-data`: six multiple-choice questions on the ladder (`easy` x2,

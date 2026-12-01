@@ -75,42 +75,37 @@ Choose the output path (never inside a team repo's tracked tree):
 
 - **Workspace mode:** `.agent-workspace/orca/index.html`, with `<head>` marker:
   ```html
-  <!-- agent-kit: orca-pod built=YYYY-MM-DD repos=frontend@a1b2c3d,backend@e4f5g6h,ai-backend@9988776 -->
+  <!-- agent-kit: orca-pod built=YYYY-MM-DD engine=v2 repos=frontend@a1b2c3d,backend@e4f5g6h,ai-backend@9988776 -->
   ```
   Use each repo's workspace alias and `git -C <path> rev-parse --short HEAD`.
 - **Ad-hoc / standalone mode (no `.agent-workspace/`):**
   `${AGENT_KIT_ORCA_DIR:-$HOME/.agent-kit/orca}/YYYY-MM-DD-<pod-slug>.html`.
 
 Copy `page-skeleton.html`, keep CSS and `<script>` unchanged, replace every
-`FILL`, and populate the **3-layer Simulation World**:
+`FILL`, and populate the **desktop-first 3-tab Simulation World** (no Infra &
+Stress tab — defer scaling reviews to `arch-emulator`):
 
-1. **`triggers` & `flows` (Layer 1 — Action & Flow):**
-   - `triggers`: 1–4 interactive mock UI buttons (or API/event triggers for
-     backend-only pods) mapped to `flowId`.
-   - `lanes`: one swimlane per runtime repository (keep pure `*-infra`
-     Terraform repos in Layer 3 `infra.resources` so the runtime canvas stays
-     uncluttered!).
-   - `nodes`: runtime units with `icon`, `label`, `kind`, `summary`, `code`,
-     and optional `microSim` (relative link to `<repo>/learning_docs/orca/index.html`
-     when built).
-   - `flows`: 1–4 end-to-end flows, each with `Happy Path`, 1–3 **🦡 Honey
-     Badger Mode** chaos scenarios, and `exceptions[]` (for the bottom
-     **"⚡ Special Cases & Exceptions"** drawer).
-2. **`edges` & `crossContracts` (Layer 2 — Comms & Wire):**
+1. **`metaphor`, `lanes`, `nodes`, & `flows` (Tab 1 — Action & Flow):**
+   - `metaphor`: one plain-English mental-model sentence so the system clicks
+     in 3 seconds.
+   - `lanes`: one Left-to-Right column per runtime repository (`id`, `label`,
+     `role`, `commit`, `simHref`, `hasSim`: `true` if `<repo>/<LEARNING_DIR>/orca/index.html`
+     already exists so Tab 3 links straight to it!).
+   - `nodes`: runtime units with `row`, `icon`, `label`, `kind` (`ui`,
+     `service`, `worker`, `queue`, `s3`, `db`), `summary`, `code` (`repo/path:line`),
+     and a short 3–10 line real `codeSnippet` shown when the user clicks the box.
+   - `flows`: 1–4 end-to-end flows as top sub-tabs, each with `Happy Path`,
+     1–3 **🦡 Honey Badger Mode** chaos scenarios, and `exceptions[]` (for the
+     bottom **"⚡ Special Cases & Exceptions"** drawer).
+2. **`edges` & `crossContracts` (Tab 2 — Comms & Wire SVG Sequence):**
    - Set explicit `transport` on every edge (`http`, `graphql`, `grpc`, `sqs`,
-     `sns`, `nats`, `sse`, `ws`, `s3`, `internal`) plus `channel` (route, queue
-     or topic name), `timeout`, `retries`, `evidence`, and toy `payload` so the
-     Comms waterfall renders color-coded pipes without crossing arrows.
+     `sns`, `nats`, `sse`, `ws`, `s3`, `db`) plus `channel` (route, queue, or
+     topic name), `timeout`, `evidence`, toy `payload`, and `codeSnippet` so
+     both the orthogonal Action graph and the SVG Lifeline Sequence diagram
+     render distinct colors and click-to-inspect code & JSON.
    - `crossContracts`: one row per repo-to-repo handoff (`fromRepo`, `toRepo`,
      `protocol`, `contract`, `status`, `evidence`, `note`).
-3. **`infra` (Layer 3 — Infra & Stress, lightweight):**
-   - `resources`: map each infra repo's real resources (`verifiedLimit` +
-     `code: "infra/file.tf:line"`) to the runtime service they back.
-   - `sliders`: 2–3 simple sliders (`rpm`, `latency`, `workers`) clearly
-     labeled as estimated heuristics from verified config limits (defer deep
-     capacity planning to `arch-emulator`).
-   - `exceptions`: infra/scaling edge cases (DLQ spillover, timeout mismatch).
-4. **`digs` & `#quiz-data` (Layer 4 — Library, Contracts & Quiz):**
+3. **`digs` & `#quiz-data` (Tab 3 — Repo Simulators, Deep Dives & Quiz):**
    - `digs`: list any saved `.agent-workspace/orca/digs/*.html` deep dives
      created by `orca-dig` (keep existing entries on `sync`).
    - `#quiz-data`: six cross-repo questions (`easy` x2, `medium` x2, `hard` x2)
