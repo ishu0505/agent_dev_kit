@@ -10,8 +10,12 @@ Connect multiple repositories—such as `frontend`, `backend`, `ai-backend`, and
 request from UI click through API routes, queues, LLM token streams, and
 infrastructure timeouts, and immediately spot contract mismatches between repos.
 
-Write prose and quizzes by `.agents/kit/explain-standard.agentk.md` (read it
+Write prose and quizzes by `.agents/kit/explain-standard.agentk.md` (or
+`.agent-workspace/kit/explain-standard.agentk.md` at a workspace root; read it
 first), and build from `page-skeleton.html` in this skill's folder.
+
+If the user only wants a quick Mermaid contract diagram and typed data shapes
+without building a full HTML simulator, use `contract-map` instead.
 
 **Only on request.** Run this skill only when the user names `orca-pod` (or
 asks for `connect-sim` / multi-repo simulation). Never write kit files inside
