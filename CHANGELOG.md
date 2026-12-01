@@ -3,6 +3,23 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.24.1
+
+Formatting and overflow polish for `orca`, `orca-pod`, and `orca-dig` v2:
+
+- **Eliminated right-inspector text overflow**: added `min-width: 0`,
+  `overflow-x: hidden`, and `overflow-wrap: anywhere` on inline `code` and
+  inspector panels, and moved **⚡ Special Cases & Exceptions** to a clean
+  full-width drawer below the canvas so long file paths and code snippets never
+  bleed past box borders.
+- **Tighter desktop proportions & auto-fit zoom**: reduced oversized header,
+  control strip, legend, and SVG node dimensions (`200×58` / `212×58`) with
+  clean label truncation + hover tooltips, and auto-fit the initial canvas zoom
+  (`65%–100%`) so the full diagram is readable on first open without clipping.
+
+**Upgrade with `agent-kit upgrade`** (then run `orca sync` / `orca-pod sync`
+to refresh existing simulators with the tighter layout).
+
 ## 0.24.0
 
 Orca & Orca-Pod visual engine v2, interactive `orca-dig` toys, and automatic
