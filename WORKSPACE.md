@@ -17,9 +17,11 @@ proposal first, "something else: type your own" last.
 
 ## What the workspace gets
 
-- `WORKSPACE.agentk.md`: the workspace map. It holds a table of the repos
-  (role, kit, the file to read first), the contracts between them, and the
-  rules.
+- `WORKSPACE.agentk.md`: the workspace map (keep it lean, under ~100 lines).
+  It holds a table of the repos (ownership/role, kit, the file to read first),
+  a short `System flow`, a `Task routing` table (goal type → repos in order →
+  usually skip), `Lookalikes` (confirmed repo disambiguations), the contracts
+  between them, and the rules.
 - `CLAUDE.md` and `AGENTS.md` at the root: short pointers to that map. Claude
   Code also reads them when it starts inside a repo here, because it reads
   `CLAUDE.md` in every parent folder. Codex reads the root files only when it
@@ -100,15 +102,29 @@ source_commit: <git -C <dir> rev-parse HEAD>
 `WS scan` reports a light map that has fallen behind the repo. Refresh it
 then.
 
-## 4. Roles and contracts
+## 4. Roles, routing and contracts
 
-Propose a one-line role for each repo, from its README and code (for
-example, "the REST API for the web app"). Write the roles in the Role column
-of the table; `WS scan` keeps them. Then look for contracts between repos:
-an OpenAPI or GraphQL schema, `.proto` files, a shared types package, env
-vars that one repo sets and another reads, events. Propose each one as a
-line in "Contracts between repos" and as a `LINKS` entry
-(`provider:path>consumer:folder`). Write what the user approves.
+Ask the user for any quick plain-English hints about how the repos connect
+(optional), then read each repo's `Read first` map (and README/entry points as
+needed) and propose five compact pieces for `WORKSPACE.agentk.md` (keep the
+whole file under ~100 lines):
+
+1. **Role column**: one keyword-rich line per repo saying what it owns / when
+   to touch it (for example, "Next.js UI: pages, forms, browser API clients",
+   or "Terraform/IaC for `api` (ECS, IAM, env vars)"). `WS scan` keeps these.
+2. **`## System flow`**: 3–6 lines showing runtime traffic across repos and
+   which infra repo deploys which app.
+3. **`## Task routing`**: a small table (`Goal / change type | Touch (in order) | Usually skip`)
+   covering the common single-repo and multi-repo goals, listing provider/infra
+   repos before consumers.
+4. **`## Lookalikes`**: confirmed disambiguations for sibling repos with
+   overlapping names or domains (remove the section if none).
+5. **`## Contracts between repos` + `LINKS`**: schemas (OpenAPI, GraphQL,
+   `.proto`), shared types, env vars or events that one repo provides and
+   another consumes — one line in `WORKSPACE.agentk.md` and one `LINKS` entry
+   (`provider:path>consumer:folder`) in `.agent-workspace/workspace.conf`.
+
+Write only what the user approves (never write unconfirmed guesses).
 
 ## 5. Report
 
@@ -133,5 +149,9 @@ Show the final `WS scan` table and say how to use the workspace:
 ## Upgrade
 
 Run `sh KIT/templates/workspace/workspace.sh init` again in the workspace.
-It replaces `.agent-workspace/kit/` and keeps your files
-(`WORKSPACE.agentk.md`, `workspace.conf`, the light maps, the pointers).
+It replaces `.agent-workspace/kit/`, refreshes `.agents/skills/` and
+`.claude/skills/`, and keeps your files (`WORKSPACE.agentk.md`,
+`workspace.conf`, the light maps, the pointers). If `WORKSPACE.agentk.md`
+is from an earlier version and lacks `## System flow`, `## Task routing` or
+`## Lookalikes`, `init` prints a note — run step 4 above (or ask the agent
+in the workspace with natural-language hints) to add them.

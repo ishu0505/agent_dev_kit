@@ -3,6 +3,31 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.22.2
+
+Faster multi-repo routing in workspace maps (`WORKSPACE.agentk.md`):
+
+- **Structured workspace routing map (`templates/workspace/WORKSPACE.md`)**:
+  adds `## System flow` (3–6 line runtime and infra-to-app topology),
+  `## Task routing` (`Goal / change type | Touch (in order) | Usually skip`),
+  `## Lookalikes` (confirmed sibling-repo disambiguations), and a
+  **Route first, lazy-load second** rule so agents plan which repos to touch
+  and load only their `Read first` maps instead of scanning every repo.
+- **Session-start routing reminder (`ws-hook.sh`)**: reminds workspace agents
+  to check `Task routing` and `System flow` before reading code.
+- **Upgrade hint (`workspace.sh init`)**: preserves existing
+  `WORKSPACE.agentk.md` files on upgrade and prints a one-line note when an
+  older workspace map is missing `## Task routing`.
+- **Guided setup (`WORKSPACE.md` step 4)**: asks for optional plain-English
+  hints and proposes keyword-rich roles, `System flow`, `Task routing`,
+  `Lookalikes`, and `Contracts` / `LINKS` for user approval.
+
+**Upgrade existing workspaces** with
+`sh <kit>/templates/workspace/workspace.sh init`, then ask your agent in the
+workspace folder to run `WORKSPACE.md` step 4 (with any plain-English hints)
+to fill in `Role`, `## System flow`, `## Task routing`, `## Lookalikes`, and
+`## Contracts between repos`.
+
 ## 0.22.1
 
 - **`organize-braindump`** (on request only, `disable-model-invocation: true`):

@@ -601,7 +601,10 @@ cmd_init() {
   echo "updated .agent-workspace/kit/ (workspace scripts, standards, VERSION)"
   write_new .agent-workspace/workspace.conf "$T/workspace/workspace.conf" || true
   sed "s/<name>/$(printf '%s' "$name" | sed 's/[&/\]/\\&/g')/" "$T/workspace/WORKSPACE.md" > .agent-workspace/map.tmp
-  write_new WORKSPACE.agentk.md .agent-workspace/map.tmp || true
+  write_new WORKSPACE.agentk.md .agent-workspace/map.tmp || {
+    grep -q '^## Task routing' WORKSPACE.agentk.md 2>/dev/null ||
+      echo "NOTE WORKSPACE.agentk.md is from an earlier kit: add ## System flow, ## Task routing and ## Lookalikes (see $T/workspace/WORKSPACE.md) or run agent-kit workspace step 4"
+  }
   rm -f .agent-workspace/map.tmp
   made=""
   if [ "$meta" = no ] || [ ! -f .agents/kit/VERSION ]; then
