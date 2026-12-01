@@ -29,6 +29,10 @@ proposal first, "something else: type your own" last.
   linked repos, `LINKS` between repos), and light maps for repos without the
   kit. Linked repos also get `.claude/settings.local.json`
   (`permissions.additionalDirectories`) and `<name>.code-workspace`.
+- Workspace skills in `.agents/skills/` (`.claude/skills` links here): `pod-add`,
+  `orca-pod`, `contract-map`, and all kit skills are available directly from the
+  workspace root and route to one or more repos using the aliases in
+  `WORKSPACE.agentk.md`.
 - Hooks at the root (`.claude/settings.json`, `.codex/hooks.json`,
   `.agents/hooks.json`): when an agent works from this folder, every repo with
   the kit is checked after each turn. A change to a `LINKS` provider names the

@@ -341,6 +341,10 @@ cmd_repos() {
 
 pod_sim_status() {  # optional summary when .agent-workspace/orca/index.html exists
   [ -f .agent-workspace/orca/index.html ] || return 0
+  if [ -f .agents/skills/orca-pod/status.sh ]; then
+    out=$(sh .agents/skills/orca-pod/status.sh . 2>/dev/null) && [ -n "$out" ] && echo "orca-pod: $out"
+    return 0
+  fi
   kit=$(kit_home)
   if [ -n "$kit" ] && [ -f "$kit/templates/skills/orca-pod/status.sh" ]; then
     out=$(sh "$kit/templates/skills/orca-pod/status.sh" . 2>/dev/null) && [ -n "$out" ] && echo "orca-pod: $out"
@@ -533,6 +537,44 @@ write_new() {
   mkdir -p "$(dirname "$1")"; cp "$2" "$1"; echo "created $1"
 }
 
+sync_workspace_skills() {  # install kit skills at the workspace root (.agents/skills + .claude/skills)
+  src_skills="$1"
+  mkdir -p .agents/skills
+  for skill in "$src_skills"/*/; do
+    [ -d "$skill" ] || continue
+    sname=$(basename "$skill")
+    rm -rf ".agents/skills/$sname"
+    cp -R "${skill%/}" ".agents/skills/$sname"
+  done
+  if [ -d .claude/skills ] && [ ! -L .claude/skills ]; then
+    mkdir -p .claude/skills
+    for skill in .agents/skills/*/; do
+      [ -d "$skill" ] || continue
+      sname=${skill%/}; sname=${sname##*/}
+      dest=".claude/skills/$sname"
+      if [ -e "$dest" ] && [ ! -f "$dest/.agent-kit" ]; then continue; fi
+      rm -rf "$dest"
+      cp -R "${skill%/}" "$dest"
+      : > "$dest/.agent-kit"
+    done
+  else
+    mkdir -p .claude
+    rm -rf .claude/skills
+    ln -s ../.agents/skills .claude/skills 2>/dev/null || true
+    if [ ! -L .claude/skills ]; then
+      rm -rf .claude/skills
+      mkdir -p .claude/skills
+      for skill in .agents/skills/*/; do
+        [ -d "$skill" ] || continue
+        sname=${skill%/}; sname=${sname##*/}
+        cp -R "${skill%/}" ".claude/skills/$sname"
+        : > ".claude/skills/$sname/.agent-kit"
+      done
+    fi
+  fi
+  echo "updated .agents/skills/ (workspace skills, linked to .claude/skills)"
+}
+
 cmd_init() {
   name=""; meta=no
   while [ $# -gt 0 ]; do
@@ -550,16 +592,33 @@ cmd_init() {
   T="$kit/templates"
   name=${name:-$(basename "$(pwd -P)")}
   mkdir -p .agent-workspace/kit .agent-workspace/maps
-  cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/kit/lib.sh" "$T/kit/docs_reminder.py" .agent-workspace/kit/
+  cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/kit/lib.sh" "$T/kit/docs_reminder.py" \
+    "$T/kit/explain-standard.agentk.md" "$T/kit/writing-style.agentk.md" "$T/kit/coding-standard.agentk.md" \
+    .agent-workspace/kit/
   cp "$kit/VERSION" .agent-workspace/kit/VERSION
   echo "$kit" > .agent-workspace/kit/kit-path
   chmod +x .agent-workspace/kit/*.sh
-  echo "updated .agent-workspace/kit/ (workspace scripts, VERSION)"
+  echo "updated .agent-workspace/kit/ (workspace scripts, standards, VERSION)"
   write_new .agent-workspace/workspace.conf "$T/workspace/workspace.conf" || true
   sed "s/<name>/$(printf '%s' "$name" | sed 's/[&/\]/\\&/g')/" "$T/workspace/WORKSPACE.md" > .agent-workspace/map.tmp
   write_new WORKSPACE.agentk.md .agent-workspace/map.tmp || true
   rm -f .agent-workspace/map.tmp
   made=""
+  if [ "$meta" = no ] || [ ! -f .agents/kit/VERSION ]; then
+    sync_workspace_skills "$T/skills"
+    [ "$meta" = yes ] && made="$made .agents/skills/"
+    if [ "$meta" = yes ]; then
+      if [ -L .claude/skills ]; then
+        made="$made .claude/skills"
+      else
+        for skill in .agents/skills/*/; do
+          [ -d "$skill" ] || continue
+          sname=${skill%/}; sname=${sname##*/}
+          [ -f ".claude/skills/$sname/.agent-kit" ] && made="$made .claude/skills/$sname/"
+        done
+      fi
+    fi
+  fi
   printf '<!-- %s: written by workspace.sh init -->\n@WORKSPACE.agentk.md\n' "$MARK" > .agent-workspace/p.tmp
   if write_new CLAUDE.md .agent-workspace/p.tmp; then made="$made CLAUDE.md"
   elif ! grep -q 'WORKSPACE.agentk.md' CLAUDE.md; then

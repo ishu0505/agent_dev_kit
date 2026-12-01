@@ -3,6 +3,38 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.22.0
+
+Workspace-level skills, prompt-driven repo routing, and a lightweight
+`contract-map` skill:
+
+- **Workspace-level skills (`workspace.sh init`)**: initializing or upgrading a
+  multi-repo workspace now installs all kit skills into `.agents/skills/` at
+  the workspace root (and links/copies `.claude/skills`), and copies the kit's
+  standards (`explain-standard.agentk.md`, `writing-style.agentk.md`,
+  `coding-standard.agentk.md`) into `.agent-workspace/kit/`. `pod-add`,
+  `orca-pod`, `contract-map`, and single-repo skills now work directly from the
+  workspace root without needing a repo-local copy. (In `--meta` mode when the
+  workspace folder is itself a kit-managed repo, the repo's own `install.sh`
+  still owns `.agents/skills/`; otherwise `--meta` keeps `.agents/skills/` and
+  `.claude/skills` local via `.git/info/exclude`.)
+- **Prompt-driven repo routing in workspaces**: `WORKSPACE.agentk.md` and
+  `ws-hook.sh` now instruct agents to route skills from the workspace root
+  using the repo aliases in `WORKSPACE.agentk.md` from explicit arguments or
+  natural-language hints (one repo, several repos in turn, or cross-repo),
+  asking when ambiguous instead of broadcasting across every linked repo.
+- **`contract-map`** (on request only: `/contract-map`, `$contract-map`, or
+  `draw-contract`): lightweight, read-only Markdown + Mermaid contract and
+  data-shape diagrammer for one repo or across multiple workspace/pod repos.
+  Draws the handoff diagram, prints exact typed request/response/event shapes
+  cited to `repo/file:line`, and checks provider vs. consumer fields/timeouts
+  for `⚠️ mismatch` without building a full `orca-pod` HTML simulator.
+
+**Upgrade with `agent-kit upgrade`** (or `sh <kit>/install.sh <repo>`) in
+repos, and run `sh <kit>/templates/workspace/workspace.sh init` in existing
+multi-repo workspaces to install `.agents/skills/` and `.claude/skills` at the
+workspace root.
+
 ## 0.21.0
 
 Live flow/diff simulators (`orca`, `orca-pod`, upgraded `explain-d-in`) with

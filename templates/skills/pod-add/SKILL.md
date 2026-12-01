@@ -15,8 +15,10 @@ when two workspaces share the same repo.
 
 ## 1. Run `pod.sh`
 
-Find `pod.sh` at `.agents/skills/pod-add/pod.sh` (or in a workspace without a
-repo kit, `.agent-workspace/kit/workspace.sh`):
+`workspace.sh init` installs `pod-add` at the workspace root (`.agents/skills/pod-add/`),
+and `install.sh` installs it in each kit repo. Find `pod.sh` at
+`.agents/skills/pod-add/pod.sh` (or in an older workspace before upgrading,
+`.agent-workspace/kit/workspace.sh`):
 
 - **Mount one or more repos** (`pod-add ../frontend ../ai-backend`):
   ```bash

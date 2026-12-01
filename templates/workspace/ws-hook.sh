@@ -87,6 +87,7 @@ session_lines() {
     break
   done
   reminder --baseline >/dev/null
+  echo "agent-kit workspace: skills live in .agents/skills/ at this root. Route single-repo skills using the repo aliases in WORKSPACE.agentk.md from explicit arguments or prompt hints (ask if ambiguous; never broadcast across every linked repo)."
   waiting=$(printf '%s\n' "$repos" | awk -F'\t' '$3 == "none" { printf "%s%s", sep, $1; sep = ", " }')
   [ -n "$waiting" ] &&
     echo "agent-kit workspace: no answer yet about the kit for: $waiting. Ask the user once (install / not now / never), with: sh .agent-workspace/kit/workspace.sh scan"

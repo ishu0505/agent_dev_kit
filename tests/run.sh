@@ -241,7 +241,7 @@ skill_is "$V" "our own step" && [ ! -d "$(incoming "$V")" ] && ok "edited skill 
 sh "$KIT2/install.sh" "$V" > "$WORK/edited2.log" 2>&1
 skill_is "$V" "our own step" && ! skill_is "$V" "a step added in a newer kit" && grep -q "a step added in a newer kit" "$(incoming "$V")/SKILL.md" &&
   grep -q "Merge the new kit version" "$WORK/edited2.log" && ok "edited skill kept; newer kit version waits in incoming" || bad "edited skill kept; newer kit version waits in incoming" "$(cat "$WORK/edited2.log")"
-[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|orca|orca-pod|pod-add|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
+[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|orca|orca-pod|pod-add|contract-map|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
   ok "incoming versions stay out of the skills folder" || bad "incoming versions stay out of the skills folder" "$(ls "$V/.agents/skills")"
 git_quiet -C "$V" add -A
 expect_pass "checks pass while an update waits in incoming" "$V"
@@ -847,6 +847,17 @@ out=$(cd "$WS" && sh "$KIT/templates/workspace/workspace.sh" init --name shop 2>
 [ -f "$WS/WORKSPACE.agentk.md" ] && grep -q '@WORKSPACE.agentk.md' "$WS/CLAUDE.md" && grep -q '/ws$' "$AGENT_KIT_STATE/workspaces" &&
   printf '%s' "$out" | grep -q 'Waiting for an answer about the kit: back legacy' &&
   ok "workspace: init writes the map and pointers, registers, and lists repos without an answer" || bad "workspace: init writes the map and pointers, registers, and lists repos without an answer" "$out"
+[ -f "$WS/.agents/skills/pod-add/SKILL.md" ] && [ -f "$WS/.agents/skills/orca-pod/SKILL.md" ] &&
+  [ -f "$WS/.agents/skills/contract-map/SKILL.md" ] && [ -f "$WS/.agents/skills/orca/SKILL.md" ] &&
+  [ -f "$WS/.claude/skills/pod-add/SKILL.md" ] && [ -f "$WS/.agent-workspace/kit/explain-standard.agentk.md" ] &&
+  (cd "$WS" && sh .agents/skills/pod-add/pod.sh list) | grep -q '^front	front	kit$' &&
+  (cd "$WS" && sh .agents/skills/orca-pod/status.sh) | grep -q '^missing	\.agent-workspace/orca/index\.html	' &&
+  ok "workspace: init installs workspace-level skills (.agents/skills + .claude/skills) and standards" ||
+  bad "workspace: init installs workspace-level skills (.agents/skills + .claude/skills) and standards" "$out"
+grep -q 'Running skills from this workspace' "$WS/WORKSPACE.agentk.md" &&
+  (cd "$WS" && printf '{}' | sh .agent-workspace/kit/ws-hook.sh session-start) | grep -q 'Route single-repo skills using the repo aliases' &&
+  ok "workspace: map and session-start hook include prompt-driven repo routing for skills" ||
+  bad "workspace: map and session-start hook include prompt-driven repo routing for skills" "$(cat "$WS/WORKSPACE.agentk.md")"
 grep -q '| `front/` | _say what it is_ | kit .*, own | `front/AGENTS.md` |' "$WS/WORKSPACE.agentk.md" &&
   ok "workspace: the repo table names each repo's kit and map" || bad "workspace: the repo table names each repo's kit and map" "$(cat "$WS/WORKSPACE.agentk.md")"
 sed 's/| `back\/` | _say what it is_ |/| `back\/` | The API |/' "$WS/WORKSPACE.agentk.md" > "$WS/m.tmp" && mv "$WS/m.tmp" "$WS/WORKSPACE.agentk.md"
@@ -1131,8 +1142,8 @@ awk '/id="quiz-data"/ { on = 1; next } on && /<\/script>/ { exit } on { print }'
   grep -q 'data-sim-step' "$SKEL" &&
   ok "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links" || bad "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links"
 
-# --- On-request simulator, pod & architecture skills: orca, orca-pod, pod-add, arch-emulator ---
-for skill in orca orca-pod pod-add arch-emulator; do
+# --- On-request simulator, pod, contract & architecture skills ---
+for skill in orca orca-pod pod-add contract-map arch-emulator; do
   [ -f "$R/.agents/skills/$skill/SKILL.md" ] && [ -f "$R/.claude/skills/$skill/SKILL.md" ] &&
     grep -q "^name: $skill\$" "$R/.agents/skills/$skill/SKILL.md" &&
     ok "$skill: installed for every agent, name matches its folder" || bad "$skill: installed for every agent, name matches its folder"

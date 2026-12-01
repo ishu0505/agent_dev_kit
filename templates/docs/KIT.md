@@ -28,6 +28,7 @@ and tells you when one no longer matches the code.
 | Learn the system | `learning-docs` (writes `learning_docs/`; pushed only in share mode `all` or `learning`) |
 | Simulate the repo's flows & failure branches | `orca` (only when you ask; writes `learning_docs/orca/index.html` with moving packets, fact bubbles, and 🦡 Honey Badger chaos switches); `orca sync` updates it; `wrap-up` and `docs-sync` ask when stale |
 | Mount sibling repos zero-copy (no worktrees) | `pod-add <path>...` (`pod-drop <repo>`, `pod-open <claude\|codex\|agy\|cursor>`) |
+| Draw a contract diagram & exact data shapes | `contract-map` (only when you ask): lightweight Mermaid diagram + typed payload shapes + provider/consumer mismatch check (one repo or across workspace/pod repos) |
 | Simulate flows across multiple repos end to end | `orca-pod` (only when you ask): multi-repo swimlanes + cross-repo contract mismatch checker |
 | How does the system scale? | `arch-emulator`: a read-only review with gaps and fixes, in `learning_docs/architecture/` |
 | Make sure I truly understand a PR, feature, bug, file, learning doc or concept | `force-learn` (only when you ask): incremental teaching + quizzes, running checklist in `.agents/work/` |
