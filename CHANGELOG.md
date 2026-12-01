@@ -3,6 +3,15 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.22.1
+
+- **`organize-braindump`** (on request only, `disable-model-invocation: true`):
+  restates in the agent's own words what it thinks your goals are and what
+  problem you are trying to solve, before writing code or diving into a plan.
+
+**Upgrade with `agent-kit upgrade`** (or `sh <kit>/install.sh <repo>`) in
+repos, and `sh <kit>/templates/workspace/workspace.sh init` in workspaces.
+
 ## 0.22.0
 
 Workspace-level skills, prompt-driven repo routing, and a lightweight
