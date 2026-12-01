@@ -37,7 +37,7 @@ names keep no suffix, because agents load them only by these exact names:
 | Pointer files | `CLAUDE.md` (and `GEMINI.md`) beside each map | Contain only `@AGENTS.md`, so every agent reads the same map |
 | Lineage | `DECISIONS.agentk.md` (an index) + one file per decision in `docs/decisions/` (+ an optional experiment ledger) | Project decisions with reasons, alternatives, evidence, and what would reverse them |
 | Plan | `PLAN.agentk.md` (new projects) | The goal, the first milestone, the planned units |
-| Skills | `.agents/skills/` (`.claude/skills` links here) | `lineage`, `scaffold`, `docs-sync`, `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`, `explain-d-in`, `todo`, `use-adkit`, `portfolio-update` (per-repo opt-in). On request: `orca`, `orca-pod`, `pod-add`, `contract-map`, `arch-emulator`, `repo-md-sync`, `force-learn`, `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`, `correct`, `architect`, `refactor` |
+| Skills | `.agents/skills/` (`.claude/skills` links here) | `lineage`, `scaffold`, `docs-sync`, `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`, `explain-d-in`, `todo`, `use-adkit`, `portfolio-update` (per-repo opt-in). On request: `orca`, `orca-pod`, `pod-add`, `contract-map`, `organize-braindump`, `arch-emulator`, `repo-md-sync`, `force-learn`, `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`, `correct`, `architect`, `refactor` |
 | Checks | `.agents/kit/check.sh` | Fails when a map is too long or names a missing path (in a table or in prose), a big unit has no map, a decision is missing from the index, agent files are not in git, a hook is not portable, or learning docs are tracked. Optional: env var names, and the map's own run commands |
 | Automatic runs | `.githooks/pre-commit`, `post-commit`, SessionStart and Stop hooks, CI | Before a commit: only what the commit breaks blocks. After a commit: code without its docs is queued for `catch-up`. After an agent turn: checks only what the turn changed. In CI: the same checks, so a skipped hook cannot let drift in |
 | Writing style | `.agents/kit/writing-style.agentk.md` | ASD-STE100 Simplified Technical English, written for an intern, plus **No AI slop** (**NEW in 0.19.0**); every skill that writes follows it |
@@ -280,10 +280,10 @@ unit gets its map, and `check.sh` stays green.
 
 ## Your skills are safe
 
-The kit brings twenty-six skills: `lineage`, `scaffold`, `docs-sync`,
+The kit brings twenty-seven skills: `lineage`, `scaffold`, `docs-sync`,
 `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`,
 `explain-d-in`, `todo`, `use-adkit`, `orca`, `orca-pod`, `pod-add`,
-`contract-map`, `arch-emulator`, `repo-md-sync`, `portfolio-update`, `force-learn`,
+`contract-map`, `organize-braindump`, `arch-emulator`, `repo-md-sync`, `portfolio-update`, `force-learn`,
 `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`,
 `correct`, `architect`, `refactor`. A skill with any
 other name is never touched. For these, `install.sh` records a fingerprint of each one it installs
@@ -392,6 +392,7 @@ mode.
 | Simulate the repo's flows & failure branches | `orca` **`NEW in 0.21.0`** | Only when you name it (replaces `interactive-docs`). Compresses all learning docs (or `AGENTS.md` + code) into one tabbed simulator in `learning_docs/orca/index.html` with moving SVG packets, fact bubbles, live payload diffs, and 🦡 Honey Badger chaos switches. `orca sync` updates it; `wrap-up` and `docs-sync` ask when stale |
 | Mount sibling repos zero-copy (no worktrees) | `pod-add` **`NEW in 0.21.0`** | Only when you name it (`pod-add ../frontend ../ai-backend`, `pod-drop`, `pod-open codex`). Links repos in-place without copies or `git worktree` drift, syncing `.claude/settings.local.json` (`additionalDirectories`), `<name>.code-workspace`, and `--add-dir` launches |
 | Draw a contract diagram & exact data shapes | `contract-map` **`NEW in 0.22.0`** | Only when you name it (`/contract-map`, Codex `$contract-map`, or `draw-contract`). Read-only Mermaid diagram + typed request/response/event shapes cited to `repo/file:line` + provider/consumer mismatch check, for one repo or across workspace/pod repos |
+| Have the agent restate your goals & problem before coding | `organize-braindump` **`NEW in 0.22.1`** | Only when you name it (`/organize-braindump`, Codex `$organize-braindump`). Restates in the agent's own words what it thinks your goals are and what problem you are trying to solve |
 | Simulate flows across multiple repos end to end | `orca-pod` **`NEW in 0.21.0`** | Only when you name it (`/orca-pod`, Codex `$orca-pod`). Connects `frontend`, `backend`, `ai-backend`, `infra`, etc. into one multi-repo swimlane simulation (`.agent-workspace/orca/index.html` or `~/.agent-kit/orca/`) with HTTP/queue/SSE stream packets and `⚠️ Contract Mismatch` bubbles |
 | See how the system scales | `arch-emulator` | Only when you name it. Read only: what fills up first as load grows, latency per request path, pros and cons of each tool (queues, HTTP, databases), gaps, tests to run, fixes (quick, medium, long term). A dated report and a page with a load slider in `learning_docs/architecture/` |
 | Make sure you deeply understand a PR, feature, bug, file, learning doc or concept | `force-learn` | Only when you name it (`/force-learn`, Codex `$force-learn`). Incremental teaching + open-ended/MCQ quizzes, references `learning_docs/` for big-picture gaps, tracks mastery in `.agents/work/learn-<slug>.agentk.md` |
