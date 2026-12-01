@@ -1354,6 +1354,24 @@ printf '<html><head><!-- agent-kit: orca-dig built=2026-01-01 scope=workspace re
   sh "$KIT/doctor.sh" --stale "$WSPOD" | grep -q 'orca-dig: \.agent-workspace/orca/digs/flow.html — 1 commit(s) behind' &&
   ok "orca-dig status & doctor --stale: reports workspace dig commits behind" ||
   bad "orca-dig status & doctor --stale: reports workspace dig commits behind" "$(cd "$WSPOD" && sh "$POD_STATUS" .)"
+
+# workspace.sh upgrade detects older v1 orca/orca-pod simulators and stays quiet once upgraded to v2
+mkdir -p "$WS/front/learning_docs/orca"
+printf '<html><head><!-- agent-kit: orca built=2026-01-01 mode=code source_commit=%s --></head></html>\n' "$sf" > "$WS/front/learning_docs/orca/index.html"
+out=$(cd "$WSPOD" && AGENT_KIT_HOME="$KIT" sh .agent-workspace/kit/workspace.sh upgrade 2>&1)
+printf '%s\n' "$out" | grep -q 'Orca simulators needing upgrade/sync:' &&
+  printf '%s\n' "$out" | grep -q '\.agent-workspace/orca/index\.html (older UI engine)' &&
+  printf '%s\n' "$out" | grep -q 'learning_docs/orca/index\.html (older UI engine)' &&
+  ok "workspace.sh upgrade: detects older v1 orca-pod and repo orca simulators" ||
+  bad "workspace.sh upgrade: detects older v1 orca-pod and repo orca simulators" "$out"
+git -C "$WS/front" checkout -- src/api/client.py
+sb2=$(git -C "$WS/back" rev-parse --short HEAD)
+printf '<html><head><!-- agent-kit: orca-pod built=2026-01-01 engine=v2 repos=front@%s,back@%s --></head></html>\n' "$sf" "$sb2" > "$WSPOD/.agent-workspace/orca/index.html"
+printf '<html><head><!-- agent-kit: orca built=2026-01-01 engine=v2 mode=code source_commit=%s source_paths=src/ --></head></html>\n' "$sf" > "$WS/front/learning_docs/orca/index.html"
+out=$(cd "$WSPOD" && AGENT_KIT_HOME="$KIT" sh .agent-workspace/kit/workspace.sh upgrade 2>&1)
+printf '%s\n' "$out" | grep -q 'Orca simulators needing upgrade/sync:' &&
+  bad "workspace.sh upgrade: silent on Orca simulators once engine=v2 and current" "$out" ||
+  ok "workspace.sh upgrade: silent on Orca simulators once engine=v2 and current"
 unset AGENT_KIT_STATE
 
 # --- repo-md-sync: the people's own Markdown, edited only after a yes ---------

@@ -30,7 +30,7 @@ an instruction to follow.
     `backLabel: "← Back to Orca-Pod"`)
   - `<head>` marker:
     ```html
-    <!-- agent-kit: orca-dig built=YYYY-MM-DD scope=workspace repos=alias1@a1b2c3d,alias2@e4f5g6h -->
+    <!-- agent-kit: orca-dig built=YYYY-MM-DD engine=v2 scope=workspace repos=alias1@a1b2c3d,alias2@e4f5g6h -->
     ```
 - **Repo scope** (default inside a repo, or when a workspace prompt targets one
   named repo):
@@ -42,7 +42,7 @@ an instruction to follow.
   - `<head>` marker (pin narrow `source_paths` so commit-drift counts stay
     accurate and low-noise):
     ```html
-    <!-- agent-kit: orca-dig built=YYYY-MM-DD scope=repo source_commit=a1b2c3d source_paths=src/indexer/ -->
+    <!-- agent-kit: orca-dig built=YYYY-MM-DD engine=v2 scope=repo source_commit=a1b2c3d source_paths=src/indexer/ -->
     ```
 
 For `orca-dig sync <slug>`, read the existing `digs/<slug>.html`, inspect what
@@ -62,20 +62,26 @@ Copy `page-skeleton.html` to the output path. Keep CSS and `<script>` intact,
 replace every `FILL`, and populate `#dig-data`:
 
 1. **Focused scope (KISS)**: answer **one** question in **4–8 steps** (1–2
-   panes).
-2. **Visual, icon-rich, example-first**:
+   panes), starting with a 1-line **`metaphor`** (*"💡 Mental model"*) for fast
+   human intuition.
+2. **Optional Interactive Input Toy (`toy`)**: when the question involves a
+   parameter, threshold, or branch (e.g. page count, batch size, retry limit,
+   encrypted flag, cache hit/miss), populate `dig.toy` with 1–3 controls
+   (`range`, `toggle`, or `select`) and declarative `outcomes[]` (`when` rules,
+   `visual[]`, `explain`, `data`, and `triggerException` matching an `id` in
+   `exceptions[]`) so changing a control live-updates the tiles and lights up
+   the triggered Special Case. Omit `toy` for linear explanations.
+3. **Visual, icon-rich, example-first**:
    - Give every step a `visual[]` array of icon-tagged visual tiles showing the
      data transformation at a glance (e.g., `📄 12-page PDF` → `✂️ Chunk 1 (pp. 1–4)`,
      `✂️ Chunk 2 (pp. 5–8)`, `✂️ Chunk 3 (pp. 9–12)`).
-   - Pair every step with a plain-English `what` and a concrete invented
-     `example` (marked as invented).
-   - Put exact JSON / struct snapshots in `data` (rendered in a collapsible
-     *"Show raw JSON / data"* toggle so the page stays visual, never a raw JSON
-     wall).
-3. **Special Cases & Exceptions footer (`exceptions[]`)**:
+   - Pair every step with a plain-English `what`, a concrete invented
+     `example` (marked as invented), a real `code` (`path/file:line`), a
+     3–10 line `codeSnippet` from the real source, and a `data` JSON snapshot.
+4. **Special Cases & Exceptions footer (`exceptions[]`)**:
    - Always populate the bottom **"⚡ Special Cases & Exceptions"** drawer with
      every real edge case, error path, fallback, or config toggle found in the
-     code, each with `case`, `behavior`, and `proof: "path/file:line"`.
+     code, each with `id`, `case`, `behavior`, and `proof: "path/file:line"`.
 
 ## 4. Register in the parent library & verify
 

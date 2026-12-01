@@ -3,6 +3,47 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.24.0
+
+Orca & Orca-Pod visual engine v2, interactive `orca-dig` toys, and automatic
+Orca upgrade detection during workspace upgrades (`T-018`):
+
+- **Desktop-first visual engine v2 (`engine=v2`) for `orca-pod` and `orca`**:
+  - **Dropped the `Infra & Stress` tab** (scaling and capacity planning stay
+    exclusively in `arch-emulator`). Both simulators now have **3 clean tabs**:
+    1. **▶ 1. Action & Flow**: 1-line `💡 Mental model` banner, per-flow
+       sub-tabs, 🦡 Honey Badger chaos toggle, full-bleed scrollable 2D canvas
+       with **Drag-to-Pan**, floating in-canvas **Zoom** (`− | 100% | + | Fit`
+       plus `Ctrl/Cmd`+wheel), **🔎 Quick Search**, **◧ Hide/Show Inspector**,
+       **Dual Legends** (transport colors: HTTP/GraphQL blue, SQS amber, SNS
+       orange, NATS/SSE purple, S3 teal, DB indigo + component shapes),
+       orthogonal 90° border-port routing, **Hover-Neighbor Spotlight**, and
+       **click ANY block or ANY arrow** to inspect its real `codeSnippet`
+       (3–10 lines), `path/file:line`, JSON payload, and inbound/outbound
+       links in the right inspector.
+    2. **📡 2. Comms & Wire (Sequence)**: interactive color-coded **SVG
+       Lifeline Sequence Diagram** with floating Zoom, Drag-to-Pan, transport
+       filter pills, solid (sync) vs dashed (async) arrows, and click-to-inspect
+       payload JSON + `codeSnippet`.
+    3. **📚 3. Repo Simulators, Deep Dives & Quiz**: `orca-pod` shows a
+       **🐋 Repo-Level Simulators** shelf linking to each repo's
+       `<LEARNING_DIR>/orca/index.html`, the **🔬 Deep-Dive Library**
+       (`digs/*.html`), verified Cross-Repo Contracts, and the clickable Quiz;
+       repo `orca` shows the Deep-Dive Library and Quiz.
+- **`orca-dig` v2 (`engine=v2`)**: adds the 1-line `💡 Mental model` banner,
+  real `codeSnippet` previews alongside JSON snapshots, and an optional
+  data-driven **🎮 Interactive Input Toy** (`dig.toy`: range/toggle/select
+  controls that live-update visual tiles and highlight triggered
+  **⚡ Special Cases & Exceptions**).
+- **Automatic Orca upgrade offer in `workspace.sh upgrade` / `agent-kit upgrade`**:
+  when upgrading a workspace, `workspace.sh upgrade` scans `.agent-workspace/orca/index.html`
+  and each repo's `<LEARNING_DIR>/orca/index.html` for missing `engine=v2` or
+  staleness and reports `Orca simulators needing upgrade/sync:`, so `agent-kit upgrade`
+  can offer to run `orca-pod sync` / `orca sync` automatically.
+
+**Upgrade with `agent-kit upgrade`** (in repos or at a workspace root — accept
+the Orca upgrade offer to regenerate existing v1 simulators onto `engine=v2`).
+
 ## 0.23.0
 
 3-layer interactive simulation world (`orca` & `orca-pod`) and the new
