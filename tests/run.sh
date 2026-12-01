@@ -855,9 +855,22 @@ out=$(cd "$WS" && sh "$KIT/templates/workspace/workspace.sh" init --name shop 2>
   ok "workspace: init installs workspace-level skills (.agents/skills + .claude/skills) and standards" ||
   bad "workspace: init installs workspace-level skills (.agents/skills + .claude/skills) and standards" "$out"
 grep -q 'Running skills from this workspace' "$WS/WORKSPACE.agentk.md" &&
+  grep -q '^## System flow$' "$WS/WORKSPACE.agentk.md" &&
+  grep -q '^## Task routing$' "$WS/WORKSPACE.agentk.md" &&
+  grep -q '^## Lookalikes$' "$WS/WORKSPACE.agentk.md" &&
+  grep -q 'Route first, lazy-load second' "$WS/WORKSPACE.agentk.md" &&
   (cd "$WS" && printf '{}' | sh .agent-workspace/kit/ws-hook.sh session-start) | grep -q 'Route single-repo skills using the repo aliases' &&
-  ok "workspace: map and session-start hook include prompt-driven repo routing for skills" ||
-  bad "workspace: map and session-start hook include prompt-driven repo routing for skills" "$(cat "$WS/WORKSPACE.agentk.md")"
+  (cd "$WS" && printf '{}' | sh .agent-workspace/kit/ws-hook.sh session-start) | grep -q 'check Task routing and System flow in WORKSPACE.agentk.md' &&
+  ok "workspace: map and session-start hook include routing sections and prompt-driven repo routing" ||
+  bad "workspace: map and session-start hook include routing sections and prompt-driven repo routing" "$(cat "$WS/WORKSPACE.agentk.md")"
+cp "$WS/WORKSPACE.agentk.md" "$WS/WORKSPACE.bak"
+grep -v '^## Task routing$' "$WS/WORKSPACE.bak" > "$WS/WORKSPACE.agentk.md"
+upgrade_out=$(cd "$WS" && sh "$KIT/templates/workspace/workspace.sh" init --name shop 2>&1)
+printf '%s\n' "$upgrade_out" | grep -q 'NOTE WORKSPACE.agentk.md is from an earlier kit' &&
+  ! grep -q '^## Task routing$' "$WS/WORKSPACE.agentk.md" &&
+  ok "workspace: upgrade preserves older WORKSPACE.agentk.md and notes new routing sections" ||
+  bad "workspace: upgrade preserves older WORKSPACE.agentk.md and notes new routing sections" "$upgrade_out"
+mv "$WS/WORKSPACE.bak" "$WS/WORKSPACE.agentk.md"
 grep -q '| `front/` | _say what it is_ | kit .*, own | `front/AGENTS.md` |' "$WS/WORKSPACE.agentk.md" &&
   ok "workspace: the repo table names each repo's kit and map" || bad "workspace: the repo table names each repo's kit and map" "$(cat "$WS/WORKSPACE.agentk.md")"
 sed 's/| `back\/` | _say what it is_ |/| `back\/` | The API |/' "$WS/WORKSPACE.agentk.md" > "$WS/m.tmp" && mv "$WS/m.tmp" "$WS/WORKSPACE.agentk.md"

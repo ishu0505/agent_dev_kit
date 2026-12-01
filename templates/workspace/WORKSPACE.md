@@ -9,6 +9,23 @@ repo is, where it lives, and how the repos connect.
 |---|---|---|---|
 <!-- /agent-kit:repos -->
 
+## System flow
+
+<3-6 lines: how requests or events move across repos, and which infra repo
+deploys which app (e.g. `web` --HTTP--> `api` --queue--> `worker`; `infra`
+deploys `api` and `worker`).>
+
+## Task routing
+
+| Goal / change type | Touch (in order) | Usually skip |
+|---|---|---|
+| <e.g. New API field shown in UI> | `<api>` → `<web>` | `<infra>` |
+
+## Lookalikes
+
+<Confirmed repo disambiguations only, e.g. `app-infra` vs `ai-infra`: core
+services vs ML/GPU stack. Remove if none.>
+
 ## Contracts between repos
 
 <What one repo gives that another repo uses: an API schema, shared types,
@@ -24,6 +41,10 @@ consumer folder, and what must stay the same. Put each one in LINKS in
   every reply with one line: `agent-kit used: maps <maps read, or none> ·
   skills <skills run, or none> · tools <tool ×count, or none>`. When a kit
   hook gives you these lines, use its words.
+- **Route first, lazy-load second**: before reading code for a task that may
+  span repos, state which repos you will touch (and in what order) using
+  `Task routing` and `System flow`. Read `Read first` maps **only** for those
+  repos; ask first if the route is ambiguous.
 - **Running skills from this workspace**: all kit skills are installed in
   `.agents/skills/` at this root. Pick which repo(s) a skill targets from
   the prompt's explicit arguments or natural-language hints using the repo

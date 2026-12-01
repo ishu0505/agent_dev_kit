@@ -520,8 +520,10 @@ folder and set the folder up as a workspace. In that folder, say:
     agent-kit workspace        (or: Read <agent_dev_kit>/WORKSPACE.md and follow it)
 
 - **The folder gets one map**, `WORKSPACE.agentk.md`: each repo's role, its
-  kit status and the file to read first; the contracts between the repos;
-  the rules. `CLAUDE.md` and `AGENTS.md` beside it point to it. Claude Code
+  kit status and the file to read first; a short `System flow`, a
+  `Task routing` table (goal type → repos in order → usually skip),
+  confirmed `Lookalikes`, the contracts between the repos; and the rules.
+  `CLAUDE.md` and `AGENTS.md` beside it point to it. Claude Code
   also reads it when it starts inside a repo there (it reads `CLAUDE.md` in
   every parent folder). Codex gets a local pointer in each repo with the
   kit.
