@@ -140,6 +140,16 @@ Show the final `WS scan` table and say how to use the workspace:
   physical subfolder). `WS drop <repo>` (`pod-drop`) unlinks a repo without
   touching its files; `WS open <claude|codex|agy|cursor>` (`pod-open`) launches
   with `--add-dir` / `<name>.code-workspace` pre-wired.
+- `WS upgrade [--all | <repo>...]` (or `agent-kit upgrade [repo...]`):
+  upgrades the workspace scripts/skills and all (or named) kit repos in one
+  pass, skips `declined` repos, and lists repos without the kit as waiting.
+- `WS install [--maps beside|own] <repo>...`: installs the kit into one or
+  more workspace repos that do not have it yet.
+- `WS check [--all | <repo>...]` (or `agent-kit check [repo...]`): runs
+  `check.sh` across all (or named) kit repos and prints one pass/fail summary.
+- Batch repo skills: ask for a repo skill across named repos or explicitly
+  across `all` (e.g. "run `docs-sync check` across `web` and `api`", or
+  "run `docs-sync check` across all repos") to get one combined summary.
 - `orca-pod` builds an end-to-end multi-repo swimlane simulation in
   `.agent-workspace/orca/index.html` and checks cross-repo contracts.
 - `WS where` (inside a repo) lists every workspace that holds or links it.
@@ -148,10 +158,15 @@ Show the final `WS scan` table and say how to use the workspace:
 
 ## Upgrade
 
-Run `sh KIT/templates/workspace/workspace.sh init` again in the workspace.
-It replaces `.agent-workspace/kit/`, refreshes `.agents/skills/` and
-`.claude/skills/`, and keeps your files (`WORKSPACE.agentk.md`,
-`workspace.conf`, the light maps, the pointers). If `WORKSPACE.agentk.md`
-is from an earlier version and lacks `## System flow`, `## Task routing` or
-`## Lookalikes`, `init` prints a note — run step 4 above (or ask the agent
-in the workspace with natural-language hints) to add them.
+Run `agent-kit upgrade [repo...]` (or `sh .agent-workspace/kit/workspace.sh
+upgrade [--all | <repo>...]`) in the workspace, or
+`sh KIT/templates/workspace/workspace.sh init` to refresh only the workspace
+root. It replaces `.agent-workspace/kit/`, refreshes `.agents/skills/` and
+`.claude/skills/`, upgrades targeted (or all) kit repos while preserving their
+`beside`/`own` and `SHARE` settings, skips `declined` repos, and lists repos
+without the kit so you can choose whether to install them. Your files
+(`WORKSPACE.agentk.md`, `workspace.conf`, the light maps, the pointers) stay
+untouched. If `WORKSPACE.agentk.md` is from an earlier version and lacks
+`## System flow`, `## Task routing` or `## Lookalikes`, `init` prints a note —
+run step 4 above (or ask the agent in the workspace with natural-language
+hints) to add them.

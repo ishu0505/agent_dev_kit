@@ -1,6 +1,6 @@
 ---
 name: agent-kit
-description: Set up, upgrade, clean up or check the agent context kit (AGENTS.md maps, DECISIONS.md lineage, repo skills, docs checks, local learning docs) in the current repository, for any language and OS. Use when the user says agent-kit, asks to set up agent context, AGENTS.md maps or docs checks in a repo, to start a new repo from a goal with this setup, or to upgrade a repo to a newer kit version, or see what waits (stale docs, code written without its docs). In a team repo it works beside the team's own AGENTS.md / CLAUDE.md and keeps everything local. Also sets up a multi-repo workspace (a folder holding or linking several repos, such as a frontend and a backend). Also says which repos in a folder use the kit and which agents (Claude, Codex, Antigravity, Cursor) get it there. Arguments - setup (default), upgrade, cleanup, check, status, doctor [--stale] [folder], wire, unwire, workspace [init|add|drop|open|scan|where|status].
+description: Set up, upgrade, clean up or check the agent context kit (AGENTS.md maps, DECISIONS.md lineage, repo skills, docs checks, local learning docs) in the current repository, for any language and OS. Use when the user says agent-kit, asks to set up agent context, AGENTS.md maps or docs checks in a repo, to start a new repo from a goal with this setup, or to upgrade a repo to a newer kit version, or see what waits (stale docs, code written without its docs). In a team repo it works beside the team's own AGENTS.md / CLAUDE.md and keeps everything local. Also sets up a multi-repo workspace (a folder holding or linking several repos, such as a frontend and a backend). Also says which repos in a folder use the kit and which agents (Claude, Codex, Antigravity, Cursor) get it there. Arguments - setup (default), upgrade [repo...], cleanup, check [repo...], status, doctor [--stale] [folder], wire, unwire, workspace [init|upgrade|install|check|add|drop|open|scan|where|status].
 ---
 
 # agent-kit
@@ -23,14 +23,25 @@ Then:
   repository. Phase 0 decides between a new project and an existing one.
   If the user named a share mode (`agent`, `all`, `learning`, `none`), use
   it; otherwise BOOTSTRAP's interview asks.
-- **upgrade**: read `KIT/BOOTSTRAP.md` and follow it with `mode: upgrade`.
+- **upgrade** `[repo...]`: at a workspace root (`.agent-workspace/` exists),
+  run `sh .agent-workspace/kit/workspace.sh upgrade [repo...]` (upgrades the
+  workspace plus all or named kit repos, skips declined repos, and lists
+  repos without the kit as waiting). For any `waiting` repo, ask whether to
+  install it (`KIT/WORKSPACE.md` step 2: beside / own / not now / never) and
+  run `sh .agent-workspace/kit/workspace.sh install [--maps beside|own] <repo>`
+  only for what the user approves; if `WORKSPACE.agentk.md` is missing newer
+  routing sections, offer `KIT/WORKSPACE.md` step 4. In a single repo, read
+  `KIT/BOOTSTRAP.md` and follow it with `mode: upgrade`.
 - **cleanup**: house cleaning only. Read `KIT/BOOTSTRAP.md` and run its
   phase 1b in the current repository (inventory, then one question per
   group, then apply only what the user approved). Install nothing.
-- **check**: run `sh .agents/kit/check.sh` in the repo and show the result.
-  If `.agents/kit/` does not exist, say the kit is not installed here and
-  offer `setup`. For a deeper check, run the repo's `docs-sync` skill in
-  check mode.
+- **check** `[repo...]`: at a workspace root (`.agent-workspace/` exists),
+  run `sh .agent-workspace/kit/workspace.sh check [repo...]` and show the
+  per-repo pass/fail summary (offer `docs-sync check` across named or `all`
+  repos for a deeper check). In a single repo, run `sh .agents/kit/check.sh`
+  and show the result. If `.agents/kit/` does not exist, say the kit is not
+  installed here and offer `setup`. For a deeper check, run the repo's
+  `docs-sync` skill in check mode.
 - **status**: read only. At a workspace root (`.agent-workspace/` exists),
   run `sh .agent-workspace/kit/workspace.sh status` instead. In a repo,
   show in one short list: the result of `sh .agents/kit/check.sh`; commits
@@ -59,10 +70,12 @@ Then:
   the Gemini step from `KIT/BOOTSTRAP.md` phase 4, step 7.
 - **workspace** (a folder that holds or links several repos): with no further
   argument or `init`, read `KIT/WORKSPACE.md` and follow it in the current
-  folder. `add <url|path>...`, `drop <repo>`, `open <agent>`, `scan`, `where`
-  and `status` run `sh .agent-workspace/kit/workspace.sh <argument>` (from the
-  workspace folder or any folder inside it). After `add` or `scan`, ask about
-  each repo that waits for an answer, as `KIT/WORKSPACE.md` step 2 says.
+  folder. `upgrade [--all | <repo>...]`, `install [--maps beside|own] <repo>...`,
+  `check [--all | <repo>...]`, `add <url|path>...`, `drop <repo>`,
+  `open <agent>`, `scan`, `where` and `status` run
+  `sh .agent-workspace/kit/workspace.sh <argument>` (from the workspace
+  folder or any folder inside it). After `add`, `scan` or `upgrade`, ask
+  about each repo that waits for an answer, as `KIT/WORKSPACE.md` step 2 says.
 - **setup** started in a folder that is not a git repo but holds repos:
   that is a workspace; offer `workspace` instead.
 - **unwire**: `sh .agents/kit/wire.sh --remove` deletes every local file

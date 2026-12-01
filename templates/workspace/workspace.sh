@@ -28,6 +28,15 @@
 #                   (--paths: <alias> TAB <path> TAB <status>)
 #   status          per repo: kit, catch-up queue, other people's commits,
 #                   stale learning docs (plus orca-pod status when present)
+#   upgrade [--all | <repo>...]
+#                   refresh workspace scripts/skills and upgrade targeted (or
+#                   all) kit repos; skips declined repos and lists repos without
+#                   the kit as waiting (never auto-installs)
+#   install [--maps beside|own] <repo>...
+#                   install the kit into one or more workspace repos that do not
+#                   have it yet (refuses declined repos until undeclined)
+#   check [--all | <repo>...]
+#                   run .agents/kit/check.sh across targeted (or all) kit repos
 #   where [<repo>]  the workspaces that hold this repo (default: the current one)
 #   decline <repo>  "never install the kit here": a note in <repo>'s .git folder
 #   undecline <repo> remove that note
@@ -660,6 +669,142 @@ cmd_init() {
   cmd_scan
 }
 
+resolve_targets() {  # resolve_targets [--all | <alias>...]: print <alias> TAB <path>
+  all_entries=$(list_repo_entries)
+  if [ $# -eq 0 ] || [ "${1:-}" = --all ]; then
+    printf '%s\n' "$all_entries"
+    return 0
+  fi
+  known=$(printf '%s\n' "$all_entries" | awk -F'\t' '{ printf "%s%s", sep, $1; sep = ", " }')
+  for raw in "$@"; do
+    want=${raw%/}
+    match=$(printf '%s\n' "$all_entries" | awk -F'\t' -v w="$want" '$1 == w { print $0; exit }')
+    [ -n "$match" ] || die "unknown repo: $raw" "known repos: ${known:-none}"
+    printf '%s\n' "$match"
+  done
+}
+
+cmd_upgrade() {
+  if [ "${1:-}" = --all ]; then shift; fi
+  for arg in "$@"; do
+    case "$arg" in -*) die "unknown option $arg" "workspace.sh upgrade [--all | <repo>...]" ;; esac
+  done
+  kit=$(kit_home); [ -n "$kit" ] || die "cannot find the agent kit" "set AGENT_KIT_HOME to the agent_dev_kit folder"
+  targets=$(resolve_targets "$@") || { printf '%s\n' "$targets"; exit 1; }
+  if git rev-parse --git-dir >/dev/null 2>&1; then
+    cmd_init --meta
+  else
+    cmd_init
+  fi
+  echo
+  echo "Repos:"
+  failed=0
+  while IFS="$TAB" read -r alias path; do
+    [ -n "$alias" ] || continue
+    case "$(status_of "$path")" in
+      kit)
+        old_ver=$(tr -d '\r\n' < "$path/.agents/kit/VERSION" 2>/dev/null)
+        if ! out=$(sh "$kit/install.sh" "$path" 2>&1); then
+          echo "  FAIL        $alias: install.sh failed"
+          printf '%s\n' "$out" | sed 's/^/    /'
+          failed=1
+          continue
+        fi
+        if [ "$(conf_of "$path" MAPS)" = beside ] && [ -f "$path/.agents/kit/wire.sh" ]; then
+          (cd "$path" && sh .agents/kit/wire.sh >/dev/null 2>&1) || true
+        fi
+        new_ver=$(tr -d '\r\n' < "$path/.agents/kit/VERSION" 2>/dev/null)
+        if [ "$old_ver" = "$new_ver" ]; then
+          echo "  up to date  $alias ($new_ver)"
+        else
+          echo "  upgraded    $alias ($old_ver -> $new_ver)"
+        fi
+        ;;
+      none)
+        echo "  waiting     $alias (no kit — install with: sh .agent-workspace/kit/workspace.sh install $alias)"
+        ;;
+      declined)
+        echo "  skipped     $alias (declined)"
+        ;;
+    esac
+  done <<EOF
+$targets
+EOF
+  refresh_table
+  return "$failed"
+}
+
+cmd_install() {
+  maps=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --maps) [ $# -ge 2 ] || die "--maps needs beside or own"; maps=$2; shift 2 ;;
+      -*) die "unknown option $1" "workspace.sh install [--maps beside|own] <repo>..." ;;
+      *) break ;;
+    esac
+  done
+  [ -z "$maps" ] || [ "$maps" = beside ] || [ "$maps" = own ] || die "invalid --maps: $maps" "use beside or own"
+  [ $# -gt 0 ] || die "install needs at least one repo alias" "workspace.sh install [--maps beside|own] <repo>..."
+  kit=$(kit_home); [ -n "$kit" ] || die "cannot find the agent kit" "set AGENT_KIT_HOME to the agent_dev_kit folder"
+  targets=$(resolve_targets "$@") || { printf '%s\n' "$targets"; exit 1; }
+  failed=0
+  while IFS="$TAB" read -r alias path; do
+    [ -n "$alias" ] || continue
+    case "$(status_of "$path")" in
+      kit)
+        echo "  already     $alias (already has kit — use: sh .agent-workspace/kit/workspace.sh upgrade $alias)"
+        ;;
+      declined)
+        echo "  skipped     $alias (declined — run: sh .agent-workspace/kit/workspace.sh undecline $alias)"
+        ;;
+      none)
+        mode=$maps
+        if [ -z "$mode" ]; then
+          if [ "$(hint_of "$path")" = team ]; then mode=beside; else mode=own; fi
+        fi
+        if [ "$mode" = beside ]; then
+          out=$(sh "$kit/install.sh" --maps beside "$path" 2>&1) || { echo "  FAIL        $alias"; printf '%s\n' "$out" | sed 's/^/    /'; failed=1; continue; }
+          [ -f "$path/.agents/kit/wire.sh" ] && (cd "$path" && sh .agents/kit/wire.sh >/dev/null 2>&1) || true
+        else
+          out=$(sh "$kit/install.sh" "$path" 2>&1) || { echo "  FAIL        $alias"; printf '%s\n' "$out" | sed 's/^/    /'; failed=1; continue; }
+        fi
+        ver=$(tr -d '\r\n' < "$path/.agents/kit/VERSION" 2>/dev/null)
+        echo "  installed   $alias (kit $ver, $mode)"
+        ;;
+    esac
+  done <<EOF
+$targets
+EOF
+  refresh_table
+  return "$failed"
+}
+
+cmd_check() {
+  if [ "${1:-}" = --all ]; then shift; fi
+  for arg in "$@"; do
+    case "$arg" in -*) die "unknown option $arg" "workspace.sh check [--all | <repo>...]" ;; esac
+  done
+  targets=$(resolve_targets "$@") || { printf '%s\n' "$targets"; exit 1; }
+  failed=0
+  while IFS="$TAB" read -r alias path; do
+    [ -n "$alias" ] || continue
+    if [ "$(status_of "$path")" != kit ]; then
+      echo "  skip  $alias (no kit)"
+      continue
+    fi
+    if out=$(cd "$path" && sh .agents/kit/check.sh 2>&1); then
+      echo "  ok    $alias"
+    else
+      echo "  FAIL  $alias"
+      printf '%s\n' "$out" | sed 's/^/    /'
+      failed=1
+    fi
+  done <<EOF
+$targets
+EOF
+  return "$failed"
+}
+
 cmd=${1:-scan}; [ $# -gt 0 ] && shift
 ORIG=$(pwd -P)
 if [ "$cmd" = where ]; then
@@ -678,8 +823,11 @@ case "$cmd" in
   scan) cmd_scan ;;
   repos) cmd_repos "$@" ;;
   status) cmd_status ;;
+  upgrade) cmd_upgrade "$@" ;;
+  install) cmd_install "$@" ;;
+  check) cmd_check "$@" ;;
   where) cmd_where "$@" ;;
   decline) cmd_decline "$@" ;;
   undecline) cmd_undecline "$@" ;;
-  *) echo "usage: workspace.sh init|add|drop|open|scan|repos|status|where|decline|undecline (see the top of this file)"; exit 2 ;;
+  *) echo "usage: workspace.sh init|add|drop|open|scan|repos|status|upgrade|install|check|where|decline|undecline (see the top of this file)"; exit 2 ;;
 esac
