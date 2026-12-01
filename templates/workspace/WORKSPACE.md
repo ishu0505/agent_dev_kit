@@ -51,14 +51,16 @@ consumer folder, and what must stay the same. Put each one in LINKS in
   aliases in the table above (`sh .agent-workspace/kit/workspace.sh repos --paths`):
   - **One repo named** (e.g. "run `orca` in `backend`"): load that repo's
     `Read first` map and run the skill inside that repo's folder.
-  - **Several repos named separately** (e.g. "run `docs-sync` in `frontend`
-    and `backend`"): run the skill in each named repo in turn, keeping each
-    repo's maps, checks and outputs inside that repo.
+  - **Several repos named, or explicit `all`** (e.g. "run `docs-sync check` in
+    `frontend` and `backend`", or "run `docs-sync check` across all repos"):
+    run the skill sequentially in each matching repo that has the kit (skip
+    `declined` / `none` repos and note them), keeping each repo's maps, checks
+    and outputs inside that repo, and report one combined summary table.
   - **Cross-repo skills or prompts** (`pod-add`, `orca-pod`, `contract-map`,
     or a flow spanning repos): run across the named (or all linked) repos
     from this folder.
-  - **No repo named or ambiguous** for a single-repo skill: ask which
-    repo(s) to target. Never broadcast a single-repo skill across every
+  - **No repo named and `all` not requested** for a single-repo skill: ask
+    which repo(s) to target. Never broadcast a single-repo skill across every
     linked repo without asking.
 - For writes to linked repos outside this folder without per-file prompts,
   launch the agent from here with

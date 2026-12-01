@@ -3,6 +3,33 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.22.3
+
+Workspace-level batch commands for multi-repo lifecycle and checks (`T-016`):
+
+- **`workspace.sh upgrade [--all | <repo>...]`** (and workspace-aware
+  **`agent-kit upgrade [repo...]`**): upgrades `.agent-workspace/kit/`,
+  `.agents/skills/` and `.claude/skills/`, upgrades all or named kit repos
+  (preserving each repo's `beside`/`own` and `SHARE` settings and refreshing
+  `wire.sh` in `beside` repos), skips `declined` repos, and lists repos
+  without the kit as `waiting` without auto-installing.
+- **`workspace.sh install [--maps beside|own] <repo>...`**: installs the kit
+  into one or more workspace repos that do not have it yet (refuses `declined`
+  repos until `undecline`d).
+- **`workspace.sh check [--all | <repo>...]`** (and workspace-aware
+  **`agent-kit check [repo...]`**): runs `.agents/kit/check.sh` across all or
+  named kit repos and prints one pass/fail summary.
+- **Explicit multi-repo / `all` skill batching**: `WORKSPACE.agentk.md` and
+  `WORKSPACE.md` now support running repo skills (such as `docs-sync check`,
+  `docs-sync pulled`, `catch-up`) across named repos or explicitly requested
+  `all` from the workspace root with one combined summary, while still asking
+  when ambiguous.
+
+**Upgrade existing workspaces** with `agent-kit upgrade` (or
+`sh <kit>/templates/workspace/workspace.sh init` once to pull the new
+`workspace.sh`, then `sh .agent-workspace/kit/workspace.sh upgrade` going
+forward).
+
 ## 0.22.2
 
 Faster multi-repo routing in workspace maps (`WORKSPACE.agentk.md`):

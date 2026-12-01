@@ -916,6 +916,50 @@ mkdir -p "$WS2/copied"; git init -q "$WS2/copied"
 (cd "$WS2" && sh .agent-workspace/kit/workspace.sh repos) | grep -q "^copied	none" &&
   ok "workspace: a repo dropped in by hand is found" || bad "workspace: a repo dropped in by hand is found"
 
+# Workspace batch commands: upgrade, check, install (all vs specific repos).
+echo "0.1.0" > "$WS/front/.agents/kit/VERSION"
+up_out=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh upgrade 2>&1)
+kit_ver=$(tr -d '\r\n' < "$KIT/VERSION")
+printf '%s\n' "$up_out" | grep -q "upgraded    front (0.1.0 -> $kit_ver)" &&
+  printf '%s\n' "$up_out" | grep -q "waiting     back (" &&
+  printf '%s\n' "$up_out" | grep -q "skipped     legacy (declined)" &&
+  [ ! -f "$WS/back/.agents/kit/VERSION" ] &&
+  ok "workspace: upgrade refreshes kit repos, skips declined, and leaves none waiting" ||
+  bad "workspace: upgrade refreshes kit repos, skips declined, and leaves none waiting" "$up_out"
+
+echo "0.1.0" > "$WS/front/.agents/kit/VERSION"
+up_one=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh upgrade front 2>&1)
+printf '%s\n' "$up_one" | grep -q "upgraded    front (0.1.0 -> $kit_ver)" &&
+  ! printf '%s\n' "$up_one" | grep -q "waiting     back" &&
+  ! (cd "$WS" && sh .agent-workspace/kit/workspace.sh upgrade nope 2>&1 | grep -q '^  upgraded') &&
+  (cd "$WS" && sh .agent-workspace/kit/workspace.sh upgrade nope 2>&1) | grep -q 'unknown repo: nope' &&
+  ok "workspace: upgrade <alias> targets only named repos and rejects unknown aliases" ||
+  bad "workspace: upgrade <alias> targets only named repos and rejects unknown aliases" "$up_one"
+
+chk_out=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh check 2>&1)
+printf '%s\n' "$chk_out" | grep -q "ok    front" &&
+  printf '%s\n' "$chk_out" | grep -q "skip  back (no kit)" &&
+  printf '%s\n' "$chk_out" | grep -q "skip  legacy (no kit)" &&
+  ok "workspace: check runs check.sh across kit repos and skips repos without kit" ||
+  bad "workspace: check runs check.sh across kit repos and skips repos without kit" "$chk_out"
+
+printf '\n- `missing/nope.txt`\n' >> "$WS/front/AGENTS.md"
+if fail_out=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh check front 2>&1); then
+  bad "workspace: check exits non-zero when a targeted repo fails" "$fail_out"
+else
+  printf '%s\n' "$fail_out" | grep -q "FAIL  front" &&
+    ok "workspace: check exits non-zero and reports FAIL when a targeted repo fails" ||
+    bad "workspace: check exits non-zero and reports FAIL when a targeted repo fails" "$fail_out"
+fi
+git -C "$WS/front" checkout -- AGENTS.md
+
+inst_out=$(cd "$WS2" && sh .agent-workspace/kit/workspace.sh install --maps own copied 2>&1)
+[ -f "$WS2/copied/.agents/kit/VERSION" ] &&
+  printf '%s\n' "$inst_out" | grep -q "installed   copied (kit $kit_ver, own)" &&
+  (cd "$WS" && sh .agent-workspace/kit/workspace.sh install legacy 2>&1) | grep -q "skipped     legacy (declined" &&
+  ok "workspace: install adds kit to named repo and refuses declined repos" ||
+  bad "workspace: install adds kit to named repo and refuses declined repos" "$inst_out"
+
 # Standalone pod-add inside a single repo (including beside team-repo cleanliness).
 out=$(cd "$B" && sh .agents/skills/pod-add/pod.sh add "$WS/front" "$WS/back" 2>&1)
 [ -f "$B/.git/agent-kit/pod-repos" ] && [ -f "$B/.claude/settings.local.json" ] &&

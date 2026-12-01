@@ -519,6 +519,13 @@ folder and set the folder up as a workspace. In that folder, say:
 
     agent-kit workspace        (or: Read <agent_dev_kit>/WORKSPACE.md and follow it)
 
+- **Batch upgrades, installs, checks and repo skills**: from the workspace
+  root, `agent-kit upgrade [repo...]` (`workspace.sh upgrade`) upgrades the
+  workspace and all or named kit repos (offering to install missing repos
+  without auto-installing, and skipping declined repos);
+  `agent-kit check [repo...]` (`workspace.sh check`) runs `check.sh` across
+  repos; and naming repos or explicit `all` runs repo skills like
+  `docs-sync check` across them with one summary.
 - **The folder gets one map**, `WORKSPACE.agentk.md`: each repo's role, its
   kit status and the file to read first; a short `System flow`, a
   `Task routing` table (goal type → repos in order → usually skip),
