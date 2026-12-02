@@ -1263,6 +1263,12 @@ for skill in interrogate blast-radius formal-verify correct architect refactor; 
   grep '^description:' "$KIT/templates/skills/$skill/SKILL.md" | grep -q "ONLY when the user names it" &&
     ok "$skill runs only on the user's request" || bad "$skill runs only on the user's request"
 done
+grep -q 'isolated attacker subagent' "$KIT/templates/skills/interrogate/SKILL.md" &&
+  grep -q 'read existing review threads first' "$KIT/templates/skills/interrogate/SKILL.md" &&
+  grep -q 'Amplified pre-existing code' "$KIT/templates/skills/interrogate/SKILL.md" &&
+  grep -q 'Unproven leads' "$KIT/templates/skills/interrogate/SKILL.md" &&
+  ok "interrogate covers isolated probes, PR review threads, amplified old code and capped unproven leads" ||
+  bad "interrogate covers isolated probes, PR review threads, amplified old code and capped unproven leads"
 grep -q 'coding-standard.agentk.md' "$KIT/templates/skills/refactor/SKILL.md" &&
   grep -qi 'explicit approval' "$KIT/templates/skills/refactor/SKILL.md" &&
   ok "refactor follows coding-standard.agentk.md and asks before deleting" || bad "refactor follows coding-standard.agentk.md and asks before deleting"

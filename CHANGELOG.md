@@ -3,6 +3,26 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.24.2
+
+Upgraded `interrogate` to match `pstack`-style isolated execution probes while
+staying fast and closing real-world PR review blind spots:
+
+- **Default isolated attacker subagent with execution access** (1 attacker by
+  default, max 2 for large multi-module PRs; targeted single-file probes only,
+  never full CI suites, so reviews stay fast).
+- **Run-first proof**: running a tiny throwaway probe/test is required whenever
+  code can be loaded locally; tracing is a fallback only when external systems
+  block execution.
+- **Closed 5 real PR review blind spots**: reads existing PR review threads
+  first in `pr` mode; attacks the user-visible goal under subsequent/interleaved
+  writes (not just the PR description); treats pre-existing code as in scope
+  when the PR amplifies its harm; explicitly hunts parallel batch
+  read-then-write and lockless check-then-create races; and adds a strictly
+  capped **Unproven leads** (max 3) section separated from **Proven bugs**.
+
+**Upgrade with `agent-kit upgrade`** (in repos or at a workspace root).
+
 ## 0.24.1
 
 Formatting and overflow polish for `orca`, `orca-pod`, and `orca-dig` v2:
