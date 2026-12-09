@@ -32,9 +32,9 @@ proposal first, "something else: type your own" last.
   kit. Linked repos also get `.claude/settings.local.json`
   (`permissions.additionalDirectories`) and `<name>.code-workspace`.
 - Workspace skills in `.agents/skills/` (`.claude/skills` links here): `pod-add`,
-  `orca-pod`, `contract-map`, and all kit skills are available directly from the
-  workspace root and route to one or more repos using the aliases in
-  `WORKSPACE.agentk.md`.
+  `orca-pod`, `contract-map`, `ws-goals`, and all kit skills are available
+  directly from the workspace root and route to one or more repos using the
+  aliases in `WORKSPACE.agentk.md`.
 - Hooks at the root (`.claude/settings.json`, `.codex/hooks.json`,
   `.agents/hooks.json`): when an agent works from this folder, every repo with
   the kit is checked after each turn. A change to a `LINKS` provider names the
@@ -150,6 +150,10 @@ Show the final `WS scan` table and say how to use the workspace:
 - Batch repo skills: ask for a repo skill across named repos or explicitly
   across `all` (e.g. "run `docs-sync check` across `web` and `api`", or
   "run `docs-sync check` across all repos") to get one combined summary.
+- `WS goals <add|link|list|show|start|handoff|done>` (or the `ws-goals` skill):
+  tracks multi-repo goals in `GOALS.agentk.md` that fan out into per-repo
+  `TODO.agentk.md` items in dependency order, with compact stage contracts and
+  numbered handoff packets in `.agent-workspace/goals/`.
 - `orca-pod` builds an end-to-end multi-repo swimlane simulation in
   `.agent-workspace/orca/index.html` and checks cross-repo contracts.
 - `WS where` (inside a repo) lists every workspace that holds or links it.

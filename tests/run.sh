@@ -241,7 +241,7 @@ skill_is "$V" "our own step" && [ ! -d "$(incoming "$V")" ] && ok "edited skill 
 sh "$KIT2/install.sh" "$V" > "$WORK/edited2.log" 2>&1
 skill_is "$V" "our own step" && ! skill_is "$V" "a step added in a newer kit" && grep -q "a step added in a newer kit" "$(incoming "$V")/SKILL.md" &&
   grep -q "Merge the new kit version" "$WORK/edited2.log" && ok "edited skill kept; newer kit version waits in incoming" || bad "edited skill kept; newer kit version waits in incoming" "$(cat "$WORK/edited2.log")"
-[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|orca|orca-pod|orca-dig|pod-add|contract-map|organize-braindump|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
+[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|ws-goals|orca|orca-pod|orca-dig|pod-add|contract-map|organize-braindump|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
   ok "incoming versions stay out of the skills folder" || bad "incoming versions stay out of the skills folder" "$(ls "$V/.agents/skills")"
 git_quiet -C "$V" add -A
 expect_pass "checks pass while an update waits in incoming" "$V"
@@ -1378,6 +1378,91 @@ out=$(cd "$WSPOD" && AGENT_KIT_HOME="$KIT" sh .agent-workspace/kit/workspace.sh 
 printf '%s\n' "$out" | grep -q 'Orca simulators needing upgrade/sync:' &&
   bad "workspace.sh upgrade: silent on Orca simulators once engine=v2 and current" "$out" ||
   ok "workspace.sh upgrade: silent on Orca simulators once engine=v2 and current"
+
+# --- ws-goals: workspace-level multi-repo goals + handoffs + upgrade safety ---
+[ -x "$WSPOD/.agent-workspace/kit/ws-goals.sh" ] &&
+  [ -f "$WSPOD/.agents/skills/ws-goals/SKILL.md" ] &&
+  [ -f "$WSPOD/.claude/skills/ws-goals/SKILL.md" ] &&
+  ok "workspace.sh upgrade: installs ws-goals.sh and ws-goals skill into existing workspaces" ||
+  bad "workspace.sh upgrade: installs ws-goals.sh and ws-goals skill into existing workspaces"
+
+# Add a goal, fan out to kit repo (front) + inline non-kit repo (plain)
+gid=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh add "Add billing limits across front and plain")
+[ "$gid" = "G-001" ] && ok "ws-goals add: allocates G-001 in GOALS.agentk.md" ||
+  bad "ws-goals add: allocates G-001 in GOALS.agentk.md" "$gid"
+tid=$(cd "$WS/front" && sh .agents/kit/todo.sh add task "Show billing limit UI")
+out=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh link "$gid" "front#$tid" 2>&1) &&
+  out2=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh link "$gid" plain --inline "Add BILLING_LIMIT env var" 2>&1) &&
+  ok "ws-goals link: links kit repo todo and non-kit inline step" ||
+  bad "ws-goals link: links kit repo todo and non-kit inline step" "$out / $out2"
+
+# Start goal + create numbered handoff packet
+gfile=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh start "$gid")
+hfile=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh handoff "$gid" 01_front)
+[ -f "$WSPOD/$gfile" ] && [ -f "$WSPOD/$hfile" ] &&
+  grep -q 'Goal G-001' "$WSPOD/$gfile" && grep -q 'Todo: front#T-' "$WSPOD/$hfile" &&
+  ok "ws-goals start & handoff: creates GOAL.agentk.md and numbered handoff packet" ||
+  bad "ws-goals start & handoff: creates GOAL.agentk.md and numbered handoff packet" "$gfile / $hfile"
+
+# Live list, status, and ws-hook session-start summary
+lout=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh list)
+printf '%s\n' "$lout" | grep -q "^G-001	doing	0/2	front#${tid}	Add billing limits" &&
+  ok "ws-goals list: reads live child status (0/2, next front#$tid)" ||
+  bad "ws-goals list: reads live child status (0/2, next front#$tid)" "$lout"
+hout=$(cd "$WSPOD" && printf '{}' | sh .agent-workspace/kit/ws-hook.sh session-start)
+sout=$(cd "$WSPOD" && sh .agent-workspace/kit/workspace.sh status)
+printf '%s\n' "$hout" | grep -q "1 goal(s) in GOALS.agentk.md; active: G-001 (0/2 done, next: front#${tid})" &&
+  printf '%s\n' "$sout" | grep -q "goals: 1 goal(s) in GOALS.agentk.md" &&
+  ok "ws-hook & workspace status: surface compact active workspace goal line" ||
+  bad "ws-hook & workspace status: surface compact active workspace goal line" "$hout"
+
+# Done refuses while children are open
+if out=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh done "$gid" 2>&1); then
+  bad "ws-goals done: refuses while child todos are still open" "$out"
+else
+  printf '%s\n' "$out" | grep -q "still has unfinished children" &&
+    ok "ws-goals done: refuses while child todos are still open" ||
+    bad "ws-goals done: refuses while child todos are still open" "$out"
+fi
+
+# Closing repo todo live-updates progress without manual sync
+(cd "$WS/front" && sh .agents/kit/todo.sh done "$tid" >/dev/null)
+lout=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh list)
+printf '%s\n' "$lout" | grep -q "^G-001	doing	1/2	plain:inline	" &&
+  ok "ws-goals list: live-updates to 1/2 when repo todo closes" ||
+  bad "ws-goals list: live-updates to 1/2 when repo todo closes" "$lout"
+
+# Marking inline step done makes goal ready; upgrade preserves GOALS.agentk.md
+(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh check-inline "$gid" plain >/dev/null)
+lout=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh list ready)
+printf '%s\n' "$lout" | grep -q "^G-001	ready	2/2	-	" &&
+  ok "ws-goals check-inline & list ready: marks goal ready when all children finish" ||
+  bad "ws-goals check-inline & list ready: marks goal ready when all children finish" "$lout"
+(cd "$WSPOD" && AGENT_KIT_HOME="$KIT" sh .agent-workspace/kit/workspace.sh upgrade >/dev/null 2>&1)
+grep -q '^## G-001:' "$WSPOD/GOALS.agentk.md" &&
+  ok "workspace.sh upgrade: preserves existing GOALS.agentk.md" ||
+  bad "workspace.sh upgrade: preserves existing GOALS.agentk.md"
+
+# Closing goal deletes block and removes .agent-workspace/goals/G-001-*
+(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh done "$gid" >/dev/null)
+! grep -q '^## G-001:' "$WSPOD/GOALS.agentk.md" && [ ! -e "$WSPOD/$gfile" ] &&
+  ok "ws-goals done: deletes goal block and cleans up working folder" ||
+  bad "ws-goals done: deletes goal block and cleans up working folder"
+
+# Unlinked repo in a goal is reported cleanly as unlinked, and check-inline matches literally (not as regex)
+gid2=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh add "Dropped repo test")
+(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh link "$gid2" ghost#T-001 >/dev/null)
+(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh link "$gid2" "v1.svc" --inline "step A" >/dev/null)
+(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh link "$gid2" "v1Xsvc" --inline "step B" >/dev/null)
+(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh check-inline "$gid2" "v1.svc" >/dev/null)
+lout=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh list)
+sout2=$(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh show "$gid2")
+printf '%s\n' "$lout" | grep -q "^G-002	open	1/3	ghost#T-001(unlinked)	" &&
+  printf '%s\n' "$sout2" | grep -q '`v1\.svc:inline-done`' &&
+  printf '%s\n' "$sout2" | grep -q '`v1Xsvc:inline`' &&
+  ok "ws-goals: flags unlinked repo and check-inline matches dots literally" ||
+  bad "ws-goals: flags unlinked repo and check-inline matches dots literally" "$lout / $sout2"
+(cd "$WSPOD" && sh .agent-workspace/kit/ws-goals.sh done --force "$gid2" >/dev/null)
 unset AGENT_KIT_STATE
 
 # --- repo-md-sync: the people's own Markdown, edited only after a yes ---------

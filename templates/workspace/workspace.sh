@@ -37,6 +37,7 @@
 #                   have it yet (refuses declined repos until undeclined)
 #   check [--all | <repo>...]
 #                   run .agents/kit/check.sh across targeted (or all) kit repos
+#   goals <args>    manage multi-repo goals (GOALS.agentk.md; delegates to ws-goals.sh)
 #   where [<repo>]  the workspaces that hold this repo (default: the current one)
 #   decline <repo>  "never install the kit here": a note in <repo>'s .git folder
 #   undecline <repo> remove that note
@@ -380,6 +381,10 @@ cmd_status() {
     printf '%-24s %-24s %-8s %-8s %s\n' "$alias" "$(kit_label "$path")" "${q:--}" "${p:--}" "$s"
   done
   pod_sim_status
+  if [ -f GOALS.agentk.md ] && [ -f "$SELF_DIR/ws-goals.sh" ]; then
+    gsum=$(sh "$SELF_DIR/ws-goals.sh" count 2>/dev/null || true)
+    [ -n "$gsum" ] && echo "goals: $gsum"
+  fi
 }
 
 cmd_where() {
@@ -601,7 +606,9 @@ cmd_init() {
   T="$kit/templates"
   name=${name:-$(basename "$(pwd -P)")}
   mkdir -p .agent-workspace/kit .agent-workspace/maps
-  cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/kit/lib.sh" "$T/kit/docs_reminder.py" \
+  cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/workspace/ws-goals.sh" \
+    "$T/workspace/GOALS.md" "$T/workspace/GOAL.md" "$T/workspace/HANDOFF.md" \
+    "$T/kit/lib.sh" "$T/kit/docs_reminder.py" \
     "$T/kit/explain-standard.agentk.md" "$T/kit/writing-style.agentk.md" "$T/kit/coding-standard.agentk.md" \
     .agent-workspace/kit/
   cp "$kit/VERSION" .agent-workspace/kit/VERSION
@@ -657,7 +664,7 @@ cmd_init() {
   if [ "$meta" = yes ]; then
     exclude=$(git rev-parse --git-path info/exclude)
     mkdir -p "$(dirname "$exclude")"
-    for path in /WORKSPACE.agentk.md /.agent-workspace/ /.claude/settings.local.json "/*.code-workspace" $made; do
+    for path in /WORKSPACE.agentk.md /GOALS.agentk.md /.agent-workspace/ /.claude/settings.local.json "/*.code-workspace" $made; do
       case "$path" in /*) ;; *) path="/$path" ;; esac
       grep -qxF "$path" "$exclude" 2>/dev/null || echo "$path" >> "$exclude"
     done
@@ -870,8 +877,9 @@ case "$cmd" in
   upgrade) cmd_upgrade "$@" ;;
   install) cmd_install "$@" ;;
   check) cmd_check "$@" ;;
+  goals) [ -f "$SELF_DIR/ws-goals.sh" ] || die "ws-goals.sh is missing" "run: sh .agent-workspace/kit/workspace.sh upgrade"; sh "$SELF_DIR/ws-goals.sh" "$@" ;;
   where) cmd_where "$@" ;;
   decline) cmd_decline "$@" ;;
   undecline) cmd_undecline "$@" ;;
-  *) echo "usage: workspace.sh init|add|drop|open|scan|repos|status|upgrade|install|check|where|decline|undecline (see the top of this file)"; exit 2 ;;
+  *) echo "usage: workspace.sh init|add|drop|open|scan|repos|status|upgrade|install|check|goals|where|decline|undecline (see the top of this file)"; exit 2 ;;
 esac

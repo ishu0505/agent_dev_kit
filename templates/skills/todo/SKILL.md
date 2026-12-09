@@ -7,7 +7,9 @@ description: Keep the repo's todo list (TODO.agentk.md at the root) - ideas and 
 
 The todo list holds work for later: an idea, a bug seen in passing, a chore,
 or the next experiment an earlier result suggests. It lives in
-`TODO.agentk.md` at the repo root (`TODO<DOC_SUFFIX>`). It is shared or kept
+`TODO.agentk.md` at the repo root (`TODO<DOC_SUFFIX>`). For a multi-repo goal
+from a workspace root, use the `ws-goals` skill (`GOALS.agentk.md`) instead —
+it fans out child items into each repo's `TODO.agentk.md`. It is shared or kept
 local by `SHARE` in `.agents/agent-kit.conf`, like every kit doc; in a team
 repo (`MAPS="beside"`) it never leaves this computer. Never commit it unless
 the user asks.

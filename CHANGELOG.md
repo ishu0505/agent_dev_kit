@@ -3,6 +3,33 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.25.0
+
+Workspace-level multi-repo goals (`ws-goals`) with ICM-inspired layered
+contracts and numbered stage handoff packets:
+
+- **`GOALS.agentk.md` + `ws-goals.sh` (workspace root)**: tracks multi-repo
+  goals (`G-NNN`) that fan out into per-repo `TODO.agentk.md` items (`alias#T-NNN`)
+  in provider-before-consumer order, with `--inline` / `check-inline` support
+  for `declined` or non-kit repos. Child statuses are read live from each
+  repo's `TODO.agentk.md` so state never drifts.
+- **Token-efficient stage handoffs (`.agent-workspace/goals/G-NNN-<slug>/`)**:
+  `ws-goals.sh start` scaffolds a compact `GOAL.agentk.md` contract (~30–40
+  lines) and `ws-goals.sh handoff` creates numbered stage receipts
+  (`01_<repo>.handoff.md`) so the next repo's agent loads only the contract,
+  previous handoff, and its own repo map.
+- **Hook & status wiring**: `ws-hook.sh session-start` and `workspace.sh status`
+  surface a 1-line active goal progress summary; `docs_reminder.py` reminds the
+  agent to update the provider handoff when a `LINKS` file changes during an
+  active goal.
+- **Safe upgrades for existing workspaces**: `agent-kit upgrade` (or
+  `sh .agent-workspace/kit/workspace.sh upgrade`) installs `ws-goals.sh`, the
+  goal/handoff templates, and the `ws-goals` skill into existing workspaces and
+  upgrades all kit repos inside them while preserving `GOALS.agentk.md`,
+  `WORKSPACE.agentk.md`, and every repo's `beside`/`own` and `SHARE` settings.
+
+**Upgrade with `agent-kit upgrade`** (at the workspace root or inside a repo).
+
 ## 0.24.2
 
 Upgraded `interrogate` to match `pstack`-style isolated execution probes while
