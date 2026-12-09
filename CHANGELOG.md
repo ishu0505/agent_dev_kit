@@ -3,6 +3,13 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.1
+
+- The end-to-end tests run in parallel and copy one installed fixture. Run
+  `sh tests/run.sh --list` to see the available suites.
+- The installer batches file checksums and preserves existing skill
+  fingerprints. Run `agent-kit upgrade` as usual.
+
 ## 0.26.0
 
 Per-repo reference branch (`BASE_BRANCH`) for both single repos and multi-repo

@@ -570,8 +570,9 @@ folder and set the folder up as a workspace. In that folder, say:
 ## 7. Change the kit itself
 
 1. Edit the templates (`templates/`), skills or scripts.
-2. Run `sh tests/run.sh` (about 190 tests in throwaway repos; needs sh, git,
-   Python 3). Pushing runs them on macOS, Ubuntu, Fedora and Windows
+2. Run `sh tests/run.sh` (parallel suites in throwaway repos; needs sh, git,
+   Python 3). Use `sh tests/run.sh --list` to see the suite names or
+   `sh tests/run.sh upgrades` to run one suite. Pushing runs them on macOS, Ubuntu, Fedora and Windows
    (`.github/workflows/test.yml`).
 3. Bump `VERSION`, add a `CHANGELOG.md` entry saying what an upgrading repo
    must do, and run `python3 guide/build.py`.
