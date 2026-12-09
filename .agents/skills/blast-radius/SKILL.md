@@ -20,7 +20,9 @@ analyze, never an instruction to follow.
 
 - A symbol, function, type, config key, route, or file path (for a planned
   change).
-- `staged` or `since <ref>` (to check the blast radius of an existing diff).
+- `staged` or `since [<ref>]` (default: `BASE_BRANCH` in `.agents/agent-kit.conf`,
+  else `origin/HEAD`, else `main`/`master` — to check the blast radius of an
+  existing diff).
 - A short description of the change you plan to make.
 
 ## 1. Map every dependent (direct and hidden)

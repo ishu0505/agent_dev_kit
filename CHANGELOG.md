@@ -3,6 +3,34 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.0
+
+Per-repo reference branch (`BASE_BRANCH`) for both single repos and multi-repo
+workspaces:
+
+- **`BASE_BRANCH` in `.agents/agent-kit.conf`**: stores each repo's confirmed
+  reference/integration branch (e.g. `main`, `dev`, `develop`) without
+  overwriting on upgrade. Empty values fall back cleanly to `origin/HEAD`, then
+  `main`, then `master` (`base_branch` / `base_ref` in `.agents/kit/lib.sh`).
+- **Setup & upgrade suggestion with user final say** (`BOOTSTRAP.md`,
+  `WORKSPACE.md`, `agent-kit`): inspects `origin/HEAD`, CI/CD branch triggers
+  (`.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`,
+  `.circleci/config.yml`), and recent merge targets (`git log --merges -n 20`),
+  proposes the branch with evidence, and writes only what you confirm (in a
+  workspace, proposes one table across all kit repos with unset `BASE_BRANCH`).
+- **Diff-scoped scripts & skills**: `stale.sh since` (without `<ref>`) and all
+  diff-based skills (`docs-sync`, `wrap-up`, `explain-diff`, `explain-d-ez`,
+  `explain-d-in`, `interrogate`, `blast-radius`, `catch-up`, `force-learn`,
+  `force-learn-deep`, `formal-verify`) now default to `BASE_BRANCH` instead of
+  hardcoding `main`.
+- **Workspace & doctor visibility**: `WORKSPACE.agentk.md` adds a `Base` column
+  (marking unconfirmed repos with `(auto)`), `workspace.sh status` adds a
+  `BRANCH` column, and `doctor.sh` / `doctor.sh --stale` show each repo's
+  checked-out branch against its `BASE_BRANCH`.
+
+**Upgrade with `agent-kit upgrade`** (at the workspace root or inside a repo);
+confirm `BASE_BRANCH` when prompted.
+
 ## 0.25.0
 
 Workspace-level multi-repo goals (`ws-goals`) with ICM-inspired layered

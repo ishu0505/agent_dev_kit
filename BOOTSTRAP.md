@@ -108,6 +108,14 @@ Then look at the repo, tell me which case you see and wait for my OK:
   offer to restore it with `git checkout <commit> -- <file>`. Then run
   `install.sh --maps beside` and commit only the restored team files, after
   my yes.
+- **Case C from kit 0.25 or older** (`BASE_BRANCH` is missing or empty in
+  `.agents/agent-kit.conf`): check `origin/HEAD`
+  (`git symbolic-ref --short refs/remotes/origin/HEAD`), CI/CD branch triggers
+  (`.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`,
+  `.circleci/config.yml`), and recent merge targets
+  (`git log --merges -n 20 --oneline`). Propose the repo's reference branch
+  with that evidence and ask me to confirm or type another branch; write the
+  confirmed answer to `BASE_BRANCH` in `.agents/agent-kit.conf`.
 - **Case C from kit 0.8 or older** (no `.agents/kit/task.sh` before the
   install): the install adds task files and the candidate list. Offer once,
   with choices: add the "Tasks" block from `KIT/templates/docs/AGENTS.root.md`
@@ -156,6 +164,12 @@ clean.
   files usually name them (workspaces, Go `cmd/<app>` and `internal/<pkg>`,
   Cargo members, CMake subdirectories, Gradle modules, .NET projects).
 - Find the real commands for build, run, test, lint and format.
+- Find the repo's **reference branch** (where PRs target and team changes
+  land) by checking three signals: `git symbolic-ref --short
+  refs/remotes/origin/HEAD`, branch triggers in CI/CD configs
+  (`.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`,
+  `.circleci/config.yml`), and recent merge targets
+  (`git log --merges -n 20 --oneline`).
 - Note conventions (naming, layout, errors, tests) and invariants (one
   place that does X, generated files, migrations, contracts).
 - Run `sh KIT/templates/kit/candidates.sh .` (read only). It lists folders
@@ -330,6 +344,12 @@ Every case:
 14. **Operating systems the team uses.** Windows without symlink support
     gets a copy of the skills folder; the install picks that by itself when
     it has to. (Sets `SKILLS_LINK`.)
+15. **Which branch is the reference branch** (where PRs target and team
+    changes land). Show what you found from `origin/HEAD`, CI/CD branch
+    triggers, and recent merge commits (flagging any mismatch, e.g.
+    `origin/HEAD` is `main` while CI targets `dev`). Choices: your proposed
+    branch (recommended, with the evidence), any other candidate branch found,
+    "Something else: type your own". (Sets `BASE_BRANCH`.)
 
 ## Phase 3 — Propose
 

@@ -175,6 +175,7 @@ find_links() {  # repos reached through an OS symlink: not supported (use --link
 }
 
 conf_of() {
+  [ -f "$1/.agents/agent-kit.conf" ] || return 0
   tr -d '\r' < "$1/.agents/agent-kit.conf" 2>/dev/null | sed -n "s/^$2=\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" | tail -1
 }
 status_of() {
@@ -188,6 +189,35 @@ kit_label() {
     declined) echo "declined" ;;
     none) echo "none (no answer yet)" ;;
   esac
+}
+guess_base_branch() {  # guess_base_branch <path>: origin/HEAD -> main -> master -> current
+  ref=$(git -C "$1" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  if [ -n "$ref" ]; then printf '%s\n' "${ref#origin/}"; return 0; fi
+  for cand in main master; do
+    if git -C "$1" show-ref --verify --quiet "refs/heads/$cand" 2>/dev/null ||
+       git -C "$1" show-ref --verify --quiet "refs/remotes/origin/$cand" 2>/dev/null; then
+      printf '%s\n' "$cand"; return 0
+    fi
+  done
+  git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null || true
+}
+base_label() {  # base_label <path>: `branch` when BASE_BRANCH is set, else `branch` (auto)
+  cfg=$(conf_of "$1" BASE_BRANCH)
+  if [ -n "$cfg" ]; then printf '`%s`\n' "$cfg"; return 0; fi
+  guess=$(guess_base_branch "$1")
+  if [ -n "$guess" ]; then printf '`%s` (auto)\n' "$guess"; else echo "-"; fi
+}
+branch_status() {  # branch_status <path>: current branch and reference base when different
+  cur=$(git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null || echo "(detached)")
+  cfg=$(conf_of "$1" BASE_BRANCH)
+  base=${cfg:-$(guess_base_branch "$1")}
+  if [ -z "$base" ] || [ "$cur" = "$base" ]; then
+    [ -n "$cfg" ] && printf '%s\n' "$cur" || printf '%s (auto)\n' "$cur"
+  elif [ -n "$cfg" ]; then
+    printf '%s (base: %s)\n' "$cur" "$base"
+  else
+    printf '%s (auto: %s)\n' "$cur" "$base"
+  fi
 }
 light_map() { echo ".agent-workspace/maps/$(printf '%s' "$1" | sed 's|/|__|g').agentk.md"; }
 read_first() {  # read_first <alias> <path>
@@ -279,7 +309,7 @@ register() {
 }
 
 table() {  # table <old map>: preserve Role column across child and linked repos
-  printf '%s\n' "$REPOS_BEGIN" "| Repo | Role | Kit | Read first |" "|---|---|---|---|"
+  printf '%s\n' "$REPOS_BEGIN" "| Repo | Role | Kit | Read first | Base |" "|---|---|---|---|---|"
   list_repo_entries | while IFS="$TAB" read -r alias path; do
     role=$(awk -F'|' -v a="\`$alias/\`" -v b="\`$alias\`" '
       { c = $2; gsub(/^ +| +$/, "", c) }
@@ -290,7 +320,7 @@ table() {  # table <old map>: preserve Role column across child and linked repos
     else
       cell="\`$alias\` (\`$path\`)"
     fi
-    printf '| %s | %s | %s | %s |\n' "$cell" "${role:-_say what it is_}" "$(kit_label "$path")" "$first"
+    printf '| %s | %s | %s | %s | %s |\n' "$cell" "${role:-_say what it is_}" "$(kit_label "$path")" "$first" "$(base_label "$path")"
   done
   echo "$REPOS_END"
 }
@@ -369,7 +399,7 @@ pod_sim_status() {  # optional summary when .agent-workspace/orca/index.html exi
 }
 
 cmd_status() {
-  printf '%-24s %-24s %-8s %-8s %s\n' REPO KIT QUEUE PULLED "STALE LEARNING"
+  printf '%-24s %-22s %-26s %-6s %-7s %s\n' REPO KIT BRANCH QUEUE PULLED "STALE LEARNING"
   list_repo_entries | while IFS="$TAB" read -r alias path; do
     q=-; p=-; s=-
     if [ "$(status_of "$path")" = kit ]; then
@@ -378,7 +408,7 @@ cmd_status() {
       f="$(cd "$path" && cd "$(git rev-parse --git-dir)" && pwd -P)/agent-kit/stale-learning"
       s=0; [ -s "$f" ] && s=$(wc -l < "$f" | tr -d ' ')
     fi
-    printf '%-24s %-24s %-8s %-8s %s\n' "$alias" "$(kit_label "$path")" "${q:--}" "${p:--}" "$s"
+    printf '%-24s %-22s %-26s %-6s %-7s %s\n' "$alias" "$(kit_label "$path")" "$(branch_status "$path")" "${q:--}" "${p:--}" "$s"
   done
   pod_sim_status
   if [ -f GOALS.agentk.md ] && [ -f "$SELF_DIR/ws-goals.sh" ]; then

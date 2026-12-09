@@ -46,3 +46,48 @@ is_code() {
 # edits them. pre-edit.sh refuses agent edits to them; docs_reminder.py
 # keeps the same list in TEAM_NAMES.
 TEAM_FILES="AGENTS.md CLAUDE.md GEMINI.md"
+
+# base_branch [repo_dir]: the repo's reference branch.
+# Uses BASE_BRANCH from agent-kit.conf when set, else origin/HEAD, else
+# main or master (whichever exists), else the current branch.
+base_branch() {
+  _bb_dir=${1:-.}
+  _bb_val=""
+  if [ "$_bb_dir" = "." ] && [ -n "${BASE_BRANCH:-}" ]; then
+    _bb_val=$BASE_BRANCH
+  elif [ -f "$_bb_dir/.agents/agent-kit.conf" ]; then
+    _bb_val=$(tr -d '\r' < "$_bb_dir/.agents/agent-kit.conf" |
+      sed -n 's/^[[:space:]]*BASE_BRANCH="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
+  fi
+  if [ -n "$_bb_val" ]; then
+    printf '%s\n' "$_bb_val"
+    return 0
+  fi
+  _bb_ref=$(git -C "$_bb_dir" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  if [ -n "$_bb_ref" ]; then
+    printf '%s\n' "${_bb_ref#origin/}"
+    return 0
+  fi
+  for _bb_cand in main master; do
+    if git -C "$_bb_dir" show-ref --verify --quiet "refs/heads/$_bb_cand" 2>/dev/null ||
+       git -C "$_bb_dir" show-ref --verify --quiet "refs/remotes/origin/$_bb_cand" 2>/dev/null; then
+      printf '%s\n' "$_bb_cand"
+      return 0
+    fi
+  done
+  git -C "$_bb_dir" symbolic-ref -q --short HEAD 2>/dev/null || true
+}
+
+# base_ref [repo_dir]: a git rev for base_branch (prefers local, else origin/<branch>).
+base_ref() {
+  _br_dir=${1:-.}
+  _br_name=$(base_branch "$_br_dir")
+  [ -n "$_br_name" ] || return 1
+  if git -C "$_br_dir" rev-parse -q --verify "$_br_name^{commit}" >/dev/null 2>&1; then
+    printf '%s\n' "$_br_name"
+  elif git -C "$_br_dir" rev-parse -q --verify "origin/$_br_name^{commit}" >/dev/null 2>&1; then
+    printf '%s\n' "origin/$_br_name"
+  else
+    printf '%s\n' "$_br_name"
+  fi
+}

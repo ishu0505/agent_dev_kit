@@ -2,7 +2,7 @@
 # Docs that may be stale: each doc whose anchors changed since the doc was
 # last updated. Read only; docs-sync, wrap-up and catch-up start from it.
 #
-# Usage: sh .agents/kit/stale.sh [since <ref>]
+# Usage: sh .agents/kit/stale.sh [since [<ref>]]
 # Prints one line per doc: <doc> TAB <what changed> TAB <kit|yours>.
 # "kit" docs (maps, pointers, files ending in DOC_SUFFIX) the agent may fix;
 # "yours" docs (every other README) it only reports to the people here.
@@ -14,7 +14,8 @@
 #                  folder), else its folder; the root README needs the comment
 #   learning docs  source_paths and source_commit in the front matter
 #   decisions      source_paths in the front matter of accepted decisions
-# "since <ref>" compares every doc with the merge base of <ref> instead.
+# "since [<ref>]" compares every doc with the merge base of <ref> (default:
+# BASE_BRANCH from agent-kit.conf, else origin/HEAD, else main/master).
 KIT_LIB="$(cd "$(dirname "$0")" && pwd)/lib.sh"  # before cd: $0 may be relative
 cd "$(git rev-parse --show-toplevel)" || exit 1
 SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj"
@@ -28,7 +29,12 @@ if [ "${MAPS:-own}" = beside ]; then MAP_FILE="AGENTS${DOC_SUFFIX:-.agentk.md}";
 TAB=$(printf '\t')
 SINCE=""
 if [ "${1:-}" = since ]; then
-  SINCE=$(git merge-base "${2:-HEAD}" HEAD) || { echo "stale.sh: no common commit with ${2:-}"; exit 1; }
+  since_ref=${2:-}
+  [ -n "$since_ref" ] || since_ref=$(base_ref . 2>/dev/null || echo HEAD)
+  SINCE=$(git merge-base "$since_ref" HEAD 2>/dev/null) ||
+    SINCE=$(git merge-base "origin/$since_ref" HEAD 2>/dev/null) || {
+      echo "stale.sh: no common commit with $since_ref"; exit 1
+    }
 fi
 
 base_of() {  # base_of <doc> [source_commit]: the commit to compare with

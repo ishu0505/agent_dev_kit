@@ -10,11 +10,11 @@ missing file. It cannot see that a README names an old default or that a
 learning doc describes a removed step. This skill does that reading.
 
 **Arguments.** Mode: `check` (default; change nothing) or `fix`. Scope:
-`since <ref>` (default `since main`, or the repo's default branch: only
-what this branch changed), `pulled` (what other people's commits changed
-since the docs were last checked on this branch: the same as
-`since $(sh .agents/kit/pulled.sh base)`), a unit path, or `all` (every doc
-against its own last update; slower). Settings come from
+`since [<ref>]` (default: `BASE_BRANCH` from `.agents/agent-kit.conf`, else
+`origin/HEAD`, else `main`/`master` — only what this branch changed), `pulled`
+(what other people's commits changed since the docs were last checked on this
+branch: the same as `since $(sh .agents/kit/pulled.sh base)`), a unit path, or
+`all` (every doc against its own last update; slower). Settings come from
 `.agents/agent-kit.conf`.
 
 Use `pulled` after a pull, merge or rebase brought in other people's work:

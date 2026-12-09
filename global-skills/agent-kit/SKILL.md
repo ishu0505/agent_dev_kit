@@ -31,7 +31,10 @@ Then:
   whether to install it (`KIT/WORKSPACE.md` step 2: beside / own / not now /
   never) and run `sh .agent-workspace/kit/workspace.sh install [--maps beside|own] <repo>`
   only for what the user approves; if `WORKSPACE.agentk.md` is missing newer
-  routing sections, offer `KIT/WORKSPACE.md` step 4; if `workspace.sh upgrade`
+  routing sections, offer `KIT/WORKSPACE.md` step 4; if any kit repo shows
+  `(auto)` in the `Base` column (no confirmed `BASE_BRANCH`), offer
+  `KIT/WORKSPACE.md` step 4b to suggest from `origin/HEAD`, CI/CD workflows
+  and recent merges and confirm in one table; if `workspace.sh upgrade`
   prints `Orca simulators needing upgrade/sync:`, ask once whether to upgrade
   them automatically (*Yes, all / Pick specific ones / Not now*) and run
   `orca-pod sync` and/or `orca sync` for what the user approves. In a single

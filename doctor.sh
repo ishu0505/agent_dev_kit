@@ -45,7 +45,41 @@ EOF
 fi
 
 STALE_FOUND=${STALE_FOUND_POD:-0}
+repo_base_conf() {  # repo_base_conf <repo>: BASE_BRANCH from agent-kit.conf, or empty
+  [ -f "$1/.agents/agent-kit.conf" ] || return 0
+  tr -d '\r' < "$1/.agents/agent-kit.conf" |
+    sed -n 's/^[[:space:]]*BASE_BRANCH="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1
+}
+repo_guess_base() {  # repo_guess_base <repo>: origin/HEAD -> main -> master -> current
+  ref=$(git -C "$1" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  if [ -n "$ref" ]; then printf '%s\n' "${ref#origin/}"; return 0; fi
+  for cand in main master; do
+    if git -C "$1" show-ref --verify --quiet "refs/heads/$cand" 2>/dev/null ||
+       git -C "$1" show-ref --verify --quiet "refs/remotes/origin/$cand" 2>/dev/null; then
+      printf '%s\n' "$cand"; return 0
+    fi
+  done
+  git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null || true
+}
+repo_branch_summary() {  # repo_branch_summary <repo>: branch + base note for doctor header
+  cur=$(git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null || echo "(detached)")
+  cfg=$(repo_base_conf "$1")
+  base=${cfg:-$(repo_guess_base "$1")}
+  if [ -n "$cfg" ]; then
+    if [ "$cur" = "$cfg" ]; then printf 'branch: %s (base)' "$cur"
+    else printf 'branch: %s (base: %s)' "$cur" "$cfg"; fi
+  elif [ -n "$base" ]; then
+    if [ "$cur" = "$base" ]; then printf 'branch: %s (base unset)' "$cur"
+    else printf 'branch: %s (base unset; guessed: %s)' "$cur" "$base"; fi
+  else
+    printf 'branch: %s' "$cur"
+  fi
+}
 stale_report() {  # stale_report <repo>: its stale docs and orca simulator, two lines at most
+  cur_br=$(git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null || echo "(detached)")
+  cfg_br=$(repo_base_conf "$1")
+  base_br=${cfg_br:-$(repo_guess_base "$1")}
+  [ -n "$base_br" ] && [ "$cur_br" != "$base_br" ] && echo "  branch: $cur_br (not base $base_br)"
   if [ ! -f "$1/.agents/kit/stale.sh" ]; then
     echo "  (this kit has no stale.sh: upgrade to see stale docs)"; return
   fi
@@ -105,7 +139,7 @@ while IFS="$TAB" read -r label repo; do
       [ -f "$repo/$up/.agent-workspace/workspace.conf" ] && { level="repo, in a workspace"; break; }
     done
   fi
-  echo "$name: kit $version$note; level: $level"
+  echo "$name: kit $version$note; level: $level; $(repo_branch_summary "$repo")"
   if [ -f "$repo/.agents/kit/sessions.sh" ]; then
     (cd "$repo" && sh .agents/kit/sessions.sh report) | awk -F '\t' '{ printf "  %-12s %-24s last session: %s\n", $1, $2, $3 }'
   else

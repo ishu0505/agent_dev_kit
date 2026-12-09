@@ -76,7 +76,7 @@ footer { color: var(--muted); font-size: 14px; }
 
 <div class="wrap">
 <header>
-  <span class="eyebrow">agent_dev_kit 0.25.0 · any agent · any language</span>
+  <span class="eyebrow">agent_dev_kit 0.26.0 · any agent · any language</span>
   <h1>Agent Context Kit</h1>
   <p class="lede">Give any coding agent a map of a repo instead of the whole codebase. Decisions keep their reasons, conventions are written once, checks keep the docs true without anyone remembering to run them, and local learning docs teach people the architecture.</p>
 </header>
@@ -440,6 +440,14 @@ Then look at the repo, tell me which case you see and wait for my OK:
   offer to restore it with `git checkout &lt;commit&gt; -- &lt;file&gt;`. Then run
   `install.sh --maps beside` and commit only the restored team files, after
   my yes.
+- **Case C from kit 0.25 or older** (`BASE_BRANCH` is missing or empty in
+  `.agents/agent-kit.conf`): check `origin/HEAD`
+  (`git symbolic-ref --short refs/remotes/origin/HEAD`), CI/CD branch triggers
+  (`.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`,
+  `.circleci/config.yml`), and recent merge targets
+  (`git log --merges -n 20 --oneline`). Propose the repo&#x27;s reference branch
+  with that evidence and ask me to confirm or type another branch; write the
+  confirmed answer to `BASE_BRANCH` in `.agents/agent-kit.conf`.
 - **Case C from kit 0.8 or older** (no `.agents/kit/task.sh` before the
   install): the install adds task files and the candidate list. Offer once,
   with choices: add the &quot;Tasks&quot; block from `KIT/templates/docs/AGENTS.root.md`
@@ -488,6 +496,12 @@ clean.
   files usually name them (workspaces, Go `cmd/&lt;app&gt;` and `internal/&lt;pkg&gt;`,
   Cargo members, CMake subdirectories, Gradle modules, .NET projects).
 - Find the real commands for build, run, test, lint and format.
+- Find the repo&#x27;s **reference branch** (where PRs target and team changes
+  land) by checking three signals: `git symbolic-ref --short
+  refs/remotes/origin/HEAD`, branch triggers in CI/CD configs
+  (`.github/workflows/*.yml`, `.gitlab-ci.yml`, `Jenkinsfile`,
+  `.circleci/config.yml`), and recent merge targets
+  (`git log --merges -n 20 --oneline`).
 - Note conventions (naming, layout, errors, tests) and invariants (one
   place that does X, generated files, migrations, contracts).
 - Run `sh KIT/templates/kit/candidates.sh .` (read only). It lists folders
@@ -662,6 +676,12 @@ Every case:
 14. **Operating systems the team uses.** Windows without symlink support
     gets a copy of the skills folder; the install picks that by itself when
     it has to. (Sets `SKILLS_LINK`.)
+15. **Which branch is the reference branch** (where PRs target and team
+    changes land). Show what you found from `origin/HEAD`, CI/CD branch
+    triggers, and recent merge commits (flagging any mismatch, e.g.
+    `origin/HEAD` is `main` while CI targets `dev`). Choices: your proposed
+    branch (recommended, with the evidence), any other candidate branch found,
+    &quot;Something else: type your own&quot;. (Sets `BASE_BRANCH`.)
 
 ## Phase 3 — Propose
 

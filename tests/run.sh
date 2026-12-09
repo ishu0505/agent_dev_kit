@@ -990,7 +990,7 @@ out=$(cd "$WS/front" && echo '{}' | sh .agents/kit/session-start.sh --agy | head
 printf '%s' "$out" | grep -q 'level: repo (workspace map \.\./WORKSPACE.agentk.md read when a change crosses repos)' &&
   ok "workspace: other agents inside a repo name the workspace map as read on demand" || bad "workspace: other agents inside a repo name the workspace map as read on demand" "$out"
 out=$(sh "$KIT/doctor.sh" "$WS")
-printf '%s\n' "$out" | grep -q '^Workspace: ' && printf '%s\n' "$out" | grep -q "^front: kit $(cat "$KIT/VERSION"); level: repo, in a workspace$" &&
+printf '%s\n' "$out" | grep -q '^Workspace: ' && printf '%s\n' "$out" | grep -q "^front: kit $(cat "$KIT/VERSION"); level: repo, in a workspace; branch: " &&
   printf '%s\n' "$out" | grep -q '^back: no kit$' && printf '%s\n' "$out" | grep -q '^  other .*last session: [0-9-]* .*workspace level' &&
   ok "doctor: each repo's kit, level and agents, with workspace-level sessions" || bad "doctor: each repo's kit, level and agents, with workspace-level sessions" "$out"
 echo 'openapi: 3' > "$WS/back/api.yaml"; echo '# x' >> "$WS/front/src/api/client.py"
@@ -1496,6 +1496,48 @@ printf '%s\n' "$out" | grep -q 'agentk\|AGENTS\|CLAUDE\|SKILL\|node_modules\|^\.
   bad "repo-md-sync list: leaves out kit docs, agent files and skipped folders" "$out" || ok "repo-md-sync list: leaves out kit docs, agent files and skipped folders"
 [ "$(git -C "$M" status --porcelain -- README.md docs/guide.md)" = "" ] &&
   ok "repo-md-sync list: changes no file" || bad "repo-md-sync list: changes no file"
+
+# --- BASE_BRANCH: reference branch per repo & workspace -----------------------
+new_repo bbrepo
+BB="$WORK/bbrepo"
+git_quiet -C "$BB" checkout -q -b dev
+mkdir -p "$BB/src"
+printf 'x = 1\n' > "$BB/src/app.py"
+printf '# Repo\n| Path | What |\n|---|---|\n| `src/app.py` | app |\n' > "$BB/AGENTS.md"
+git_quiet -C "$BB" add -A && git_quiet -C "$BB" commit --no-verify -m "dev base [no-docs]"
+# Explicit BASE_BRANCH in agent-kit.conf wins over main/master/current
+printf 'BASE_BRANCH="dev"\n' >> "$BB/.agents/agent-kit.conf"
+git_quiet -C "$BB" checkout -q -b feat/new-work
+printf 'x = 2\n' > "$BB/src/app.py"
+git_quiet -C "$BB" add -A && git_quiet -C "$BB" commit --no-verify -m "feat change [no-docs]"
+bb_resolved=$(cd "$BB" && . ./.agents/kit/lib.sh && load_conf && base_branch)
+[ "$bb_resolved" = "dev" ] &&
+  ok "base_branch: reads explicit BASE_BRANCH from agent-kit.conf" ||
+  bad "base_branch: reads explicit BASE_BRANCH from agent-kit.conf" "$bb_resolved"
+# stale.sh since (no <ref>) defaults to BASE_BRANCH
+st_out=$(cd "$BB" && sh .agents/kit/stale.sh since)
+printf '%s\n' "$st_out" | grep -q '^AGENTS.md	1 changed: src/app.py ' &&
+  ok "stale.sh since: defaults to BASE_BRANCH when <ref> is omitted" ||
+  bad "stale.sh since: defaults to BASE_BRANCH when <ref> is omitted" "$st_out"
+# doctor.sh and doctor.sh --stale report current branch vs BASE_BRANCH
+doc_out=$(sh "$KIT/doctor.sh" --stale "$BB")
+printf '%s\n' "$doc_out" | grep -q 'branch: feat/new-work (base: dev)' &&
+  printf '%s\n' "$doc_out" | grep -q 'branch: feat/new-work (not base dev)' &&
+  ok "doctor --stale: shows feature branch against configured BASE_BRANCH" ||
+  bad "doctor --stale: shows feature branch against configured BASE_BRANCH" "$doc_out"
+# Workspace table (Base column) and status (BRANCH column) reflect BASE_BRANCH
+WSBB="$WORK/ws-base"
+mkdir -p "$WSBB"
+AGENT_KIT_STATE="$WORK/state-bb"
+export AGENT_KIT_STATE
+(cd "$WSBB" && sh "$KIT/templates/workspace/workspace.sh" init --name basews >/dev/null 2>&1)
+(cd "$WSBB" && sh .agent-workspace/kit/workspace.sh add "$BB" >/dev/null 2>&1)
+ws_stat=$(cd "$WSBB" && sh .agent-workspace/kit/workspace.sh status)
+grep -q '| `bbrepo` .*| `dev` |' "$WSBB/WORKSPACE.agentk.md" &&
+  printf '%s\n' "$ws_stat" | grep -q 'feat/new-work (base: dev)' &&
+  ok "workspace: WORKSPACE.agentk.md Base column and status BRANCH show BASE_BRANCH" ||
+  bad "workspace: WORKSPACE.agentk.md Base column and status BRANCH show BASE_BRANCH" "$(cat "$WSBB/WORKSPACE.agentk.md") / $ws_stat"
+unset AGENT_KIT_STATE
 
 # --- The kit's own install ----------------------------------------------------
 # This repo uses the kit on itself: .agents/kit/, .agents/skills/ and .githooks/

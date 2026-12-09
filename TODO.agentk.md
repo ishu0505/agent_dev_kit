@@ -1,6 +1,6 @@
 # Todo
 
-Next ID: 19
+Next ID: 20
 
 <!-- Ideas and follow-ups for a later session, one block per item. The todo
 skill writes this file with sh .agents/kit/todo.sh (add, list, show, set,
@@ -27,3 +27,13 @@ From: user idea
 Refs: `docs/plans/orca-pod-and-simulators.agentk.md`, `templates/docs/KIT.md`, `templates/skills/learning-docs/SKILL.md`, `templates/skills/arch-emulator/SKILL.md`, `WORKSPACE.md`, `doctor.sh`
 
 Build a centralized web portal hub (across a repo or multi-repo workspace) to browse and search every `AGENTS.md` map, `*.agentk.md` doc (decisions, plans, todos, learning docs), `arch-emulator` page, and `orca` / `orca-pod` / `explain-d-in` simulation from one place. No plan file yet.
+
+## T-019: Speed up tests/run.sh and install.sh checksums
+
+Category: chore
+Status: open
+Added: 2026-12-09
+From: user idea
+Refs: `tests/run.sh`, `install.sh`
+
+Cut end-to-end test time from ~6m to ~30-60s via three changes: (1) split `tests/run.sh` into independent case files run in parallel (with optional filter for single-suite runs), (2) cache one pre-installed template repo and `cp -R` it in `new_repo` instead of re-running `install.sh` ~25 times, and (3) batch `cksum` calls in `install.sh` instead of spawning one subprocess per file.
