@@ -37,7 +37,7 @@ names keep no suffix, because agents load them only by these exact names:
 | Pointer files | `CLAUDE.md` (and `GEMINI.md`) beside each map | Contain only `@AGENTS.md`, so every agent reads the same map |
 | Lineage | `DECISIONS.agentk.md` (an index) + one file per decision in `docs/decisions/` (+ an optional experiment ledger) | Project decisions with reasons, alternatives, evidence, and what would reverse them |
 | Plan | `PLAN.agentk.md` (new projects) | The goal, the first milestone, the planned units |
-| Skills | `.agents/skills/` (`.claude/skills` links here) | `lineage`, `scaffold`, `docs-sync`, `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`, `explain-d-in`, `todo`, `use-adkit`, `portfolio-update` (per-repo opt-in). On request: `orca`, `orca-pod`, `pod-add`, `contract-map`, `organize-braindump`, `arch-emulator`, `repo-md-sync`, `force-learn`, `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`, `correct`, `architect`, `refactor` |
+| Skills | `.agents/skills/` (`.claude/skills` links here) | `lineage`, `scaffold`, `docs-sync`, `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`, `explain-d-in`, `todo`, `ws-goals`, `use-adkit`, `portfolio-update` (per-repo opt-in). On request: `orca`, `orca-pod`, `pod-add`, `contract-map`, `organize-braindump`, `arch-emulator`, `repo-md-sync`, `force-learn`, `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`, `correct`, `architect`, `refactor` |
 | Checks | `.agents/kit/check.sh` | Fails when a map is too long or names a missing path (in a table or in prose), a big unit has no map, a decision is missing from the index, agent files are not in git, a hook is not portable, or learning docs are tracked. Optional: env var names, and the map's own run commands |
 | Automatic runs | `.githooks/pre-commit`, `post-commit`, SessionStart and Stop hooks, CI | Before a commit: only what the commit breaks blocks. After a commit: code without its docs is queued for `catch-up`. After an agent turn: checks only what the turn changed. In CI: the same checks, so a skipped hook cannot let drift in |
 | Writing style | `.agents/kit/writing-style.agentk.md` | ASD-STE100 Simplified Technical English, written for an intern, plus **No AI slop** (**NEW in 0.19.0**); every skill that writes follows it |
@@ -282,7 +282,7 @@ unit gets its map, and `check.sh` stays green.
 
 The kit brings twenty-seven skills: `lineage`, `scaffold`, `docs-sync`,
 `learning-docs`, `wrap-up`, `catch-up`, `explain-diff`, `explain-d-ez`,
-`explain-d-in`, `todo`, `use-adkit`, `orca`, `orca-pod`, `pod-add`,
+`explain-d-in`, `todo`, `ws-goals`, `use-adkit`, `orca`, `orca-pod`, `pod-add`,
 `contract-map`, `organize-braindump`, `arch-emulator`, `repo-md-sync`, `portfolio-update`, `force-learn`,
 `force-learn-deep`, `interrogate`, `blast-radius`, `formal-verify`,
 `correct`, `architect`, `refactor`. A skill with any
@@ -407,6 +407,7 @@ mode.
 | Add a service, package or experiment | `scaffold` | Creates its README, map and pointer files |
 | See if the kit is installed | `agent-kit check` | Runs `check.sh`, or offers setup |
 | See what waits | `agent-kit status` | Checks, the catch-up queue, other people's commits, stale docs |
+| Track multi-repo goals across a workspace | `ws-goals` **`NEW in 0.25.0`** | Multi-repo goals in `GOALS.agentk.md` that fan out into per-repo `TODO.agentk.md` items in dependency order, with live child status and numbered handoff packets in `.agent-workspace/goals/` so each repo stage stays token-efficient |
 | Set up a folder of several repos | `agent-kit workspace` | One map for the folder, one question per repo without the kit (see 6b) |
 | Commit with no docs needed | put `[no-docs]` in the message | The commit stays out of the catch-up queue |
 | Tidy agent and doc files | `agent-kit cleanup` | Inventory, then one question per group; nothing removed without your yes |

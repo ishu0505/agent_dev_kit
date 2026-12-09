@@ -503,6 +503,16 @@ def run_workspace(root: Path, repos: list[str], event: dict, baseline: bool) -> 
     link_state.write_text(json.dumps(sorted(reminded)))
     if items:
         reasons.append("Contracts between repos (LINKS in .agent-workspace/workspace.conf):\n" + "\n".join(items))
+        goals_dir = root / ".agent-workspace" / "goals"
+        if goals_dir.is_dir():
+            active = sorted(d.name.split("-", 2)[0] + "-" + d.name.split("-", 2)[1]
+                            for d in goals_dir.iterdir()
+                            if d.is_dir() and re.match(r"^G-\d+-", d.name))
+            if active:
+                reasons.append(
+                    f"Active workspace goal(s) ({', '.join(active)}): update the provider stage's "
+                    "`*.handoff.md` in `.agent-workspace/goals/` before moving to the consumer repo."
+                )
     return "\n\n".join(reasons)
 
 

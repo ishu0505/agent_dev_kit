@@ -57,8 +57,8 @@ consumer folder, and what must stay the same. Put each one in LINKS in
     `declined` / `none` repos and note them), keeping each repo's maps, checks
     and outputs inside that repo, and report one combined summary table.
   - **Cross-repo skills or prompts** (`pod-add`, `orca-pod`, `contract-map`,
-    or a flow spanning repos): run across the named (or all linked) repos
-    from this folder.
+    `ws-goals`, or a flow spanning repos): run across the named (or all linked)
+    repos from this folder.
   - **No repo named and `all` not requested** for a single-repo skill: ask
     which repo(s) to target. Never broadcast a single-repo skill across every
     linked repo without asking.
