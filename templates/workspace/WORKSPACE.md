@@ -5,8 +5,8 @@ rules, its own commits and its own pull requests. This file says what each
 repo is, where it lives, and how the repos connect.
 
 <!-- agent-kit:repos (written by workspace.sh scan; edit only the Role column) -->
-| Repo | Role | Kit | Read first |
-|---|---|---|---|
+| Repo | Role | Kit | Read first | Base |
+|---|---|---|---|---|
 <!-- /agent-kit:repos -->
 
 ## System flow

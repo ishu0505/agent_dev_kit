@@ -23,7 +23,9 @@ Accept any of these targets:
 
 - **No argument**: the current session's work (or ask the user what they want
   to focus on if the session has no clear topic yet).
-- **A change**: `pr <n>` / `#<n>`, `since <ref>`, `staged`, or `<a..b>`.
+- **A change**: `pr <n>` / `#<n>`, `since [<ref>]` (default `BASE_BRANCH` in
+  `.agents/agent-kit.conf`, else `origin/HEAD`, else `main`/`master`),
+  `staged`, or `<a..b>`.
 - **A feature or bug**: by name, description, or issue.
 - **Code**: a file path or line range (for example `src/api.py` or
   `src/api.py:40-120`).

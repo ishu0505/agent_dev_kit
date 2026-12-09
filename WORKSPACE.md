@@ -18,10 +18,11 @@ proposal first, "something else: type your own" last.
 ## What the workspace gets
 
 - `WORKSPACE.agentk.md`: the workspace map (keep it lean, under ~100 lines).
-  It holds a table of the repos (ownership/role, kit, the file to read first),
-  a short `System flow`, a `Task routing` table (goal type → repos in order →
-  usually skip), `Lookalikes` (confirmed repo disambiguations), the contracts
-  between them, and the rules.
+  It holds a table of the repos (ownership/role, kit, the file to read first,
+  and each repo's reference `Base` branch), a short `System flow`, a
+  `Task routing` table (goal type → repos in order → usually skip),
+  `Lookalikes` (confirmed repo disambiguations), the contracts between them,
+  and the rules.
 - `CLAUDE.md` and `AGENTS.md` at the root: short pointers to that map. Claude
   Code also reads them when it starts inside a repo here, because it reads
   `CLAUDE.md` in every parent folder. Codex reads the root files only when it
@@ -126,6 +127,22 @@ whole file under ~100 lines):
 
 Write only what the user approves (never write unconfirmed guesses).
 
+## 4b. Reference branches (`BASE_BRANCH`)
+
+For every kit repo whose `BASE_BRANCH` is empty or missing in
+`.agents/agent-kit.conf` (shown with `(auto)` in `WORKSPACE.agentk.md`),
+inspect three signals inside that repo: `git symbolic-ref --short
+refs/remotes/origin/HEAD`, CI/CD branch triggers (`.github/workflows/*.yml`,
+`.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/config.yml`), and recent merge
+targets (`git log --merges -n 20 --oneline`).
+
+Present one compact table of proposed reference branches across those repos
+(repo, proposed `BASE_BRANCH`, and the evidence — highlighting any repo where
+CI/CD differs from `origin/HEAD`) and ask the user to confirm all or override
+specific repos. Write each confirmed branch to `BASE_BRANCH="<branch>"` in
+that repo's `.agents/agent-kit.conf`, then run `WS scan` so
+`WORKSPACE.agentk.md` shows the confirmed branches without `(auto)`.
+
 ## 5. Report
 
 Show the final `WS scan` table and say how to use the workspace:
@@ -173,4 +190,6 @@ without the kit so you can choose whether to install them. Your files
 untouched. If `WORKSPACE.agentk.md` is from an earlier version and lacks
 `## System flow`, `## Task routing` or `## Lookalikes`, `init` prints a note —
 run step 4 above (or ask the agent in the workspace with natural-language
-hints) to add them.
+hints) to add them. If any kit repo still has `BASE_BRANCH` unset (shown as
+`(auto)` in `WORKSPACE.agentk.md`), run step 4b to propose and confirm its
+reference branch.

@@ -16,7 +16,8 @@ Write every explanation and doc by `.agents/kit/writing-style.agentk.md`.
 - Default: the queue. `sh .agents/kit/queue.sh list` prints one line per
   commit: id, date, number of files without docs, subject.
 - `uncommitted`: `git diff HEAD` and `git status --short`.
-- `since <ref>`: `git log --oneline <ref>..HEAD`.
+- `since [<ref>]`: `git log --oneline <ref>..HEAD` (default `<ref>`: `BASE_BRANCH`
+  in `.agents/agent-kit.conf`, else `origin/HEAD`, else `main`/`master`).
 
 Tell the user what you found in one short list, and ask which to start
 with. Group commits that change the same unit.
