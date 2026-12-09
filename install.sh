@@ -306,10 +306,36 @@ if ! create_if_missing "$T/config/agy-hooks.json" .agents/hooks.json; then
 fi
 
 # Skills: replace only what the repo never edited.
-skill_sum() {  # skill_sum <folder>: one fingerprint for every file in a skill
-  (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r file; do
-    printf '%s %s\n' "$file" "$(cksum < "$file")"; done) | cksum | cut -d' ' -f1
+skill_checksums() {
+  files=$(find . -type f) || return 1
+  printf '%s\n' "$files" | LC_ALL=C sort | (
+    set --
+    while IFS= read -r file; do
+      [ -n "$file" ] || continue
+      set -- "$@" "$file"
+      if [ "$#" -eq 32 ]; then
+        cksum "$@" || exit 1
+        set --
+      fi
+    done
+    if [ "$#" -gt 0 ]; then cksum "$@" || exit 1; fi
+  )
 }
+skill_sum() (
+  cd "$1" || exit 1
+  checksums=$(skill_checksums) || {
+    printf 'agent-kit: cannot fingerprint %s. Check that its files are readable.\n' "$1" >&2
+    exit 1
+  }
+  # Keep the old path/CRC/size stream byte for byte for existing skills.sum files.
+  printf '%s\n' "$checksums" | LC_ALL=C awk '
+    NF {
+      checksum = $1 " " $2
+      sub(/^[0-9]+ [0-9]+ /, "")
+      print $0 " " checksum
+    }
+  ' | cksum | cut -d' ' -f1
+)
 SUMS=.agents/kit/skills.sum   # <skill> <fingerprint installed, or -> <fingerprint of that kit version>
 INCOMING="$(git rev-parse --git-dir)/agent-kit/incoming"
 recorded() {  # recorded <skill> <field>: from skills.sum; empty when not recorded
@@ -320,13 +346,15 @@ NEW_SUMS=""
 remember() { NEW_SUMS="$NEW_SUMS$1 $2 $3
 "; }
 rm -rf "$INCOMING"
+own_skills=$(conf OWN_SKILLS)
 for skill in "$T"/skills/*/; do
-  name=$(basename "$skill")
+  name=${skill%/}
+  name=${name##*/}
   dest=".agents/skills/$name"
-  kit_sum=$(skill_sum "$skill")
-  case " $(conf OWN_SKILLS) " in
+  case " $own_skills " in
     *" $name "*) say "kept .agents/skills/$name (in OWN_SKILLS)"; continue ;;
   esac
+  kit_sum=$(skill_sum "$skill")
   installed=$(recorded "$name" 2); last_kit=$(recorded "$name" 3)
   current=""; [ -d "$dest" ] && current=$(skill_sum "$dest")
   if [ -z "$current" ] || [ "$current" = "$kit_sum" ] ||
@@ -351,7 +379,7 @@ done
 for old_name in interactive-docs; do
   old_dest=".agents/skills/$old_name"
   [ -d "$old_dest" ] || continue
-  case " $(conf OWN_SKILLS) " in
+  case " $own_skills " in
     *" $old_name "*) say "kept $old_dest (in OWN_SKILLS)"; continue ;;
   esac
   old_installed=$(recorded "$old_name" 2)

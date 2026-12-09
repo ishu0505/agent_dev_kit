@@ -25,7 +25,7 @@ multi-repo workspaces. Every Markdown file it writes into a repo ends in
 | `templates/githooks/` | The pre-commit, post-commit and post-merge hooks; post-checkout (team repos) |
 | `templates/ci/` | The GitHub Actions workflow (`install.sh --ci`) |
 | `guide/` | The HTML guide: `template.html` + `build.py` |
-| `tests/run.sh` | End-to-end tests in throwaway repos |
+| `tests/run.sh` | Parallel end-to-end suite runner with shared fixture setup in `tests/helpers.sh` and cases in `tests/suites/` |
 | `.github/workflows/test.yml` | CI: the tests on macOS, Ubuntu, Fedora and Windows |
 | `DECISIONS.agentk.md` | Project decision index; one file per decision in `docs/decisions/` |
 | `PLAN.agentk.md` | The one plan for every open todo: a section per `T-NNN`, what was dropped, what waits |
