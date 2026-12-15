@@ -3,6 +3,7 @@
 # around them (skills, hooks, git) works on every clone.
 #
 # Usage: .agents/kit/check.sh [--quiet] [--ci] [--run-commands]
+#                             [--setup-pending]
 #                             [--staged | --since <ref> | --changed <path>...]
 #        .agents/kit/check.sh --anchors <map>...
 #        .agents/kit/check.sh --links [<map>...]   (no map: every map)
@@ -12,6 +13,8 @@
 #                   it cannot affect are not read (fast in a big repo)
 #   --since <ref>   CI on a pull request: only problems the branch causes fail
 #   --changed ...   the Stop hook: only problems these paths cause fail
+#   --setup-pending the Stop hook while setup is not finished: a missing root
+#                   map does not fail (a run without it stays strict)
 #   --ci            skip the per-clone check (is the pre-commit hook active)
 #   --run-commands  also run the ## Run and ## Check blocks of the maps in
 #                   RUN_COMMANDS_MAPS
@@ -30,11 +33,13 @@ ANCHORS=0
 LINKS=0
 SCOPE=""
 SINCE=""
+SETUP_PENDING=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --quiet) QUIET=1 ;;
     --ci) CI=1 ;;
     --run-commands) RUN_COMMANDS=1 ;;
+    --setup-pending) SETUP_PENDING=1 ;;
     --staged) SCOPE=staged ;;
     --since) SCOPE=since; SINCE=${2:-}; shift ;;
     --changed) SCOPE=changed; shift; break ;;
@@ -406,7 +411,9 @@ relevant_maps() {  # the maps a scoped run must read: changed, or above a remove
 
 check_maps() {
   if [ ! -f "$MAP_FILE" ]; then
-    fail "$MAP_FILE is missing at the repo root" "write the root map (BOOTSTRAP.md, phase 4)"
+    # The Stop hook passes --setup-pending until the first root map exists.
+    [ "$SETUP_PENDING" = 1 ] ||
+      fail "$MAP_FILE is missing at the repo root" "write the root map (BOOTSTRAP.md, phase 4)"
     return
   fi
   find_maps > "$TMP_MAPS"

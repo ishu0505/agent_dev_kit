@@ -100,3 +100,34 @@ V=$(variant commit); printf '| `nope/` | gone | |\n' >> "$V/AGENTS.md"; git_quie
 if git_quiet -C "$V" commit -m broken; then bad "pre-commit blocks a broken map"; else ok "pre-commit blocks a broken map"; fi
 git -C "$V" checkout -q HEAD -- AGENTS.md
 if git_quiet -C "$V" commit --allow-empty -m fine; then ok "pre-commit allows a clean repo"; else bad "pre-commit allows a clean repo"; fi
+
+# --- Claude PreToolUse guard: team repos only --------------------------------
+json_ok() { python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$1" 2>/dev/null; }
+V=$(variant ownpretool)
+! grep -q 'kit/pre-edit.sh' "$V/.claude/settings.json" && grep -q 'kit/stop-hook.sh' "$V/.claude/settings.json" &&
+  json_ok "$V/.claude/settings.json" &&
+  ok "own mode: a fresh install has no Claude PreToolUse hook" || bad "own mode: a fresh install has no Claude PreToolUse hook" "$(cat "$V/.claude/settings.json")"
+# Before 0.26.2 an own-mode install wrote the template as it is, PreToolUse included.
+awk '$0 == "    \"Stop\": [" { print; print "      {\"hooks\": [{\"type\": \"command\", \"command\": \"echo mine\"}]},"; next } { print }' \
+  "$KIT/templates/config/claude-settings.json" > "$V/.claude/settings.json"
+out=$(sh "$KIT/install.sh" "$V" 2>&1)
+! grep -q 'kit/pre-edit.sh' "$V/.claude/settings.json" && grep -q 'echo mine' "$V/.claude/settings.json" &&
+  grep -q 'kit/session-start.sh' "$V/.claude/settings.json" && json_ok "$V/.claude/settings.json" &&
+  printf '%s' "$out" | grep -q "removed the kit's PreToolUse hook from .claude/settings.json" &&
+  ok "own-mode upgrade removes the old kit PreToolUse entry and keeps the user's hooks" ||
+  bad "own-mode upgrade removes the old kit PreToolUse entry and keeps the user's hooks" "$out $(cat "$V/.claude/settings.json")"
+before=$(cksum < "$V/.claude/settings.json"); out=$(sh "$KIT/install.sh" "$V" 2>&1)
+[ "$before" = "$(cksum < "$V/.claude/settings.json")" ] && ! printf '%s' "$out" | grep -q 'PreToolUse' &&
+  ok "own-mode upgrade: a second run changes nothing" || bad "own-mode upgrade: a second run changes nothing" "$out"
+awk '$0 == "    \"PreToolUse\": [" { print; print "      {\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo guard\"}]},"; next } { print }' \
+  "$KIT/templates/config/claude-settings.json" > "$V/.claude/settings.json"
+before=$(cksum < "$V/.claude/settings.json"); out=$(sh "$KIT/install.sh" "$V" 2>&1)
+[ "$before" = "$(cksum < "$V/.claude/settings.json")" ] &&
+  printf '%s' "$out" | grep -q 'kit.s PreToolUse hook (pre-edit.sh) in a form install.sh does not change' &&
+  ok "own-mode upgrade leaves a PreToolUse list the user changed alone and says what to remove" ||
+  bad "own-mode upgrade leaves a PreToolUse list the user changed alone and says what to remove" "$out"
+sed 's/$/\r/' "$KIT/templates/config/claude-settings.json" > "$V/.claude/settings.json"
+before=$(cksum < "$V/.claude/settings.json"); out=$(sh "$KIT/install.sh" "$V" 2>&1)
+[ "$before" = "$(cksum < "$V/.claude/settings.json")" ] && printf '%s' "$out" | grep -q 'remove that entry by hand' &&
+  ok "own-mode upgrade leaves CRLF settings alone and says what to remove" ||
+  bad "own-mode upgrade leaves CRLF settings alone and says what to remove" "$out"

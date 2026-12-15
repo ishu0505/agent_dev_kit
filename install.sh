@@ -242,6 +242,29 @@ refresh_hook_commands() {  # refresh_hook_commands <settings file>
 for settings in .claude/settings.json .claude/settings.local.json .codex/hooks.json; do
   refresh_hook_commands "$settings"
 done
+# 0.26.2: the Claude PreToolUse guard (pre-edit.sh) only protects team files,
+# so only beside mode registers it. Elsewhere the kit's own entry is removed
+# when it is exactly the template's text; anything else is left as it is.
+kit_pretool_block() {  # the template's PreToolUse entry, line for line
+  awk '$0 == "    \"PreToolUse\": [" { on = 1 } on { print } on && $0 == "    ]," { exit }' "$T/config/claude-settings.json"
+}
+drop_kit_pretool() {  # drop_kit_pretool <settings>: 0 when the kit's entry was removed
+  [ -f "$1" ] && grep -q 'kit/pre-edit.sh' "$1" || return 1
+  if BLOCK=$(kit_pretool_block) awk '
+    BEGIN { block = ENVIRON["BLOCK"] "\n" }
+    { text = text $0 "\n" }
+    END {
+      at = index(text, block)
+      if (at == 0 || (at > 1 && substr(text, at - 1, 1) != "\n")) exit 1
+      rest = substr(text, at + length(block))
+      if (index(rest, "kit/pre-edit.sh")) exit 1
+      printf "%s%s", substr(text, 1, at - 1), rest
+    }' "$1" > "$1.tmp"; then
+    mv "$1.tmp" "$1"
+  else
+    rm -f "$1.tmp"; return 1
+  fi
+}
 if [ "$MAPS" = beside ]; then
   # Hooks go into the personal settings file; the team's files stay as they are.
   if ! create_if_missing "$T/config/claude-settings.json" .claude/settings.local.json; then
@@ -252,11 +275,22 @@ else
   create_if_missing "$T/config/codex-hooks.json" .codex/hooks.json || true
 fi
 if [ "$MAPS" = beside ]; then :
-elif ! create_if_missing "$T/config/claude-settings.json" .claude/settings.json; then
+elif create_if_missing "$T/config/claude-settings.json" .claude/settings.json; then
+  drop_kit_pretool .claude/settings.json || true
+else
   grep -q 'agents/kit/stop-hook.sh' .claude/settings.json ||
     note ".claude/settings.json exists: merge the Stop hook from $T/config/claude-settings.json (and remove any older docs hook)"
   grep -q 'agents/kit/session-start.sh' .claude/settings.json ||
     note ".claude/settings.json exists: merge the SessionStart hook from $T/config/claude-settings.json"
+fi
+if [ "$MAPS" != beside ]; then
+  for settings in .claude/settings.json .claude/settings.local.json; do
+    if drop_kit_pretool "$settings"; then
+      say "removed the kit's PreToolUse hook from $settings (it guards team files, so only beside mode uses it)"
+    elif grep -qs 'kit/pre-edit.sh' "$settings"; then
+      note "$settings has the kit's PreToolUse hook (pre-edit.sh) in a form install.sh does not change: remove that entry by hand and keep your own hooks (it only guards team repos)"
+    fi
+  done
 fi
 # 0.15: the UserPromptSubmit hook repeats the session line ask every prompt.
 # The root map holds the same ask for agents without that hook (Cursor).
@@ -272,6 +306,7 @@ done
 # 0.16: the PreToolUse hook refuses agent edits to the team's files (beside).
 for settings in .claude/settings.json .claude/settings.local.json .codex/hooks.json; do
   source=claude-settings.json; [ "$settings" = .codex/hooks.json ] && source=codex-hooks.json
+  [ "$MAPS" != beside ] && [ "$source" = claude-settings.json ] && continue  # Claude: beside mode only
   [ -f "$settings" ] && grep -q 'agents/kit/stop-hook.sh' "$settings" && ! grep -q 'kit/pre-edit.sh' "$settings" &&
     note "$settings has no kit PreToolUse hook (new in 0.16): merge it from $T/config/$source"
 done

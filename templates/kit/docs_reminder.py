@@ -7,7 +7,9 @@ shell edits, subagents and every agent are covered, and:
 
 1. when nothing changed, does nothing: no check, no message;
 2. runs `.agents/kit/check.sh --changed <files>` and blocks the stop only on
-   problems those files cause;
+   problems those files cause. Until the root map first exists in this
+   worktree (setup not finished), a missing root map does not block: the
+   user gets one setup notice per session instead (`--setup-pending`);
 3. asks for the docs step once per file, and only when a changed code file
    is named in a map, is an interface file (INTERFACE_GLOBS), or was added or
    removed in a folder a map names; an edit to an AGENTS.md, the kit's
@@ -49,6 +51,11 @@ SKIP_DIRS = "node_modules .venv venv vendor target build dist out bin obj"
 CHECKS_FAILING = (
     "The agent-kit checks fail for files this turn changed (.agents/kit/check.sh). "
     "Fix what they name before ending the turn:\n{failures}"
+)
+SETUP_PENDING = (
+    "agent-kit setup is not finished: the root map {map_file} is not written yet, so this hook "
+    "does not block on it. Finish the setup (agent-kit setup, BOOTSTRAP.md phase 4), then run "
+    "sh .agents/kit/check.sh, which still fails until the map exists."
 )
 TEAM_FILE = (
     "These files belong to the team (this repo works beside them): {files}. Put your change in "
@@ -166,10 +173,11 @@ def turn_used_change_tools(transcript: str | None) -> bool:
     return any(call.get("name") in CHANGE_TOOLS for call in calls)
 
 
-def failing_checks(repo: Path, paths: list[str]) -> str:
+def failing_checks(repo: Path, paths: list[str], setup_pending: bool = False) -> str:
     """Output of check.sh for these paths when it fails, else an empty string."""
+    pending = ["--setup-pending"] if setup_pending else []
     try:
-        run = subprocess.run(["sh", ".agents/kit/check.sh", "--quiet", "--changed", *paths],
+        run = subprocess.run(["sh", ".agents/kit/check.sh", "--quiet", *pending, "--changed", *paths],
                              cwd=repo, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return ""  # a missing shell or a hung run must not trap the agent
@@ -191,6 +199,19 @@ def map_file(config: dict[str, str]) -> str:
     if config.get("MAPS") == "beside":
         return "AGENTS" + (config.get("DOC_SUFFIX") or ".agentk.md")
     return "AGENTS.md"
+
+
+def setup_done(repo: Path, config: dict[str, str], git_dir: str) -> bool:
+    """True once this worktree has had its root map, or HEAD has one (a clone
+    of a repo set up before). From then on a missing root map blocks again.
+    The marker is per worktree: a new worktree of a team repo has no local map yet."""
+    marker = repo / git_dir / "agent-kit" / "setup-done"
+    name = map_file(config)
+    if (repo / name).is_file():
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        return True
+    return marker.exists() or bool(git(repo, "ls-tree", "--name-only", "HEAD", "--", name).strip())
 
 
 def is_doc_for(doc: str, path: str, config: dict[str, str]) -> bool:
@@ -363,9 +384,10 @@ def fresh_state_dir(state_dir: Path) -> Path:
     return state_dir
 
 
-def run_repo(repo: Path, event: dict, baseline: bool) -> tuple[str, dict[str, str]]:
+def run_repo(repo: Path, event: dict, baseline: bool) -> tuple[str, dict[str, str], str]:
     """The docs step for one repo with the kit: the reason to block (empty: let
-    the stop through), and the files this turn changed there."""
+    the stop through), the files this turn changed there, and a notice for the
+    user that never blocks (empty: none)."""
     git_dir = git(repo, "rev-parse", "--git-dir").strip()  # per worktree: worktrees share the common dir
     state_dir = fresh_state_dir((repo / git_dir / "agent-kit" / "state").resolve())
     state_file = state_dir / f"{session_name(event)}.json"
@@ -377,18 +399,19 @@ def run_repo(repo: Path, event: dict, baseline: bool) -> tuple[str, dict[str, st
     if baseline:
         start = time.time()
         save([])
-        return "", {}
+        setup_done(repo, read_config(repo), git_dir)  # marks a finished setup
+        return "", {}, ""
     state = json.loads(state_file.read_text()) if state_file.exists() else None
     start = (state or {}).get("start") or time.time()
     if state is None:
         if not turn_used_change_tools(event.get("transcript_path")):
             save([])
-            return "", {}
+            return "", {}, ""
         state = {"snapshot": {"head": now["head"], "files": {}}, "reminded": []}
     changes = changes_since(repo, state["snapshot"], now)
     reminded = set(state.get("reminded", []))
     if not changes:
-        return "", {}
+        return "", {}, ""
     config = read_config(repo)
     beside = config.get("MAPS") == "beside"
     wired = beside or (repo / "AGENTS.override.md").exists()  # a workspace wires own-mode repos too
@@ -398,9 +421,14 @@ def run_repo(repo: Path, event: dict, baseline: bool) -> tuple[str, dict[str, st
                            capture_output=True, timeout=60)
         except (OSError, subprocess.TimeoutExpired):
             pass
-    failures = failing_checks(repo, sorted(changes))
+    setup_pending = not setup_done(repo, config, git_dir)
+    failures = failing_checks(repo, sorted(changes), setup_pending)
     if failures:  # keep the old snapshot, so the next turn checks these files again
-        return CHECKS_FAILING.format(failures=failures), changes
+        return CHECKS_FAILING.format(failures=failures), changes, ""
+    notice = ""
+    if setup_pending and "setup:map" not in reminded:  # once per session
+        reminded.add("setup:map")
+        notice = SETUP_PENDING.format(map_file=map_file(config))
     mark_stale_learning(repo, config, changes, state_dir)
     if beside:
         team = sorted(path for path in changes if posixpath.basename(path) in TEAM_NAMES
@@ -410,7 +438,7 @@ def run_repo(repo: Path, event: dict, baseline: bool) -> tuple[str, dict[str, st
             reminded.update(f"team:{path}" for path in team)
             save(reminded)
             return TEAM_FILE.format(files=", ".join(f"`{path}`" for path in team),
-                                    map_file=map_file(config)), changes
+                                    map_file=map_file(config)), changes, notice
     items = docs_items(repo, config, changes, reminded)
     links = hidden_link_items(repo, changes, reminded)
     task = task_item(repo, config, changes, reminded, start)
@@ -422,7 +450,7 @@ def run_repo(repo: Path, event: dict, baseline: bool) -> tuple[str, dict[str, st
         reasons.append(HIDDEN_LINKS.format(items="\n".join(links)))
     if task:
         reasons.append(task)
-    return "\n\n".join(reasons), changes
+    return "\n\n".join(reasons), changes, notice
 
 
 def plain_changes(repo: Path, state_dir: Path, event: dict, baseline: bool) -> dict[str, str]:
@@ -470,8 +498,9 @@ def workspace_repo_map(root: Path, repos: list[str], config: dict) -> dict[str, 
     return mapping
 
 
-def run_workspace(root: Path, repos: list[str], event: dict, baseline: bool) -> str:
-    """Every repo of a workspace: one merged reason, plus the LINKS between repos."""
+def run_workspace(root: Path, repos: list[str], event: dict, baseline: bool) -> tuple[str, str]:
+    """Every repo of a workspace: one merged reason, plus the LINKS between repos,
+    and the repos' merged notices that never block."""
     config = read_config_file(root / ".agent-workspace" / "workspace.conf")
     links = config.get("LINKS", "")
     state_dir = root / ".agent-workspace" / "state"
@@ -480,23 +509,25 @@ def run_workspace(root: Path, repos: list[str], event: dict, baseline: bool) -> 
     for entry in repos:
         alias, _, _ = entry.partition("=")
         kit_aliases.append(alias)
-    reasons, changed = [], {}
+    reasons, notices, changed = [], [], {}
     for alias in kit_aliases:
         repo = repo_paths.get(alias, (root / alias).resolve())
         try:
-            reason, changes = run_repo(repo, event, baseline)
+            reason, changes, notice = run_repo(repo, event, baseline)
         except Exception:  # noqa: BLE001 - one broken repo must not hide the others
             continue
         changed[alias] = changes
         if reason:
             reasons.append(f"[{alias}] {reason}")
+        if notice:
+            notices.append(f"[{alias}] {notice}")
     providers = {link.partition(":")[0] for link in links.split()} - set(kit_aliases)
     for name in sorted(providers):  # link providers without the kit: changes only
         provider_dir = repo_paths.get(name, (root / name).resolve())
         if (provider_dir / ".git").exists():
             changed[name] = plain_changes(provider_dir, state_dir, event, baseline)
     if baseline:
-        return ""
+        return "", ""
     link_state = fresh_state_dir(state_dir) / f"{session_name(event)}-links.json"
     reminded = set(json.loads(link_state.read_text())) if link_state.exists() else set()
     items = link_items(links, changed, reminded)
@@ -513,7 +544,7 @@ def run_workspace(root: Path, repos: list[str], event: dict, baseline: bool) -> 
                     f"Active workspace goal(s) ({', '.join(active)}): update the provider stage's "
                     "`*.handoff.md` in `.agent-workspace/goals/` before moving to the consumer repo."
                 )
-    return "\n\n".join(reasons)
+    return "\n\n".join(reasons), "\n".join(notices)
 
 
 def option(argv: list[str], name: str) -> str | None:
@@ -561,20 +592,22 @@ def main(argv: list[str]) -> None:
     if workspace:  # a multi-repo workspace: --workspace <root> --repos <dir>...
         ws_root = Path(workspace).resolve()
         repos = argv[argv.index("--repos") + 1:] if "--repos" in argv else []
-        reason = run_workspace(ws_root, repos, event, baseline)
+        reason, notice = run_workspace(ws_root, repos, event, baseline)
         if agy and not baseline and not agy_state_may_continue(ws_root / ".agent-workspace" / "state", event, reason):
             return
     else:
         repo = Path(option(argv, "--repo") or repo_root(event.get("cwd") or ".")).resolve()
         if not (repo / ".agents" / "kit" / "check.sh").exists():
             return
-        reason = run_repo(repo, event, baseline)[0]
+        reason, _, notice = run_repo(repo, event, baseline)
         if agy and not baseline and not agy_may_continue(repo, event, reason):
             return
     if reason and agy:
         print(json.dumps({"decision": "continue", "reason": reason}))
     elif reason:
         print(json.dumps({"decision": "block", "reason": reason}))
+    elif notice and not agy:  # shown to the user; the stop goes through
+        print(json.dumps({"systemMessage": notice}))
 
 
 if __name__ == "__main__":

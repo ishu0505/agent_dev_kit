@@ -474,7 +474,9 @@ up, check the link: `ls -L ~/.claude/skills/agent-kit`.
   or removed from a folder a map names, or an interface file changed
   (`INTERFACE_GLOBS`). It asks once per file, and editing the README or map
   above the file satisfies it. Learning docs whose code changed are noted
-  for `wrap-up`, never blocking.
+  for `wrap-up`, never blocking. Until the root map first exists (setup
+  not finished), a missing root map does not block: the user gets one
+  notice per session. `check.sh` run by hand stays strict.
 - **In CI** (`install.sh --ci`): `check.sh --ci`, and on a pull request
   `--since <base>`, so the branch is judged on its own changes.
 - **At the end of a task**: the root map tells the agent to run `wrap-up`.
