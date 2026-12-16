@@ -3,6 +3,36 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.2
+
+- **The Stop hook no longer blocks while setup is not finished.** Until the
+  root map (`AGENTS.md`, or `AGENTS.agentk.md` in a team repo) first exists
+  in a worktree, a missing root map gives the user one notice per session
+  and the stop goes through. Other check failures still block. Once the map
+  has existed in that worktree (marker: `.git/agent-kit/setup-done`), or
+  when `HEAD` has one, a missing root map blocks again. `sh
+  .agents/kit/check.sh` run by hand stays strict; only the Stop hook passes
+  the new `--setup-pending` option.
+- **The Claude PreToolUse guard (`pre-edit.sh`) is registered only in team
+  repos (`MAPS="beside"`).** It guards team files, so in other repos it only
+  started a shell on every edit and Bash call. Fresh own-mode installs leave
+  it out of `.claude/settings.json`. Codex and Antigravity hooks are
+  unchanged.
+- **`install.sh` reads a CRLF `.agents/agent-kit.conf`.** Before, a conf with
+  Windows line endings was read as own mode, so a team repo's upgrade wrote
+  `.gitignore`, `.gitattributes` and other own-mode files, and would now have
+  removed the PreToolUse guard. The hooks already read it right.
+- The setup notice also shows on a turn that blocks for another reason (for
+  example an edit to a team file), instead of being lost for the session.
+
+**Upgrade with `agent-kit upgrade`.** In an own-mode repo the installer
+removes the kit's PreToolUse entry from `.claude/settings.json` (and
+`.claude/settings.local.json`) when it is exactly the text the kit wrote;
+your other hooks stay. If you changed that entry, merged your own hooks into
+its list, or the file uses CRLF line endings, the file is left as it is and
+the install says to remove the entry by hand. Team repos keep the guard in
+`.claude/settings.local.json`.
+
 ## 0.26.1
 
 - The end-to-end tests run in parallel and copy one installed fixture. Run

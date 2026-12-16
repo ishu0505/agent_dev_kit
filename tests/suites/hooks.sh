@@ -135,3 +135,30 @@ out=$(cd "$WT" && echo '{}' | sh "$V/.agents/kit/session-start.sh" 2>&1)
   ok "worktrees: stale learning docs stay with the worktree that made them" || bad "worktrees: stale learning docs stay with the worktree that made them" "$out"
 [ "$(cd "$WT" && sh "$V/.agents/kit/queue.sh" count)" = "$(cd "$V" && sh .agents/kit/queue.sh count)" ] &&
   ok "worktrees: the catch-up queue is shared" || bad "worktrees: the catch-up queue is shared"
+
+# --- Stop hook while setup is not finished (no root map yet) -------------------
+new_repo setup; V="$WORK/setup"; mkdir -p "$V/cmd"; echo 'x = 1' > "$V/app.py"
+git_quiet -C "$V" add -A; git_quiet -C "$V" commit --no-verify -m kit
+hook "$V" "$WORK/read.jsonl" b1 --baseline
+echo 'y = 2' >> "$V/app.py"; out=$(hook "$V" "$WORK/bash.jsonl" b1)
+printf '%s' "$out" | grep -q '"systemMessage": "agent-kit setup is not finished: the root map AGENTS.md' &&
+  ! printf '%s' "$out" | grep -q '"decision"' &&
+  ok "setup pending: a missing root map gives a notice and does not block the stop" ||
+  bad "setup pending: a missing root map gives a notice and does not block the stop" "$out"
+echo 'z = 3' >> "$V/app.py"; out=$(hook "$V" "$WORK/bash.jsonl" b1)
+[ -z "$out" ] && ok "setup pending: the notice comes once per session" || bad "setup pending: the notice comes once per session" "$out"
+expect_fail "setup pending: check.sh run by hand stays strict" "$V" "AGENTS.md is missing at the repo root"
+echo "| \`nope/\` | gone | |" > "$V/AGENTS.md"; echo 'w = 4' >> "$V/app.py"
+hook "$V" "$WORK/bash.jsonl" b1 | grep -q '"block"' &&
+  ok "setup pending: other check failures still block" || bad "setup pending: other check failures still block"
+write_map "$V" "A repo."; hook "$V" "$WORK/read.jsonl" b2 --baseline
+[ -f "$(git -C "$V" rev-parse --absolute-git-dir)/agent-kit/setup-done" ] &&
+  ok "setup done: the first root map marks this worktree" || bad "setup done: the first root map marks this worktree"
+rm "$V/AGENTS.md"; echo 'v = 5' >> "$V/app.py"; out=$(hook "$V" "$WORK/bash.jsonl" b2)
+printf '%s' "$out" | grep -q '"block"' && printf '%s' "$out" | grep -q 'AGENTS.md is missing at the repo root' &&
+  ok "setup done: a missing root map blocks the stop again" || bad "setup done: a missing root map blocks the stop again" "$out"
+V=$(variant headmap); mkdir -p "$V/cmd"; rm "$V/AGENTS.md"; hook "$V" "$WORK/read.jsonl" b3 --baseline
+echo "// x" >> "$V/internal/store/store.go"; out=$(hook "$V" "$WORK/bash.jsonl" b3)
+printf '%s' "$out" | grep -q 'AGENTS.md is missing at the repo root' &&
+  ok "setup done: a root map in HEAD counts, so deleting it blocks in a fresh clone" ||
+  bad "setup done: a root map in HEAD counts, so deleting it blocks in a fresh clone" "$out"

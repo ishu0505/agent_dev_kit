@@ -162,3 +162,38 @@ out=$(cd "$B" && sh .agents/skills/pod-add/pod.sh add "$WS/front" "$WS/back" 2>&
   bad "pod-add: standalone repo mounts sibling repos zero-copy and keeps beside repo clean" "$out / $(git -C "$B" status --porcelain)"
 (cd "$B" && sh .agents/skills/pod-add/pod.sh drop back > /dev/null && sh .agents/skills/pod-add/pod.sh drop front > /dev/null)
 [ ! -f "$B/.git/agent-kit/pod-repos" ] && ok "pod-drop: cleans pod-repos when empty" || bad "pod-drop: cleans pod-repos when empty"
+
+# --- Beside mode while setup is not finished (no AGENTS.agentk.md yet) ---------
+F="$TR/fresh"; git clone -q "$TR/remote.git" "$F" 2>/dev/null; mkdir -p "$F/cmd"
+sh "$KIT/install.sh" --maps beside "$F" > /dev/null 2>&1
+hook "$F" "$WORK/read.jsonl" f1 --baseline
+echo 'y = 2' >> "$F/svc/api/app.py"; out=$(hook "$F" "$WORK/bash.jsonl" f1)
+printf '%s' "$out" | grep -q '"systemMessage": "agent-kit setup is not finished: the root map AGENTS.agentk.md' &&
+  ! printf '%s' "$out" | grep -q '"decision"' &&
+  ok "beside setup pending: a missing AGENTS.agentk.md does not block the stop" ||
+  bad "beside setup pending: a missing AGENTS.agentk.md does not block the stop" "$out"
+expect_fail "beside setup pending: check.sh run by hand stays strict" "$F" "AGENTS.agentk.md is missing at the repo root"
+printf '# fresh\n\nMy notes.\n' > "$F/AGENTS.agentk.md"; hook "$F" "$WORK/read.jsonl" f2 --baseline
+rm "$F/AGENTS.agentk.md"; echo 'z = 3' >> "$F/svc/api/app.py"; out=$(hook "$F" "$WORK/bash.jsonl" f2)
+printf '%s' "$out" | grep -q '"block"' && printf '%s' "$out" | grep -q 'AGENTS.agentk.md is missing at the repo root' &&
+  [ "$(git -C "$F" status --porcelain)" = " M svc/api/app.py" ] &&
+  ok "beside setup done: a missing map blocks again; the marker stays out of git" ||
+  bad "beside setup done: a missing map blocks again; the marker stays out of git" "$out $(git -C "$F" status --porcelain)"
+grep -q 'kit/pre-edit.sh' "$F/.claude/settings.local.json" && [ ! -e "$F/.claude/settings.json" ] &&
+  ok "beside: a fresh install registers the Claude PreToolUse guard locally" ||
+  bad "beside: a fresh install registers the Claude PreToolUse guard locally"
+# A turn that blocks on a team file still shows the once-per-session setup notice.
+F2="$TR/fresh2"; git clone -q "$TR/remote.git" "$F2" 2>/dev/null; mkdir -p "$F2/cmd"
+sh "$KIT/install.sh" --maps beside "$F2" > /dev/null 2>&1
+hook "$F2" "$WORK/read.jsonl" g1 --baseline
+echo 'more' >> "$F2/CLAUDE.md"; out=$(hook "$F2" "$WORK/bash.jsonl" g1)
+printf '%s' "$out" | grep -q '"decision": "block"' &&
+  printf '%s' "$out" | grep -q '"systemMessage": "agent-kit setup is not finished: the root map AGENTS.agentk.md' &&
+  ok "beside setup pending: a team-file block still carries the setup notice" ||
+  bad "beside setup pending: a team-file block still carries the setup notice" "$out"
+# install.sh reads a CRLF agent-kit.conf as beside, like the hooks do (lib.sh).
+sed 's/$/\r/' "$F2/.agents/agent-kit.conf" > "$F2/conf.tmp" && mv "$F2/conf.tmp" "$F2/.agents/agent-kit.conf"
+out=$(sh "$KIT/install.sh" "$F2" 2>&1)
+grep -q 'kit/pre-edit.sh' "$F2/.claude/settings.local.json" && [ "$(git -C "$F2" status --porcelain)" = " M CLAUDE.md" ] &&
+  ok "beside upgrade: a CRLF agent-kit.conf keeps beside mode and the PreToolUse guard" ||
+  bad "beside upgrade: a CRLF agent-kit.conf keeps beside mode and the PreToolUse guard" "$out $(git -C "$F2" status --porcelain)"
