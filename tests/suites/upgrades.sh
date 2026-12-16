@@ -128,6 +128,12 @@ before=$(cksum < "$V/.claude/settings.json"); out=$(sh "$KIT/install.sh" "$V" 2>
   bad "own-mode upgrade leaves a PreToolUse list the user changed alone and says what to remove" "$out"
 sed 's/$/\r/' "$KIT/templates/config/claude-settings.json" > "$V/.claude/settings.json"
 before=$(cksum < "$V/.claude/settings.json"); out=$(sh "$KIT/install.sh" "$V" 2>&1)
-[ "$before" = "$(cksum < "$V/.claude/settings.json")" ] && printf '%s' "$out" | grep -q 'remove that entry by hand' &&
-  ok "own-mode upgrade leaves CRLF settings alone and says what to remove" ||
-  bad "own-mode upgrade leaves CRLF settings alone and says what to remove" "$out"
+# macOS and Linux awk keep the \r, so the file is left alone with a note; Git
+# Bash awk drops it on read, so the entry is removed. Both keep the user safe.
+if [ "$before" = "$(cksum < "$V/.claude/settings.json")" ]; then
+  printf '%s' "$out" | grep -q 'remove that entry by hand'
+else
+  ! grep -q 'kit/pre-edit.sh' "$V/.claude/settings.json" && grep -q 'kit/session-start.sh' "$V/.claude/settings.json" &&
+    json_ok "$V/.claude/settings.json"
+fi && ok "own-mode upgrade with CRLF settings: left alone with a note, or the entry removed cleanly" ||
+  bad "own-mode upgrade with CRLF settings: left alone with a note, or the entry removed cleanly" "$out $(cat "$V/.claude/settings.json")"
