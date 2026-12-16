@@ -18,6 +18,12 @@ Each entry says what changed and what a repo must do when it upgrades
   started a shell on every edit and Bash call. Fresh own-mode installs leave
   it out of `.claude/settings.json`. Codex and Antigravity hooks are
   unchanged.
+- **`install.sh` reads a CRLF `.agents/agent-kit.conf`.** Before, a conf with
+  Windows line endings was read as own mode, so a team repo's upgrade wrote
+  `.gitignore`, `.gitattributes` and other own-mode files, and would now have
+  removed the PreToolUse guard. The hooks already read it right.
+- The setup notice also shows on a turn that blocks for another reason (for
+  example an edit to a team file), instead of being lost for the session.
 
 **Upgrade with `agent-kit upgrade`.** In an own-mode repo the installer
 removes the kit's PreToolUse entry from `.claude/settings.json` (and

@@ -604,8 +604,11 @@ def main(argv: list[str]) -> None:
             return
     if reason and agy:
         print(json.dumps({"decision": "continue", "reason": reason}))
-    elif reason:
-        print(json.dumps({"decision": "block", "reason": reason}))
+    elif reason:  # a notice marked shown this turn rides along with the block
+        output = {"decision": "block", "reason": reason}
+        if notice:
+            output["systemMessage"] = notice
+        print(json.dumps(output))
     elif notice and not agy:  # shown to the user; the stop goes through
         print(json.dumps({"systemMessage": notice}))
 

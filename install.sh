@@ -73,7 +73,7 @@ note() { NOTES="$NOTES
 - $1"; }
 say() { echo "  $1"; }
 conf() {  # conf <KEY>: a value from .agents/agent-kit.conf
-  sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" .agents/agent-kit.conf | tail -1
+  tr -d '\r' < .agents/agent-kit.conf | sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" | tail -1
 }
 set_conf() {  # set_conf <KEY> <value>: replace or add a config line (the value is literal text)
   if grep -q "^$1=" .agents/agent-kit.conf; then
