@@ -11,7 +11,9 @@ Each entry says what changed and what a repo must do when it upgrades
 - Codex checks the last reported quota at Stop. Claude Code and Antigravity can
   feed their status-line quota JSON into `handoff.sh observe claude|agy`.
   At 85% used (configurable with HANDOFF_THRESHOLD), a unique active task gets
-  a saved handoff. Manual pause works regardless of reported quota.
+  a saved handoff. Manual pause works regardless of reported quota. Pause state
+  is saved separately from task notes, so a pause cannot overwrite newer notes.
+  Recovery skips invalid records, and the quota reader handles large tool output.
 - Workspace discovery distinguishes separate worktrees of the same repository.
 
 **Upgrade with `agent-kit upgrade`** (and workspace upgrade where used).

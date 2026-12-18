@@ -186,8 +186,14 @@ printf '%s' "$after_reset" | grep -q "Resume repo handoff $handoff_id" && [ "$(f
   ok "handoff: a new quota window keeps the same ID" || bad "handoff: a new quota window keeps the same ID" "$after_reset"
 paused=$(cd "$V" && sh .agents/kit/handoff.sh pause quota-investigation)
 resumed=$(cd "$V" && sh .agents/kit/handoff.sh resume "$handoff_id")
-printf '%s' "$paused" | grep -q "Resume repo handoff $handoff_id" && printf '%s' "$resumed" | grep -q 'paused' && grep -q '^Status: paused' "$task_file" &&
+paused_list=$(cd "$V" && sh .agents/kit/task.sh list)
+printf '%s' "$paused" | grep -q "Resume repo handoff $handoff_id" && printf '%s' "$resumed" | grep -q 'paused' && printf '%s' "$paused_list" | grep -q "$(printf 'quota-investigation\tpaused')" && grep -q '^Status: active' "$task_file" &&
   ok "handoff: manual pause and resume reuse the automatic ID" || bad "handoff: manual pause and resume reuse the automatic ID" "$paused"
+(cd "$V" && sh .agents/kit/handoff.sh activate "$handoff_id" >/dev/null)
+active_list=$(cd "$V" && sh .agents/kit/task.sh list)
+printf '%s' "$active_list" | grep -q "$(printf 'quota-investigation\tactive')" &&
+  ok "handoff: activate clears the pause state without rewriting notes" ||
+  bad "handoff: activate clears the pause state without rewriting notes" "$active_list"
 (cd "$V" && sh .agents/kit/task.sh close quota-investigation >/dev/null && sh .agents/kit/task.sh new quota-investigation >/dev/null)
 if (cd "$V" && sh .agents/kit/handoff.sh resume "$handoff_id" >/dev/null 2>&1); then
   bad "handoff: an old ID cannot resume a recreated task"
@@ -230,3 +236,90 @@ workspace_handoffs=$(cd "$K" && sh .agent-workspace/kit/handoff.sh list)
   printf '%s' "$workspace_handoffs" | grep -q 'first/.agents/work/parallel-task' &&
   printf '%s' "$workspace_handoffs" | grep -q 'second/.agents/work/parallel-task' &&
   ok "handoff: workspace lists separate handoffs for both worktrees" || bad "handoff: workspace lists separate handoffs for both worktrees" "$workspace_handoffs"
+
+# --- Adversarial handoff regressions -------------------------------------------
+out=$(PYTHONDONTWRITEBYTECODE=1 python3 - "$KIT/templates/kit/docs_reminder.py" <<'PY'
+import importlib.util, json, subprocess, sys, tempfile, time
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("handoff", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory).resolve()
+    task = root / ".agents/work/task.agentk.md"
+    task.parent.mkdir(parents=True)
+    previous = "Status: active\nTask-ID: " + "1" * 40 + "\n## Next\nold\n"
+    task.write_text(previous)
+    original = m.atomic_handoff_write
+    def concurrent_edit(path, text, exclusive=False):
+        if path == task or path.suffix == ".paused":
+            task.write_text(previous.replace("old", "NEW CHECKPOINT"))
+        return original(path, text, exclusive)
+    m.atomic_handoff_write = concurrent_edit
+    m.save_handoff(task, root, "repo", pause=True)
+    assert "NEW CHECKPOINT" in task.read_text()
+    print("concurrent progress preserved")
+    m.atomic_handoff_write = original
+    task.write_text(previous)
+    replacement = previous.replace("1" * 40, "2" * 40).replace("old", "NEW TASK")
+    def concurrent_replace(path, text, exclusive=False):
+        if path == task or path.suffix == ".paused":
+            task.write_text(replacement)
+        return original(path, text, exclusive)
+    m.atomic_handoff_write = concurrent_replace
+    try:
+        m.save_handoff(task, root, "repo", pause=True)
+    except (OSError, ValueError):
+        pass
+    assert task.read_text() == replacement
+    assert not m.read_handoff(task)
+    print("replacement task preserved")
+    m.atomic_handoff_write = original
+    trace = root / "session.jsonl"
+    expected = {"primary": {"used_percent": 90, "window_minutes": 300, "resets_at": int(time.time()) + 3600}}
+    event = {"payload": {"type": "token_count", "rate_limits": expected}}
+    trace.write_text(json.dumps(event) + "\n" + json.dumps({"payload": {"type": "exec_command_end", "aggregated_output": "x" * 270000}}) + "\n")
+    assert m.codex_quota({"transcript_path": str(trace)}) == expected
+    print("oversized tool output skipped")
+    with trace.open("a") as stream:
+        stream.write(json.dumps({"payload": {"type": "token_count", "rate_limits": None}}) + "\n")
+    assert m.codex_quota({"transcript_path": str(trace)}) == {}
+    print("missing current quota does not reuse old reading")
+PY
+)
+printf '%s' "$out" | grep -q 'concurrent progress preserved' &&
+  printf '%s' "$out" | grep -q 'replacement task preserved' &&
+  printf '%s' "$out" | grep -q 'oversized tool output skipped' &&
+  printf '%s' "$out" | grep -q 'missing current quota does not reuse old reading' &&
+  ok "handoff: concurrent edits, replacement identity and large transcript regressions" ||
+  bad "handoff: concurrent edits, replacement identity and large transcript regressions" "$out"
+
+V=$(variant handoff-scope)
+(cd "$V" && sh .agents/kit/task.sh new "Scope test" >/dev/null)
+source_notice=$(cd "$V" && quota_payload 85 | sh "$KIT/templates/kit/handoff.sh" observe claude)
+printf '%s' "$source_notice" | grep -q '/.agents/work/scope-test' &&
+  ok "handoff: source status-line adapter uses actual cwd without launch metadata" ||
+  bad "handoff: source status-line adapter uses actual cwd without launch metadata" "$source_notice"
+(cd "$V" && sh .agents/kit/task.sh new "Other task" >/dev/null)
+other_pause=$(cd "$V" && sh .agents/kit/handoff.sh pause other-task)
+other_id=$(printf '%s\n' "$other_pause" | awk '/^Resume repo handoff / { print $4 }')
+for record in "$V/.agents/work/.handoffs/scope-test.agentk.md."*.json; do
+  [ -f "$record" ] && printf '{' > "$record"
+done
+partial_list=$(cd "$V" && sh .agents/kit/handoff.sh list 2>&1)
+valid_resume=$(cd "$V" && sh .agents/kit/handoff.sh resume "$other_id" 2>&1)
+printf '%s' "$partial_list" | grep -q 'invalid handoff record' &&
+  printf '%s' "$partial_list" | grep -q "Resume repo handoff $other_id" &&
+  printf '%s' "$valid_resume" | grep -q "Resume repo handoff $other_id" &&
+  ok "handoff: one malformed record cannot block unrelated recovery" ||
+  bad "handoff: one malformed record cannot block unrelated recovery" "$partial_list | $valid_resume"
+
+for record in "$V/.agents/work/.handoffs/scope-test.agentk.md."*.json; do
+  [ -f "$record" ] && printf '{"id":"0123456789abcdef0123456789abcdef"}' > "$record"
+done
+schema_list=$(cd "$V" && sh .agents/kit/handoff.sh list 2>&1)
+printf '%s' "$schema_list" | grep -q 'invalid handoff record' &&
+  printf '%s' "$schema_list" | grep -q "Resume repo handoff $other_id" &&
+  ok "handoff: invalid record schema does not hide other handoffs" ||
+  bad "handoff: invalid record schema does not hide other handoffs" "$schema_list"

@@ -43,6 +43,20 @@ task_path() {
 field() {  # field <file> <name>: the value of a "Name: value" header line
   awk -v f="$2" '{ sub(/\r$/, "") } index($0, f ": ") == 1 { print substr($0, length(f) + 3); exit } /^## / { exit }' "$1"
 }
+status_of() {
+  id=$(field "$1" Task-ID)
+  marker="$WORK/.handoffs/${1##*/}"
+  case "$id" in
+    *[!0-9a-f]*|'') ;;
+    *) [ "${#id}" = 40 ] || [ "${#id}" = 64 ] || id=""
+       [ -z "$id" ] || marker="$marker.$id" ;;
+  esac
+  if [ -f "$marker.paused" ]; then
+    echo paused
+  else
+    field "$1" Status
+  fi
+}
 next_step() {  # next_step <file>: the first line of text under "## Next"
   awk '{ sub(/\r$/, "") }
        /^## / { inside = ($0 ~ /^## Next[ \t]*$/); next }
@@ -80,7 +94,7 @@ case "${1:-}" in
     for file in "$WORK"/*"$SUFFIX"; do
       [ -f "$file" ] || continue
       name=${file##*/}; name=${name%"$SUFFIX"}
-      printf '%s\t%s\t%s\t%s\n' "$name" "$(field "$file" Status)" "$(field "$file" Branch)" "$(next_step "$file")"
+      printf '%s\t%s\t%s\t%s\n' "$name" "$(status_of "$file")" "$(field "$file" Branch)" "$(next_step "$file")"
     done
     ;;
   path)
@@ -91,7 +105,7 @@ case "${1:-}" in
     shift
     file=$(task_path "$*") || { echo "$file"; exit 2; }
     [ -f "$file" ] || { echo "task: no task file $file"; exit 1; }
-    rm -f "$WORK/.handoffs/${file##*/}.json" "$WORK/.handoffs/${file##*/}."*.json "$WORK/.handoffs/${file##*/}."*.seen "$file" || exit 1
+    rm -f "$WORK/.handoffs/${file##*/}.json" "$WORK/.handoffs/${file##*/}."*.json "$WORK/.handoffs/${file##*/}."*.seen "$WORK/.handoffs/${file##*/}.paused" "$WORK/.handoffs/${file##*/}."*.paused "$file" || exit 1
     echo "task: closed $file"
     rmdir "$WORK/.handoffs" 2>/dev/null || true
     rmdir "$WORK" 2>/dev/null

@@ -534,6 +534,7 @@ The observer uses only provider-reported quota fields. Some plans have no
 supported quota reading; manual pause and the local list still work.
 If more than one task is active, explicitly pause the task you want to save.
 A handoff points to your task notes; the agent still needs to keep them current.
+The pause marker is separate from the task notes so concurrent progress stays intact.
 
 ### How to measure whether it helps
 

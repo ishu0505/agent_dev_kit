@@ -25,6 +25,8 @@ Use the task's own scope. A task in a repo or worktree uses
 
 Run the scope's handoff command with `resume <id>` in the requested folder.
 Read the returned task file and check its branch, current Git state and Next.
-Open only the linked files needed for Next. Mark Status active, then continue.
+Open only the linked files needed for Next. Set the task file's Status active
+if it is paused, then run the same handoff command with `activate <id>` to
+clear its pause marker. Continue the task.
 If the ID cannot be resolved, use the local handoff command with `list` and
 report the available records. Do not guess a different task.

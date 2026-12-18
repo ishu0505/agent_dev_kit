@@ -335,7 +335,7 @@ def task_item(repo: Path, config: dict[str, str], changes: dict[str, str], remin
         head = task.read_text(errors="replace").replace("\r\n", "\n")
         status = re.search(r"^Status:[ \t]*(\S+)", head, re.M)
         task_branch = re.search(r"^Branch:[ \t]*(.+?)[ \t]*$", head, re.M)
-        if not status or status.group(1) != "active":
+        if not status or task_status(task, head) != "active":
             continue
         if branch and task_branch and task_branch.group(1) != branch:
             continue
@@ -594,7 +594,7 @@ def handoff_tasks(root: Path, scope: str, active_only: bool = False) -> list[Pat
         if not task.is_file() or task.is_symlink():
             continue
         text = task.read_text(errors="replace")
-        if active_only and (task_header(text, "Status") != "active" or task_header(text, "Branch") != branch):
+        if active_only and (task_status(task, text) != "active" or task_header(text, "Branch") != branch):
             continue
         tasks.append(task)
     return tasks
@@ -610,19 +610,36 @@ def task_header(text: str, name: str) -> str:
     return ""
 
 
-def handoff_path(task: Path) -> Path:
-    identity = task_header(task.read_text(errors="replace"), "Task-ID")
+def handoff_path(task: Path, text: str | None = None) -> Path:
+    if text is None:
+        text = task.read_text(errors="replace")
+    identity = task_header(text, "Task-ID")
     if re.fullmatch(r"[0-9a-f]{40,64}", identity):
         return task.parent / ".handoffs" / f"{task.name}.{identity}.json"
     return task.parent / ".handoffs" / (task.name + ".json")
 
 
-def read_handoff(task: Path) -> dict:
-    path = handoff_path(task)
+def task_status(task: Path, text: str) -> str:
+    """Pause metadata must not rewrite concurrently edited task notes."""
+    if handoff_path(task, text).with_suffix(".paused").is_file():
+        return "paused"
+    return task_header(text, "Status")
+
+
+def read_handoff(task: Path, path: Path | None = None) -> dict:
+    path = path or handoff_path(task)
     if not path.is_file():
         return {}
-    record = json.loads(path.read_text())
-    if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not re.fullmatch(r"[0-9a-f]{32}", record["id"]):
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise ValueError(f"invalid handoff record: {path}") from error
+    if not isinstance(record, dict):
+        raise ValueError(f"invalid handoff record: {path}")
+    identity = record.get("id")
+    if (not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{32}", identity)
+            or record.get("scope") not in ("repo", "workspace")
+            or not isinstance(record.get("folder"), str) or record.get("task") != task.name):
         raise ValueError(f"invalid handoff record: {path}")
     return record
 
@@ -654,19 +671,21 @@ def atomic_handoff_write(path: Path, text: str, exclusive: bool = False) -> bool
 
 def save_handoff(task: Path, root: Path, scope: str, pause: bool = False) -> dict:
     """Save an opaque resume ID and a pointer to the task, without copying its content."""
-    record = read_handoff(task)
+    path = handoff_path(task)
+    record = read_handoff(task, path)
     if not record:
         record = {"id": uuid.uuid4().hex, "task": task.name, "scope": scope,
                   "folder": str(root), "created_at": int(time.time())}
-        atomic_handoff_write(handoff_path(task), json.dumps(record) + "\n", exclusive=True)
-        record = read_handoff(task)
+        atomic_handoff_write(path, json.dumps(record) + "\n", exclusive=True)
+        record = read_handoff(task, path)
     if record.get("folder") != str(root) or record.get("scope") != scope:
         raise ValueError("handoff folder moved; inspect the task before resuming")
+    if handoff_path(task) != path:
+        raise ValueError("task changed identity; select the current task")
     if pause:
-        text = task.read_text()
-        paused = re.sub(r"^Status: active$", "Status: paused", text, count=1, flags=re.M)
-        if paused != text:
-            atomic_handoff_write(task, paused)
+        atomic_handoff_write(path.with_suffix(".paused"), "", exclusive=True)
+        if handoff_path(task) != path:
+            raise ValueError("task changed identity; select the current task")
     return record
 
 
@@ -674,8 +693,10 @@ def handoff_display(task: Path, record: dict) -> str:
     folder = task.parent.parent.parent
     scope = record["scope"]
     text = task.read_text(errors="replace")
-    return (f'Open: {folder}\nResume {scope} handoff {record["id"]}\n'
-            f'Task: {task} ({task_header(text, "Status")}, {task_header(text, "Branch")})\n'
+    if read_handoff(task, handoff_path(task, text)).get("id") != record["id"]:
+        raise ValueError("task changed identity; select the current task")
+    return (f'Open: {folder.as_posix()}\nResume {scope} handoff {record["id"]}\n'
+            f'Task: {task.as_posix()} ({task_status(task, text)}, {task_header(text, "Branch")})\n'
             f'Last task update: {time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(task.stat().st_mtime))}')
 
 
@@ -698,7 +719,7 @@ def select_handoff_task(root: Path, scope: str, name: str = "") -> Path:
         suffix = config.get("DOC_SUFFIX", ".agentk.md") or ".md"
         tasks = [task for task in tasks if task.name in (name, name + suffix)]
     else:
-        tasks = [task for task in tasks if task_header(task.read_text(), "Status") == "active"]
+        tasks = [task for task in tasks if task_status(task, task.read_text()) == "active"]
     if len(tasks) != 1:
         raise ValueError("select one task by file name; run handoff.sh list or task.sh list")
     return tasks[0]
@@ -764,20 +785,53 @@ def observe_handoff(root: Path, scope: str, event: dict, provider: str, show_exi
     return "agent-kit: quota handoff saved.\n" + handoff_display(task, record)
 
 
+def recent_json_lines(stream):
+    """Read complete JSON lines backwards, skipping oversized lines in bounded memory."""
+    block_size = 65536
+    limit = 262144
+    position = stream.seek(0, 2)
+    tail = b""
+    oversized = False
+    while position:
+        start = max(0, position - block_size)
+        stream.seek(start)
+        parts = stream.read(position - start).split(b"\n")
+        for part in reversed(parts[1:]):
+            if not oversized and len(part) + len(tail) <= limit:
+                yield part + tail
+            tail = b""
+            oversized = False
+        if len(parts[0]) + len(tail) <= limit and not oversized:
+            tail = parts[0] + tail
+        else:
+            tail = b""
+            oversized = True
+        position = start
+    if not oversized:
+        yield tail
+
+
 def codex_quota(event: dict) -> dict:
-    """Read only the last quota event from the current Codex session."""
+    """Read the most recent complete quota record in the current session."""
     path = event.get("transcript_path")
     if not path or not Path(path).is_file():
         return {}
     with open(path, "rb") as stream:
-        stream.seek(max(0, Path(path).stat().st_size - 262144))
-        for line in reversed(stream.readlines()):
+        for line in recent_json_lines(stream):
+            if b'"token_count"' not in line:
+                continue
             try:
-                payload = json.loads(line).get("payload") or {}
+                decoded = json.loads(line)
             except (ValueError, UnicodeError):
                 continue
-            if payload.get("type") == "token_count" and isinstance(payload.get("rate_limits"), dict):
-                return payload["rate_limits"]
+            if not isinstance(decoded, dict):
+                continue
+            payload = decoded.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            if payload.get("type") == "token_count":
+                limits = payload.get("rate_limits")
+                return limits if isinstance(limits, dict) else {}
     return {}
 
 
@@ -790,13 +844,17 @@ def handoff_main(args: list[str]) -> None:
     if command == "observe" and name in ("claude", "agy"):
         event = json.load(sys.stdin)
         launch = (event.get("workspace") or {}).get("project_dir") or event.get("cwd")
-        if launch:
-            root = Path(launch).resolve()
-            scope = "workspace" if (root / ".agent-workspace/kit/VERSION").is_file() else "repo"
-            if scope == "repo" and not (root / ".agents/kit/VERSION").is_file():
+        if launch and not Path(launch).is_absolute():
+            return
+        root = Path(launch).resolve() if launch else Path.cwd().resolve()
+        if not root.is_dir():
+            return
+        scope = "workspace" if (root / ".agent-workspace/kit/VERSION").is_file() else "repo"
+        if scope == "repo":
+            if not (root / ".agents/kit/VERSION").is_file():
                 root = repo_root(str(root))
-                if not (root / ".agents/kit/VERSION").is_file():
-                    return
+            if not (root / ".agents/kit/VERSION").is_file():
+                return
         notice = observe_handoff(root, scope, event, name, show_existing=True)
         if notice:
             print(notice)
@@ -805,30 +863,39 @@ def handoff_main(args: list[str]) -> None:
         task = select_handoff_task(root, scope, name)
         print(handoff_display(task, save_handoff(task, root, scope, pause=True)))
         return
-    if command in ("list", "resume"):
+    if command in ("list", "resume", "activate"):
         sources = handoff_sources(root, scope) if command == "list" else [(root, scope)]
         for owner, level in sources:
             for task in handoff_tasks(owner, level):
-                record = read_handoff(task)
+                try:
+                    path = handoff_path(task)
+                    record = read_handoff(task, path)
+                except (OSError, ValueError) as error:
+                    print(f"handoff: {error}; recover the task notes directly", file=sys.stderr)
+                    continue
                 if not record:
                     if command == "list":
                         script = ".agents/kit/handoff.sh" if level == "repo" else ".agent-workspace/kit/handoff.sh"
-                        print(f"Open: {owner}\nCheckpoint: {task}\nRecover: sh {script} pause {task.name}")
+                        print(f"Open: {owner.as_posix()}\nCheckpoint: {task.as_posix()}\nRecover: sh {script} pause {task.name}")
                     continue
                 if command == "list" or record["id"] == name:
-                    if command == "resume" and (record.get("folder") != str(owner) or record.get("scope") != level):
+                    if command != "list" and (record.get("folder") != str(owner) or record.get("scope") != level):
                         raise ValueError("handoff folder moved; inspect the task before resuming")
-                    if command == "resume" and level == "repo":
+                    if command != "list" and level == "repo":
                         branch = git(owner, "symbolic-ref", "--short", "-q", "HEAD").strip() or "(detached)"
                         if task_header(task.read_text(), "Branch") != branch:
                             raise ValueError("handoff belongs to another branch; switch to the recorded branch first")
+                    if command == "activate":
+                        if handoff_path(task) != path:
+                            raise ValueError("task changed identity; select the current task")
+                        path.with_suffix(".paused").unlink(missing_ok=True)
                     print(handoff_display(task, record))
-                    if command == "resume":
+                    if command != "list":
                         return
         if command == "list":
             return
         raise ValueError("handoff ID not found in this scope; run handoff.sh list")
-    raise ValueError("usage: handoff.sh pause [task-name] | list | resume <id> | observe claude|agy")
+    raise ValueError("usage: handoff.sh pause [task-name] | list | resume <id> | activate <id> | observe claude|agy")
 
 
 def main(argv: list[str]) -> None:
