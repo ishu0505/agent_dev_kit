@@ -3,6 +3,23 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.3
+
+- Save short local task handoffs with `handoff.sh pause`, `list` and `resume`.
+  Repo tasks stay in their worktree; workspace tasks can use the same format
+  without a goal. The handoff skill prints the folder and resume prompt.
+- Codex checks the last reported quota at Stop. Claude Code and Antigravity can
+  feed their status-line quota JSON into `handoff.sh observe claude|agy`.
+  At 85% used (configurable with HANDOFF_THRESHOLD), a unique active task gets
+  a saved handoff. Manual pause works regardless of reported quota.
+- Workspace discovery distinguishes separate worktrees of the same repository.
+
+**Upgrade with `agent-kit upgrade`** (and workspace upgrade where used).
+Existing task files and hooks remain compatible. To enable Claude Code or
+Antigravity quota observation, compose the status-line adapter with your
+existing status-line command as described in README. No global settings are
+rewritten by the installer. The local HTML task view remains T-014.
+
 ## 0.26.2
 
 - **The Stop hook no longer blocks while setup is not finished.** Until the

@@ -39,6 +39,10 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
+import tempfile
+import uuid
+from datetime import datetime
 import posixpath
 import re
 import subprocess
@@ -577,16 +581,276 @@ def agy_may_continue(repo: Path, event: dict, reason: str) -> bool:
     return agy_state_may_continue((repo / git_dir / "agent-kit" / "state").resolve(), event, reason)
 
 
+def handoff_tasks(root: Path, scope: str, active_only: bool = False) -> list[Path]:
+    """List task files in their owning scope."""
+    config = read_config(root) if scope == "repo" else {}
+    suffix = config.get("DOC_SUFFIX", ".agentk.md") or ".md"
+    work = root / (".agents/work" if scope == "repo" else ".agent-workspace/work")
+    branch = "(workspace)"
+    if scope == "repo":
+        branch = git(root, "symbolic-ref", "--short", "-q", "HEAD").strip() or "(detached)"
+    tasks = []
+    for task in sorted(work.glob("*" + suffix)):
+        if not task.is_file() or task.is_symlink():
+            continue
+        text = task.read_text(errors="replace")
+        if active_only and (task_header(text, "Status") != "active" or task_header(text, "Branch") != branch):
+            continue
+        tasks.append(task)
+    return tasks
+
+
+def task_header(text: str, name: str) -> str:
+    """Read a metadata field above the first section."""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            break
+        if line.startswith(name + ": "):
+            return line.split(": ", 1)[1]
+    return ""
+
+
+def handoff_path(task: Path) -> Path:
+    identity = task_header(task.read_text(errors="replace"), "Task-ID")
+    if re.fullmatch(r"[0-9a-f]{40,64}", identity):
+        return task.parent / ".handoffs" / f"{task.name}.{identity}.json"
+    return task.parent / ".handoffs" / (task.name + ".json")
+
+
+def read_handoff(task: Path) -> dict:
+    path = handoff_path(task)
+    if not path.is_file():
+        return {}
+    record = json.loads(path.read_text())
+    if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not re.fullmatch(r"[0-9a-f]{32}", record["id"]):
+        raise ValueError(f"invalid handoff record: {path}")
+    return record
+
+
+def atomic_handoff_write(path: Path, text: str, exclusive: bool = False) -> bool:
+    """Publish a complete file; the first concurrent creator wins."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if path.exists():
+            os.chmod(temporary, path.stat().st_mode & 0o777)
+        if exclusive:
+            os.link(temporary, path)
+        else:
+            os.replace(temporary, path)
+    except FileExistsError:
+        if exclusive:
+            return False
+        raise
+    finally:
+        temporary.unlink(missing_ok=True)
+    return True
+
+
+def save_handoff(task: Path, root: Path, scope: str, pause: bool = False) -> dict:
+    """Save an opaque resume ID and a pointer to the task, without copying its content."""
+    record = read_handoff(task)
+    if not record:
+        record = {"id": uuid.uuid4().hex, "task": task.name, "scope": scope,
+                  "folder": str(root), "created_at": int(time.time())}
+        atomic_handoff_write(handoff_path(task), json.dumps(record) + "\n", exclusive=True)
+        record = read_handoff(task)
+    if record.get("folder") != str(root) or record.get("scope") != scope:
+        raise ValueError("handoff folder moved; inspect the task before resuming")
+    if pause:
+        text = task.read_text()
+        paused = re.sub(r"^Status: active$", "Status: paused", text, count=1, flags=re.M)
+        if paused != text:
+            atomic_handoff_write(task, paused)
+    return record
+
+
+def handoff_display(task: Path, record: dict) -> str:
+    folder = task.parent.parent.parent
+    scope = record["scope"]
+    text = task.read_text(errors="replace")
+    return (f'Open: {folder}\nResume {scope} handoff {record["id"]}\n'
+            f'Task: {task} ({task_header(text, "Status")}, {task_header(text, "Branch")})\n'
+            f'Last task update: {time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(task.stat().st_mtime))}')
+
+
+def handoff_sources(root: Path, scope: str) -> list[tuple[Path, str]]:
+    sources = [(root, scope)]
+    if scope == "workspace":
+        run = subprocess.run(["sh", str(root / ".agent-workspace/kit/workspace.sh"), "repos", "--paths"],
+                             cwd=root, capture_output=True, text=True, timeout=15, check=True)
+        for line in run.stdout.splitlines():
+            columns = line.split("\t")
+            if len(columns) == 3 and columns[2] == "kit":
+                sources.append(((root / columns[1]).resolve(), "repo"))
+    return sources
+
+
+def select_handoff_task(root: Path, scope: str, name: str = "") -> Path:
+    tasks = handoff_tasks(root, scope)
+    if name:
+        config = read_config(root) if scope == "repo" else {}
+        suffix = config.get("DOC_SUFFIX", ".agentk.md") or ".md"
+        tasks = [task for task in tasks if task.name in (name, name + suffix)]
+    else:
+        tasks = [task for task in tasks if task_header(task.read_text(), "Status") == "active"]
+    if len(tasks) != 1:
+        raise ValueError("select one task by file name; run handoff.sh list or task.sh list")
+    return tasks[0]
+
+
+def quota_windows(event: dict, provider: str) -> list[tuple[float, str, float]]:
+    """Normalize percentage readings and absolute reset times."""
+    windows = []
+    if provider == "claude":
+        for name in ("five_hour", "seven_day"):
+            item = (event.get("rate_limits") or {}).get(name) or {}
+            windows.append((item.get("used_percentage"), name, item.get("resets_at")))
+    elif provider == "codex":
+        for name in ("primary", "secondary"):
+            item = event.get(name) or {}
+            if item.get("window_minutes") not in (300, 10080):
+                continue
+            windows.append((item.get("used_percent"), str(item["window_minutes"]), item.get("resets_at")))
+    elif provider == "agy":
+        model = str((event.get("model") or {}).get("id", "")).lower()
+        for name, item in (event.get("quota") or {}).items():
+            family = name.split("-")[0]
+            if family not in model or item.get("disabled"):
+                continue
+            fraction = item.get("remaining_fraction")
+            if not isinstance(fraction, (float, int)):
+                continue
+            try:
+                reset = datetime.fromisoformat(item["reset_time"].replace("Z", "+00:00")).timestamp()
+            except (KeyError, TypeError, ValueError):
+                continue
+            windows.append(((1 - fraction) * 100, name, reset))
+    return [(used, name, reset) for used, name, reset in windows
+            if isinstance(used, (int, float)) and 0 <= used <= 100
+            and isinstance(reset, (int, float)) and reset > time.time()]
+
+
+def observe_handoff(root: Path, scope: str, event: dict, provider: str, show_existing: bool = False) -> str:
+    """Save once for a low quota window when one active task can be identified."""
+    config_path = ".agents/agent-kit.conf" if scope == "repo" else ".agent-workspace/workspace.conf"
+    threshold = float(read_config_file(root / config_path).get("HANDOFF_THRESHOLD", "85"))
+    if not 1 <= threshold <= 100:
+        raise ValueError("set HANDOFF_THRESHOLD to a number from 1 to 100")
+    low = [(used, name, reset) for used, name, reset in quota_windows(event, provider) if used >= threshold - 1e-8]
+    if not low:
+        return ""
+    candidates = [(task, owner, level) for owner, level in handoff_sources(root, scope)
+                  for task in handoff_tasks(owner, level, active_only=True)]
+    if len(candidates) != 1:
+        if candidates:
+            return "agent-kit: quota low; multiple active tasks. Save the desired task with handoff.sh pause <name>."
+        return ""
+    task, owner, level = candidates[0]
+    record = save_handoff(task, owner, level)
+    first = False
+    for _, name, reset in low:
+        safe = re.sub(r"[^a-zA-Z0-9_-]", "-", name)
+        marker = handoff_path(task).parent / f'{task.name}.{record["id"]}-{provider}-{safe}-{int(reset)}.seen'
+        if not marker.exists() and atomic_handoff_write(marker, "", exclusive=True):
+            first = True
+    if not first and not show_existing:
+        return ""
+    return "agent-kit: quota handoff saved.\n" + handoff_display(task, record)
+
+
+def codex_quota(event: dict) -> dict:
+    """Read only the last quota event from the current Codex session."""
+    path = event.get("transcript_path")
+    if not path or not Path(path).is_file():
+        return {}
+    with open(path, "rb") as stream:
+        stream.seek(max(0, Path(path).stat().st_size - 262144))
+        for line in reversed(stream.readlines()):
+            try:
+                payload = json.loads(line).get("payload") or {}
+            except (ValueError, UnicodeError):
+                continue
+            if payload.get("type") == "token_count" and isinstance(payload.get("rate_limits"), dict):
+                return payload["rate_limits"]
+    return {}
+
+
+def handoff_main(args: list[str]) -> None:
+    """Manual handoff commands and opt-in status-line input."""
+    root = Path(__file__).resolve().parents[2]
+    scope = "workspace" if (root / ".agent-workspace/kit").is_dir() and Path(__file__).parent.parent.name == ".agent-workspace" else "repo"
+    command = args[0] if args else ""
+    name = args[1] if len(args) > 1 else ""
+    if command == "observe" and name in ("claude", "agy"):
+        event = json.load(sys.stdin)
+        launch = (event.get("workspace") or {}).get("project_dir") or event.get("cwd")
+        if launch:
+            root = Path(launch).resolve()
+            scope = "workspace" if (root / ".agent-workspace/kit/VERSION").is_file() else "repo"
+            if scope == "repo" and not (root / ".agents/kit/VERSION").is_file():
+                root = repo_root(str(root))
+                if not (root / ".agents/kit/VERSION").is_file():
+                    return
+        notice = observe_handoff(root, scope, event, name, show_existing=True)
+        if notice:
+            print(notice)
+        return
+    if command == "pause":
+        task = select_handoff_task(root, scope, name)
+        print(handoff_display(task, save_handoff(task, root, scope, pause=True)))
+        return
+    if command in ("list", "resume"):
+        sources = handoff_sources(root, scope) if command == "list" else [(root, scope)]
+        for owner, level in sources:
+            for task in handoff_tasks(owner, level):
+                record = read_handoff(task)
+                if not record:
+                    if command == "list":
+                        script = ".agents/kit/handoff.sh" if level == "repo" else ".agent-workspace/kit/handoff.sh"
+                        print(f"Open: {owner}\nCheckpoint: {task}\nRecover: sh {script} pause {task.name}")
+                    continue
+                if command == "list" or record["id"] == name:
+                    if command == "resume" and (record.get("folder") != str(owner) or record.get("scope") != level):
+                        raise ValueError("handoff folder moved; inspect the task before resuming")
+                    if command == "resume" and level == "repo":
+                        branch = git(owner, "symbolic-ref", "--short", "-q", "HEAD").strip() or "(detached)"
+                        if task_header(task.read_text(), "Branch") != branch:
+                            raise ValueError("handoff belongs to another branch; switch to the recorded branch first")
+                    print(handoff_display(task, record))
+                    if command == "resume":
+                        return
+        if command == "list":
+            return
+        raise ValueError("handoff ID not found in this scope; run handoff.sh list")
+    raise ValueError("usage: handoff.sh pause [task-name] | list | resume <id> | observe claude|agy")
+
+
 def main(argv: list[str]) -> None:
     raw = sys.stdin.read()
     event = json.loads(raw) if raw.strip() else {}
     baseline = "--baseline" in argv
+    quota_notice = ""
+    if not baseline and "--agy" not in argv and str(event.get("model", "")).startswith(("gpt-", "o3", "o4")):
+        target = option(argv, "--workspace") or option(argv, "--repo") or str(repo_root(event.get("cwd") or "."))
+        level = "workspace" if "--workspace" in argv else "repo"
+        try:
+            quota_notice = observe_handoff(Path(target).resolve(), level, codex_quota(event), "codex")
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
+            quota_notice = f"agent-kit: quota handoff could not be saved: {error}; run handoff.sh list"
     agy = "--agy" in argv
     if agy:
         event = agy_event(event)
         if event["termination"] not in (None, "model_stop") and not baseline:
             return  # an error or the step limit ended the turn: never push it on
     if event.get("stop_hook_active") and not baseline:
+        if quota_notice:
+            print(json.dumps({"systemMessage": quota_notice}))
         return
     workspace = option(argv, "--workspace")
     if workspace:  # a multi-repo workspace: --workspace <root> --repos <dir>...
@@ -602,6 +866,7 @@ def main(argv: list[str]) -> None:
         reason, _, notice = run_repo(repo, event, baseline)
         if agy and not baseline and not agy_may_continue(repo, event, reason):
             return
+    notice = "\n".join(part for part in (notice, quota_notice) if part)
     if reason and agy:
         print(json.dumps({"decision": "continue", "reason": reason}))
     elif reason:  # a notice marked shown this turn rides along with the block
@@ -614,6 +879,13 @@ def main(argv: list[str]) -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--handoff"]:
+        try:
+            handoff_main(sys.argv[2:])
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"handoff: {error}", file=sys.stderr)
+            sys.exit(1)
+        sys.exit(0)
     try:
         main(sys.argv[1:])
     except Exception:  # noqa: BLE001 - a broken hook must never block the agent

@@ -148,7 +148,7 @@ list_repo_entries() {  # <alias> TAB <path> for every active child and linked re
       [ -d "$path" ] && git -C "$path" rev-parse --git-dir >/dev/null 2>&1 && printf '%s\t%s\n' "$alias" "$path"
     done
   } | while IFS="$TAB" read -r alias path; do
-    cdir=$(common_dir "$path")
+    cdir=$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)
     [ -n "$cdir" ] && printf '%s\t%s\t%s\n' "$alias" "$path" "$cdir"
   done | awk -F'\t' '!seen[$3]++ && !alias_seen[$1]++ { print $1 "\t" $2 }'
 }
@@ -638,7 +638,7 @@ cmd_init() {
   mkdir -p .agent-workspace/kit .agent-workspace/maps
   cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/workspace/ws-goals.sh" \
     "$T/workspace/GOALS.md" "$T/workspace/GOAL.md" "$T/workspace/HANDOFF.md" \
-    "$T/kit/lib.sh" "$T/kit/docs_reminder.py" \
+    "$T/kit/lib.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
     "$T/kit/explain-standard.agentk.md" "$T/kit/writing-style.agentk.md" "$T/kit/coding-standard.agentk.md" \
     .agent-workspace/kit/
   cp "$kit/VERSION" .agent-workspace/kit/VERSION

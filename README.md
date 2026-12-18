@@ -502,6 +502,39 @@ up, check the link: `ls -L ~/.claude/skills/agent-kit`.
   proposes the map rows the task taught (each needs your yes), then deletes
   the file, or keeps it paused if steps remain.
 
+### Pause and resume across agents
+
+Ask the agent to use the handoff skill when you take a break. It updates the
+current task with a few lines of progress, verification and next step, then
+runs `sh .agents/kit/handoff.sh pause <task-name>`. Open the folder it prints
+in any supported CLI and paste `Resume repo handoff <id>`. The workspace
+equivalent is `sh .agent-workspace/kit/handoff.sh pause <task-name>`, using
+workspace tasks created with `sh .agent-workspace/kit/task.sh --workspace new
+<name>`. A workspace resume prompt says `Resume workspace handoff <id>`.
+
+Run the scope's `handoff.sh list` to find saved handoffs and recover existing
+task notes if a session ended before a handoff was saved. The task files and
+handoff IDs are local. The workspace list includes its registered worktrees.
+
+Quota observation saves a handoff at 85% used in either supported five-hour
+or weekly window; set `HANDOFF_THRESHOLD="80"` to change the threshold in
+`.agents/agent-kit.conf` or `.agent-workspace/workspace.conf`. Codex observes
+quota on its Stop hook when the current session transcript contains the rate
+limit event. For Claude Code and Antigravity, add the following to your custom
+status-line script, where `KIT_PATH` names this kit's source checkout. Preserve
+your existing status-line command and pass the same input JSON to both.
+
+```sh
+input=$(cat)
+printf '%s' "$input" | sh "$KIT_PATH/templates/kit/handoff.sh" observe claude
+# For Antigravity, use observe agy instead.
+```
+
+The observer uses only provider-reported quota fields. Some plans have no
+supported quota reading; manual pause and the local list still work.
+If more than one task is active, explicitly pause the task you want to save.
+A handoff points to your task notes; the agent still needs to keep them current.
+
 ### How to measure whether it helps
 
 The research on context files is mixed: short facts written by people help a

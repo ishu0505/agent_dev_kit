@@ -157,3 +157,76 @@ V=$(variant agyown); printf '{"mine": {}}\n' > "$V/.agents/hooks.json"
 out=$(sh "$KIT/install.sh" "$V" 2>&1)
 printf '%s' "$out" | grep -q 'merge the "agent-kit" entry' && grep -q '"mine"' "$V/.agents/hooks.json" && ! grep -q agy-hook "$V/.agents/hooks.json" &&
   ok "an existing .agents/hooks.json is kept, with a note to merge" || bad "an existing .agents/hooks.json is kept, with a note to merge" "$out"
+
+# --- Quota handoff and local recovery ------------------------------------------
+V=$(variant handoff)
+(cd "$V" && sh .agents/kit/task.sh new "Quota investigation" >/dev/null)
+task_file="$V/.agents/work/quota-investigation.agentk.md"
+edit 's/^<The next action, in one line.>$/Run the failing test/' "$task_file"
+recovery=$(cd "$V" && sh .agents/kit/handoff.sh list)
+printf '%s' "$recovery" | grep -q 'Recover: sh .agents/kit/handoff.sh pause quota-investigation.agentk.md' &&
+  ok "handoff: existing checkpoint is discoverable before a quota signal" || bad "handoff: existing checkpoint is discoverable before a quota signal" "$recovery"
+future=$(python3 -c 'import time; print(int(time.time()) + 3600)')
+quota_payload() {
+  printf '{"rate_limits":{"five_hour":{"used_percentage":%s,"resets_at":%s}}}' "$1" "$future"
+}
+below=$(cd "$V" && quota_payload 84.9 | sh .agents/kit/handoff.sh observe claude)
+[ -z "$below" ] && [ ! -d "$V/.agents/work/.handoffs" ] &&
+  ok "handoff: below 85 percent creates no handoff" || bad "handoff: below 85 percent creates no handoff" "$below"
+above=$(cd "$V" && quota_payload 85 | sh .agents/kit/handoff.sh observe claude)
+handoff_id=$(printf '%s\n' "$above" | awk '/^Resume repo handoff / { print $4 }')
+[ -n "$handoff_id" ] && grep -q '^Status: active' "$task_file" &&
+  ok "handoff: threshold saves an ID and keeps the task active" || bad "handoff: threshold saves an ID and keeps the task active" "$above"
+again=$(cd "$V" && quota_payload 95 | sh .agents/kit/handoff.sh observe claude)
+[ "$again" = "$above" ] && [ "$(find "$V/.agents/work/.handoffs" -name '*.seen' | wc -l | tr -d ' ')" = 1 ] &&
+  ok "handoff: repeated quota reading keeps one ID and marker" || bad "handoff: repeated quota reading keeps one ID and marker" "$again"
+new_reset=$((future + 7200))
+after_reset=$(cd "$V" && printf '{"rate_limits":{"five_hour":{"used_percentage":85,"resets_at":%s}}}' "$new_reset" | sh .agents/kit/handoff.sh observe claude)
+printf '%s' "$after_reset" | grep -q "Resume repo handoff $handoff_id" && [ "$(find "$V/.agents/work/.handoffs" -name '*.seen' | wc -l | tr -d ' ')" = 2 ] &&
+  ok "handoff: a new quota window keeps the same ID" || bad "handoff: a new quota window keeps the same ID" "$after_reset"
+paused=$(cd "$V" && sh .agents/kit/handoff.sh pause quota-investigation)
+resumed=$(cd "$V" && sh .agents/kit/handoff.sh resume "$handoff_id")
+printf '%s' "$paused" | grep -q "Resume repo handoff $handoff_id" && printf '%s' "$resumed" | grep -q 'paused' && grep -q '^Status: paused' "$task_file" &&
+  ok "handoff: manual pause and resume reuse the automatic ID" || bad "handoff: manual pause and resume reuse the automatic ID" "$paused"
+(cd "$V" && sh .agents/kit/task.sh close quota-investigation >/dev/null && sh .agents/kit/task.sh new quota-investigation >/dev/null)
+if (cd "$V" && sh .agents/kit/handoff.sh resume "$handoff_id" >/dev/null 2>&1); then
+  bad "handoff: an old ID cannot resume a recreated task"
+else
+  ok "handoff: an old ID cannot resume a recreated task"
+fi
+trace="$WORK/codex-quota.jsonl"
+printf '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"secondary":{"used_percent":85,"window_minutes":10080,"resets_at":%s}}}}\n' "$future" > "$trace"
+event=$(printf '{"model":"gpt-6.2-sol","transcript_path":"%s","session_id":"codexquota"}' "$(native "$trace")")
+codex_notice=$(cd "$V" && printf '%s' "$event" | sh .agents/kit/stop-hook.sh)
+printf '%s' "$codex_notice" | grep -q 'quota handoff saved' &&
+  ok "handoff: Codex Stop reads weekly quota from its session" || bad "handoff: Codex Stop reads weekly quota from its session" "$codex_notice"
+K="$WORK/handoff-ws"; mkdir "$K"
+(cd "$K" && AGENT_KIT_HOME="$KIT" sh "$KIT/templates/workspace/workspace.sh" init >/dev/null)
+ws_task=$(cd "$K" && sh .agent-workspace/kit/task.sh --workspace new "Cross repo change")
+ws_pause=$(cd "$K" && sh .agent-workspace/kit/handoff.sh pause cross-repo-change)
+ws_id=$(printf '%s\n' "$ws_pause" | awk '/^Resume workspace handoff / { print $4 }')
+[ -n "$ws_id" ] && [ -f "$K/$ws_task" ] && (cd "$K" && sh .agent-workspace/kit/handoff.sh resume "$ws_id" | grep -q 'Resume workspace handoff') &&
+  ok "handoff: workspace task can pause without a goal and resume in its scope" || bad "handoff: workspace task can pause without a goal and resume in its scope" "$ws_pause"
+
+# Antigravity reports remaining fractions and a reset timestamp.
+agy_reset=$(python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=1)).isoformat())')
+agy_payload=$(printf '{"model":{"id":"gemini-4-neon"},"quota":{"gemini-weekly":{"remaining_fraction":0.15,"reset_time":"%s"}}}' "$agy_reset")
+agy_notice=$(cd "$V" && printf '%s' "$agy_payload" | sh .agents/kit/handoff.sh observe agy)
+printf '%s' "$agy_notice" | grep -q 'Resume repo handoff' &&
+  ok "handoff: Antigravity remaining fraction triggers at 85 percent used" || bad "handoff: Antigravity remaining fraction triggers at 85 percent used" "$agy_notice"
+# Two worktrees of one repo remain separately visible in the workspace.
+(cd "$K" && sh .agent-workspace/kit/workspace.sh add --worktree "$V" --as first >/dev/null &&
+  sh .agent-workspace/kit/workspace.sh add --worktree "$V" --as second >/dev/null)
+repos=$(cd "$K" && sh .agent-workspace/kit/workspace.sh repos)
+printf '%s' "$repos" | grep -q '^first' && printf '%s' "$repos" | grep -q '^second' &&
+  ok "handoff: workspace discovers both worktrees of one repository" || bad "handoff: workspace discovers both worktrees of one repository" "$repos"
+
+for child in first second; do
+  (cd "$K/$child" && sh .agents/kit/task.sh new "Parallel task" >/dev/null &&
+    sh .agents/kit/handoff.sh pause parallel-task >/dev/null)
+done
+workspace_handoffs=$(cd "$K" && sh .agent-workspace/kit/handoff.sh list)
+[ "$(printf '%s\n' "$workspace_handoffs" | grep -c '^Resume repo handoff ')" = 2 ] &&
+  printf '%s' "$workspace_handoffs" | grep -q 'first/.agents/work/parallel-task' &&
+  printf '%s' "$workspace_handoffs" | grep -q 'second/.agents/work/parallel-task' &&
+  ok "handoff: workspace lists separate handoffs for both worktrees" || bad "handoff: workspace lists separate handoffs for both worktrees" "$workspace_handoffs"

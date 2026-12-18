@@ -12,13 +12,25 @@
 # Installed by agent_dev_kit; do not edit here.
 
 KIT_DIR=$(cd "$(dirname "$0")" && pwd)  # before cd: $0 may be relative
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
-  echo "task: not inside a git repository"; exit 1; }
+SCOPE=repo
+if [ "${1:-}" = --workspace ]; then
+  SCOPE=workspace; shift
+  ROOT=$(cd "$KIT_DIR/../.." && pwd) || exit 1
+  [ -f "$ROOT/.agent-workspace/workspace.conf" ] || { echo "task: use --workspace from an installed workspace"; exit 1; }
+else
+  ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    echo "task: not inside a git repository"; exit 1; }
+fi
 cd "$ROOT" || exit 1
 DOC_SUFFIX=".agentk.md"
-. "$KIT_DIR/lib.sh" && load_conf
-SUFFIX=${DOC_SUFFIX:-.md}
+. "$KIT_DIR/lib.sh"
 WORK=.agents/work
+if [ "$SCOPE" = workspace ]; then
+  WORK=.agent-workspace/work
+else
+  load_conf
+fi
+SUFFIX=${DOC_SUFFIX:-.md}
 
 slug() {  # slug <words>: a safe file name
   printf '%s' "$*" | tr 'A-Z_ ' 'a-z--' | sed 's/[^a-z0-9-]//g; s/--*/-/g; s/^-//; s/-$//'
@@ -47,11 +59,20 @@ case "${1:-}" in
     template="$KIT_DIR/task.agentk.md"
     [ -f "$template" ] || { echo "task: $template is missing; run agent_dev_kit/install.sh"; exit 1; }
     mkdir -p "$WORK" || exit 1
-    branch=$(git symbolic-ref --short -q HEAD || echo "(detached)")
+    branch="(workspace)"
+    [ "$SCOPE" = workspace ] || branch=$(git symbolic-ref --short -q HEAD || echo "(detached)")
     title=$(printf '%s' "$*" | sed 's/[&|\\]/\\&/g')
     branch_text=$(printf '%s' "$branch" | sed 's/[&|\\]/\\&/g')
-    sed -e "s|<title>|$title|" -e "s|<branch>|$branch_text|" -e "s|<date>|$(date +%Y-%m-%d)|" "$template" > "$file" || exit 1
-    git check-ignore -q "$file" ||
+    draft=$(mktemp "$WORK/.task.XXXXXX") || exit 1
+    task_id=$(printf '%s' "$draft" | git hash-object --stdin) || { rm -f "$draft"; exit 1; }
+    sed -e "s|<task-id>|$task_id|" -e "s|<title>|$title|" -e "s|<branch>|$branch_text|" -e "s|<date>|$(date +%Y-%m-%d)|" "$template" > "$draft" || { rm -f "$draft"; exit 1; }
+    if ! ln "$draft" "$file"; then
+      rm -f "$draft"
+      echo "task: $file exists; continue it, or choose another name"
+      exit 1
+    fi
+    rm -f "$draft"
+    [ "$SCOPE" = workspace ] || git check-ignore -q "$file" ||
       echo "task: WARNING $WORK/ is not git-ignored here; run agent_dev_kit/install.sh so a task file is never committed"
     echo "$file"
     ;;
@@ -70,7 +91,9 @@ case "${1:-}" in
     shift
     file=$(task_path "$*") || { echo "$file"; exit 2; }
     [ -f "$file" ] || { echo "task: no task file $file"; exit 1; }
-    rm -f "$file" && echo "task: closed $file"
+    rm -f "$WORK/.handoffs/${file##*/}.json" "$WORK/.handoffs/${file##*/}."*.json "$WORK/.handoffs/${file##*/}."*.seen "$file" || exit 1
+    echo "task: closed $file"
+    rmdir "$WORK/.handoffs" 2>/dev/null || true
     rmdir "$WORK" 2>/dev/null
     exit 0
     ;;

@@ -1,0 +1,30 @@
+---
+name: handoff
+description: Pause active work, save a short local handoff for later, or resume an exact handoff ID. Use when the user asks to pause, take a break, or says Resume repo handoff or Resume workspace handoff followed by an ID.
+---
+
+# Handoff
+
+Use the task's own scope. A task in a repo or worktree uses
+`sh .agents/kit/handoff.sh` in that folder. A task spanning repos uses
+`sh .agent-workspace/kit/handoff.sh` at the workspace root.
+
+## Pause
+
+1. Find the task with `sh .agents/kit/task.sh list` (repo) or
+   `sh .agent-workspace/kit/task.sh --workspace list` (workspace).
+   If no task exists, create one with the corresponding `new <name>` command.
+   If several tasks could match, ask which one.
+2. Update the task file with a few lines on Done, the last verified check,
+   blockers and Next. Link existing maps, plans, decisions, artifacts, todos,
+   goals and tickets where relevant. Avoid copying their contents or secrets.
+3. Run the scope's handoff command with `pause <task-name>`. Print the exact
+   folder and resume prompt returned by the command.
+
+## Resume
+
+Run the scope's handoff command with `resume <id>` in the requested folder.
+Read the returned task file and check its branch, current Git state and Next.
+Open only the linked files needed for Next. Mark Status active, then continue.
+If the ID cannot be resolved, use the local handoff command with `list` and
+report the available records. Do not guess a different task.
