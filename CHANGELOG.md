@@ -13,7 +13,10 @@ Each entry says what changed and what a repo must do when it upgrades
   At 85% used (configurable with HANDOFF_THRESHOLD), a unique active task gets
   a saved handoff. Manual pause works regardless of reported quota. Pause state
   is saved separately from task notes, so a pause cannot overwrite newer notes.
-  Recovery skips invalid records, and the quota reader handles large tool output.
+  Recovery skips invalid records and supports explicit repair. Fixed-length
+  metadata filenames support long task names, and normal continuation activates
+  paused tasks. Malformed quota data cannot suppress existing docs checks. The
+  quota reader handles large tool output.
 - Workspace discovery distinguishes separate worktrees of the same repository.
 
 **Upgrade with `agent-kit upgrade`** (and workspace upgrade where used).

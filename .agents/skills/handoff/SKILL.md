@@ -28,5 +28,9 @@ Read the returned task file and check its branch, current Git state and Next.
 Open only the linked files needed for Next. Set the task file's Status active
 if it is paused, then run the same handoff command with `activate <id>` to
 clear its pause marker. Continue the task.
-If the ID cannot be resolved, use the local handoff command with `list` and
-report the available records. Do not guess a different task.
+When continuing a paused task from a session-start notice, run `list` and use
+its ID in the same resume and activate steps. For a checkpoint without an ID,
+run `pause <task-name>` first. If `list` reports an invalid record, inspect the
+task notes and run `recover <task-name>` to repair it and get a resume ID.
+If the ID cannot be resolved, list the available records. Do not guess a
+different task.

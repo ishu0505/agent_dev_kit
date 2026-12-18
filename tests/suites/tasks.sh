@@ -189,6 +189,10 @@ resumed=$(cd "$V" && sh .agents/kit/handoff.sh resume "$handoff_id")
 paused_list=$(cd "$V" && sh .agents/kit/task.sh list)
 printf '%s' "$paused" | grep -q "Resume repo handoff $handoff_id" && printf '%s' "$resumed" | grep -q 'paused' && printf '%s' "$paused_list" | grep -q "$(printf 'quota-investigation\tpaused')" && grep -q '^Status: active' "$task_file" &&
   ok "handoff: manual pause and resume reuse the automatic ID" || bad "handoff: manual pause and resume reuse the automatic ID" "$paused"
+start_notice=$(cd "$V" && sh .agents/kit/session-start.sh </dev/null)
+printf '%s' "$start_notice" | grep -q 'For a paused task, use handoff.sh list and the handoff skill to activate its ID' &&
+  ok "handoff: normal continuation directs the agent through activation" ||
+  bad "handoff: normal continuation directs the agent through activation" "$start_notice"
 (cd "$V" && sh .agents/kit/handoff.sh activate "$handoff_id" >/dev/null)
 active_list=$(cd "$V" && sh .agents/kit/task.sh list)
 printf '%s' "$active_list" | grep -q "$(printf 'quota-investigation\tactive')" &&
@@ -286,12 +290,20 @@ with tempfile.TemporaryDirectory() as directory:
         stream.write(json.dumps({"payload": {"type": "token_count", "rate_limits": None}}) + "\n")
     assert m.codex_quota({"transcript_path": str(trace)}) == {}
     print("missing current quota does not reuse old reading")
+    # Exercise JSON shape boundaries independently of any provider account.
+    for invalid in (None, [], [1], 1, "bad", True):
+        assert m.quota_windows({"primary": invalid, "secondary": expected["primary"]}, "codex")
+        assert m.quota_windows({"rate_limits": invalid}, "claude") == []
+        assert m.quota_windows({"rate_limits": {"five_hour": invalid}}, "claude") == []
+        assert m.quota_windows({"model": {"id": "gemini"}, "quota": {"gemini-weekly": invalid}}, "agy") == []
+    print("malformed quota shapes isolated")
 PY
 )
 printf '%s' "$out" | grep -q 'concurrent progress preserved' &&
   printf '%s' "$out" | grep -q 'replacement task preserved' &&
   printf '%s' "$out" | grep -q 'oversized tool output skipped' &&
   printf '%s' "$out" | grep -q 'missing current quota does not reuse old reading' &&
+  printf '%s' "$out" | grep -q 'malformed quota shapes isolated' &&
   ok "handoff: concurrent edits, replacement identity and large transcript regressions" ||
   bad "handoff: concurrent edits, replacement identity and large transcript regressions" "$out"
 
@@ -304,7 +316,8 @@ printf '%s' "$source_notice" | grep -q '/.agents/work/scope-test' &&
 (cd "$V" && sh .agents/kit/task.sh new "Other task" >/dev/null)
 other_pause=$(cd "$V" && sh .agents/kit/handoff.sh pause other-task)
 other_id=$(printf '%s\n' "$other_pause" | awk '/^Resume repo handoff / { print $4 }')
-for record in "$V/.agents/work/.handoffs/scope-test.agentk.md."*.json; do
+scope_key=$(awk '/^Task-ID: / { print $2; exit }' "$V/.agents/work/scope-test.agentk.md")
+for record in "$V/.agents/work/.handoffs/$scope_key.json"; do
   [ -f "$record" ] && printf '{' > "$record"
 done
 partial_list=$(cd "$V" && sh .agents/kit/handoff.sh list 2>&1)
@@ -315,7 +328,7 @@ printf '%s' "$partial_list" | grep -q 'invalid handoff record' &&
   ok "handoff: one malformed record cannot block unrelated recovery" ||
   bad "handoff: one malformed record cannot block unrelated recovery" "$partial_list | $valid_resume"
 
-for record in "$V/.agents/work/.handoffs/scope-test.agentk.md."*.json; do
+for record in "$V/.agents/work/.handoffs/$scope_key.json"; do
   [ -f "$record" ] && printf '{"id":"0123456789abcdef0123456789abcdef"}' > "$record"
 done
 schema_list=$(cd "$V" && sh .agents/kit/handoff.sh list 2>&1)
@@ -323,3 +336,44 @@ printf '%s' "$schema_list" | grep -q 'invalid handoff record' &&
   printf '%s' "$schema_list" | grep -q "Resume repo handoff $other_id" &&
   ok "handoff: invalid record schema does not hide other handoffs" ||
   bad "handoff: invalid record schema does not hide other handoffs" "$schema_list"
+
+repaired=$(cd "$V" && sh .agents/kit/handoff.sh recover scope-test)
+repair_id=$(printf '%s\n' "$repaired" | awk '/^Resume repo handoff / { print $4 }')
+[ -n "$repair_id" ] && (cd "$V" && sh .agents/kit/handoff.sh resume "$repair_id" | grep -q 'Resume repo handoff') &&
+  ok "handoff: explicit recovery repairs an invalid record" || bad "handoff: explicit recovery repairs an invalid record" "$repaired"
+
+V=$(variant handoff-long)
+long_name=$(awk 'BEGIN { for (i=0; i<210; i++) printf "x" }')
+(cd "$V" && sh .agents/kit/task.sh new "$long_name" >/dev/null)
+long_notice=$(cd "$V" && quota_payload 85 | sh .agents/kit/handoff.sh observe claude)
+long_pause=$(cd "$V" && sh .agents/kit/handoff.sh pause "$long_name")
+long_id=$(printf '%s\n' "$long_pause" | awk '/^Resume repo handoff / { print $4 }')
+[ -n "$long_id" ] && printf '%s' "$long_notice" | grep -q "$long_id" &&
+  (cd "$V" && sh .agents/kit/task.sh list | grep -q paused && sh .agents/kit/handoff.sh activate "$long_id" >/dev/null && sh .agents/kit/task.sh close "$long_name" >/dev/null) &&
+  [ ! -d "$V/.agents/work/.handoffs" ] &&
+  ok "handoff: long task names support quota observation, pause, activation and close" ||
+  bad "handoff: long task names support quota observation, pause, activation and close" "$long_notice | $long_pause"
+
+V=$(variant handoff-malformed-quota)
+trace="$WORK/malformed-quota.jsonl"
+printf '%s\n' '{"payload":{"type":"token_count","rate_limits":{"primary":[1]}}}' > "$trace"
+event=$(printf '{"model":"gpt-6.2-sol","transcript_path":"%s","session_id":"malformedquota"}' "$(native "$trace")")
+(cd "$V" && printf '%s' "$event" | sh .agents/kit/stop-hook.sh --baseline >/dev/null)
+printf 'package unmapped\n' > "$V/proof.go"
+# A changed mapped file with its map missing must block regardless of quota data.
+rm "$V/cmd/api/AGENTS.md"
+printf '\n// changed\n' >> "$V/cmd/api/main.go"
+malformed_stop=$(cd "$V" && printf '%s' "$event" | sh .agents/kit/stop-hook.sh)
+printf '%s' "$malformed_stop" | grep -q '"decision": "block"' &&
+  ok "handoff: malformed quota cannot bypass documentation checks" ||
+  bad "handoff: malformed quota cannot bypass documentation checks" "$malformed_stop"
+
+V=$(variant handoff-legacy)
+(cd "$V" && sh .agents/kit/task.sh new legacy-task >/dev/null)
+edit '/^Task-ID: /d' "$V/.agents/work/legacy-task.agentk.md"
+legacy_pause=$(cd "$V" && sh .agents/kit/handoff.sh pause legacy-task)
+legacy_id=$(printf '%s\n' "$legacy_pause" | awk '/^Resume repo handoff / { print $4 }')
+[ -n "$legacy_id" ] && (cd "$V" && sh .agents/kit/task.sh list | grep -q paused && sh .agents/kit/handoff.sh activate "$legacy_id" >/dev/null && sh .agents/kit/task.sh close legacy-task >/dev/null) &&
+  [ ! -d "$V/.agents/work/.handoffs" ] &&
+  ok "handoff: legacy tasks share the same metadata key across shell and Python" ||
+  bad "handoff: legacy tasks share the same metadata key across shell and Python" "$legacy_pause"

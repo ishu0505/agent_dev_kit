@@ -89,7 +89,7 @@ session_lines() {
   reminder --baseline >/dev/null
   if [ -d .agent-workspace/work ]; then
     ws_tasks=$(sh .agent-workspace/kit/task.sh --workspace list 2>/dev/null)
-    [ -z "$ws_tasks" ] || echo "agent-kit workspace: open workspace tasks; run sh .agent-workspace/kit/handoff.sh list to find their checkpoints."
+    [ -z "$ws_tasks" ] || echo "agent-kit workspace: open workspace tasks; run sh .agent-workspace/kit/handoff.sh list to find their checkpoints; use the handoff skill to activate a paused task before continuing."
   fi
   echo "agent-kit workspace: for cross-repo work that spans sessions, create a workspace task with sh .agent-workspace/kit/task.sh --workspace new <name>. Keep Next current."
   if [ -f GOALS.agentk.md ] && [ -f .agent-workspace/kit/ws-goals.sh ]; then

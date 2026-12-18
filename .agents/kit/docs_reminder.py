@@ -38,6 +38,7 @@ error lets the stop through. Installed by agent_dev_kit; do not edit here.
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import os
 import tempfile
@@ -614,9 +615,11 @@ def handoff_path(task: Path, text: str | None = None) -> Path:
     if text is None:
         text = task.read_text(errors="replace")
     identity = task_header(text, "Task-ID")
-    if re.fullmatch(r"[0-9a-f]{40,64}", identity):
-        return task.parent / ".handoffs" / f"{task.name}.{identity}.json"
-    return task.parent / ".handoffs" / (task.name + ".json")
+    if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", identity):
+        result = subprocess.run(["git", "hash-object", "--stdin"], cwd=task.parent,
+                                input=task.name.encode("utf-8"), capture_output=True, check=True, timeout=15)
+        identity = "legacy-" + result.stdout.decode("ascii").strip()
+    return task.parent / ".handoffs" / (identity + ".json")
 
 
 def task_status(task: Path, text: str) -> str:
@@ -669,14 +672,24 @@ def atomic_handoff_write(path: Path, text: str, exclusive: bool = False) -> bool
     return True
 
 
-def save_handoff(task: Path, root: Path, scope: str, pause: bool = False) -> dict:
+def save_handoff(task: Path, root: Path, scope: str, pause: bool = False, recover: bool = False) -> dict:
     """Save an opaque resume ID and a pointer to the task, without copying its content."""
     path = handoff_path(task)
-    record = read_handoff(task, path)
+    replace = False
+    try:
+        record = read_handoff(task, path)
+    except ValueError:
+        if not recover:
+            raise
+        record = {}
+        replace = True
     if not record:
-        record = {"id": uuid.uuid4().hex, "task": task.name, "scope": scope,
+        resume_id = uuid.uuid5(uuid.NAMESPACE_OID, path.stem).hex if replace else uuid.uuid4().hex
+        record = {"id": resume_id, "task": task.name, "scope": scope,
                   "folder": str(root), "created_at": int(time.time())}
-        atomic_handoff_write(path, json.dumps(record) + "\n", exclusive=True)
+        if handoff_path(task) != path:
+            raise ValueError("task changed identity; select the current task")
+        atomic_handoff_write(path, json.dumps(record) + "\n", exclusive=not replace)
         record = read_handoff(task, path)
     if record.get("folder") != str(root) or record.get("scope") != scope:
         raise ValueError("handoff folder moved; inspect the task before resuming")
@@ -725,36 +738,44 @@ def select_handoff_task(root: Path, scope: str, name: str = "") -> Path:
     return tasks[0]
 
 
+def json_object(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
 def quota_windows(event: dict, provider: str) -> list[tuple[float, str, float]]:
     """Normalize percentage readings and absolute reset times."""
     windows = []
     if provider == "claude":
         for name in ("five_hour", "seven_day"):
-            item = (event.get("rate_limits") or {}).get(name) or {}
+            item = json_object(json_object(event.get("rate_limits")).get(name))
             windows.append((item.get("used_percentage"), name, item.get("resets_at")))
     elif provider == "codex":
         for name in ("primary", "secondary"):
-            item = event.get(name) or {}
+            item = json_object(event.get(name))
             if item.get("window_minutes") not in (300, 10080):
                 continue
             windows.append((item.get("used_percent"), str(item["window_minutes"]), item.get("resets_at")))
     elif provider == "agy":
-        model = str((event.get("model") or {}).get("id", "")).lower()
-        for name, item in (event.get("quota") or {}).items():
+        model = str(json_object(event.get("model")).get("id", "")).lower()
+        for name, value in json_object(event.get("quota")).items():
+            item = json_object(value)
             family = name.split("-")[0]
             if family not in model or item.get("disabled"):
                 continue
             fraction = item.get("remaining_fraction")
             if not isinstance(fraction, (float, int)):
                 continue
+            reset_time = item.get("reset_time")
+            if not isinstance(reset_time, str):
+                continue
             try:
-                reset = datetime.fromisoformat(item["reset_time"].replace("Z", "+00:00")).timestamp()
-            except (KeyError, TypeError, ValueError):
+                reset = datetime.fromisoformat(reset_time.replace("Z", "+00:00")).timestamp()
+            except (OverflowError, OSError, ValueError):
                 continue
             windows.append(((1 - fraction) * 100, name, reset))
     return [(used, name, reset) for used, name, reset in windows
             if isinstance(used, (int, float)) and 0 <= used <= 100
-            and isinstance(reset, (int, float)) and reset > time.time()]
+            and isinstance(reset, (int, float)) and time.time() < reset < float("inf")]
 
 
 def observe_handoff(root: Path, scope: str, event: dict, provider: str, show_existing: bool = False) -> str:
@@ -776,8 +797,9 @@ def observe_handoff(root: Path, scope: str, event: dict, provider: str, show_exi
     record = save_handoff(task, owner, level)
     first = False
     for _, name, reset in low:
-        safe = re.sub(r"[^a-zA-Z0-9_-]", "-", name)
-        marker = handoff_path(task).parent / f'{task.name}.{record["id"]}-{provider}-{safe}-{int(reset)}.seen'
+        window = hashlib.sha256(f"{provider}:{name}:{int(reset)}".encode()).hexdigest()
+        path = handoff_path(task)
+        marker = path.with_name(f"{path.stem}.{record['id']}.{window}.seen")
         if not marker.exists() and atomic_handoff_write(marker, "", exclusive=True):
             first = True
     if not first and not show_existing:
@@ -842,9 +864,9 @@ def handoff_main(args: list[str]) -> None:
     command = args[0] if args else ""
     name = args[1] if len(args) > 1 else ""
     if command == "observe" and name in ("claude", "agy"):
-        event = json.load(sys.stdin)
-        launch = (event.get("workspace") or {}).get("project_dir") or event.get("cwd")
-        if launch and not Path(launch).is_absolute():
+        event = json_object(json.load(sys.stdin))
+        launch = json_object(event.get("workspace")).get("project_dir") or event.get("cwd")
+        if launch and (not isinstance(launch, str) or not Path(launch).is_absolute()):
             return
         root = Path(launch).resolve() if launch else Path.cwd().resolve()
         if not root.is_dir():
@@ -859,9 +881,9 @@ def handoff_main(args: list[str]) -> None:
         if notice:
             print(notice)
         return
-    if command == "pause":
+    if command in ("pause", "recover"):
         task = select_handoff_task(root, scope, name)
-        print(handoff_display(task, save_handoff(task, root, scope, pause=True)))
+        print(handoff_display(task, save_handoff(task, root, scope, pause=True, recover=command == "recover")))
         return
     if command in ("list", "resume", "activate"):
         sources = handoff_sources(root, scope) if command == "list" else [(root, scope)]
@@ -871,7 +893,8 @@ def handoff_main(args: list[str]) -> None:
                     path = handoff_path(task)
                     record = read_handoff(task, path)
                 except (OSError, ValueError) as error:
-                    print(f"handoff: {error}; recover the task notes directly", file=sys.stderr)
+                    script = ".agents/kit/handoff.sh" if level == "repo" else ".agent-workspace/kit/handoff.sh"
+                    print(f"handoff: {error}; in {owner.as_posix()} run sh {script} recover {task.name}", file=sys.stderr)
                     continue
                 if not record:
                     if command == "list":
@@ -889,13 +912,18 @@ def handoff_main(args: list[str]) -> None:
                         if handoff_path(task) != path:
                             raise ValueError("task changed identity; select the current task")
                         path.with_suffix(".paused").unlink(missing_ok=True)
-                    print(handoff_display(task, record))
+                    try:
+                        print(handoff_display(task, record))
+                    except (OSError, ValueError) as error:
+                        if command != "list":
+                            raise
+                        print(f"handoff: {error}; rerun handoff.sh list", file=sys.stderr)
                     if command != "list":
                         return
         if command == "list":
             return
         raise ValueError("handoff ID not found in this scope; run handoff.sh list")
-    raise ValueError("usage: handoff.sh pause [task-name] | list | resume <id> | activate <id> | observe claude|agy")
+    raise ValueError("usage: handoff.sh pause [task-name] | list | recover <task-name> | resume <id> | activate <id> | observe claude|agy")
 
 
 def main(argv: list[str]) -> None:
@@ -904,11 +932,11 @@ def main(argv: list[str]) -> None:
     baseline = "--baseline" in argv
     quota_notice = ""
     if not baseline and "--agy" not in argv and str(event.get("model", "")).startswith(("gpt-", "o3", "o4")):
-        target = option(argv, "--workspace") or option(argv, "--repo") or str(repo_root(event.get("cwd") or "."))
-        level = "workspace" if "--workspace" in argv else "repo"
         try:
+            target = option(argv, "--workspace") or option(argv, "--repo") or str(repo_root(event.get("cwd") or "."))
+            level = "workspace" if "--workspace" in argv else "repo"
             quota_notice = observe_handoff(Path(target).resolve(), level, codex_quota(event), "codex")
-        except (OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
+        except Exception as error:  # Optional quota observation must not suppress the docs checks.
             quota_notice = f"agent-kit: quota handoff could not be saved: {error}; run handoff.sh list"
     agy = "--agy" in argv
     if agy:

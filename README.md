@@ -513,7 +513,8 @@ workspace tasks created with `sh .agent-workspace/kit/task.sh --workspace new
 <name>`. A workspace resume prompt says `Resume workspace handoff <id>`.
 
 Run the scope's `handoff.sh list` to find saved handoffs and recover existing
-task notes if a session ended before a handoff was saved. The task files and
+task notes if a session ended before a handoff was saved. If a record is invalid,
+inspect the task and run `handoff.sh recover <task-name>` in its scope. The task files and
 handoff IDs are local. The workspace list includes its registered worktrees.
 
 Quota observation saves a handoff at 85% used in either supported five-hour

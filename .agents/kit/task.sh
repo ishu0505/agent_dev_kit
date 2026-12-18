@@ -43,15 +43,18 @@ task_path() {
 field() {  # field <file> <name>: the value of a "Name: value" header line
   awk -v f="$2" '{ sub(/\r$/, "") } index($0, f ": ") == 1 { print substr($0, length(f) + 3); exit } /^## / { exit }' "$1"
 }
-status_of() {
+handoff_key() {
   id=$(field "$1" Task-ID)
-  marker="$WORK/.handoffs/${1##*/}"
   case "$id" in
     *[!0-9a-f]*|'') ;;
-    *) [ "${#id}" = 40 ] || [ "${#id}" = 64 ] || id=""
-       [ -z "$id" ] || marker="$marker.$id" ;;
+    *) if [ "${#id}" = 40 ] || [ "${#id}" = 64 ]; then printf '%s' "$id"; return; fi ;;
   esac
-  if [ -f "$marker.paused" ]; then
+  printf 'legacy-'
+  printf '%s' "${1##*/}" | git hash-object --stdin
+}
+status_of() {
+  key=$(handoff_key "$1")
+  if [ -f "$WORK/.handoffs/$key.paused" ]; then
     echo paused
   else
     field "$1" Status
@@ -105,7 +108,8 @@ case "${1:-}" in
     shift
     file=$(task_path "$*") || { echo "$file"; exit 2; }
     [ -f "$file" ] || { echo "task: no task file $file"; exit 1; }
-    rm -f "$WORK/.handoffs/${file##*/}.json" "$WORK/.handoffs/${file##*/}."*.json "$WORK/.handoffs/${file##*/}."*.seen "$WORK/.handoffs/${file##*/}.paused" "$WORK/.handoffs/${file##*/}."*.paused "$file" || exit 1
+    key=$(handoff_key "$file") || exit 1
+    rm -f "$WORK/.handoffs/$key.json" "$WORK/.handoffs/$key.paused" "$WORK/.handoffs/$key."*.seen "$file" || exit 1
     echo "task: closed $file"
     rmdir "$WORK/.handoffs" 2>/dev/null || true
     rmdir "$WORK" 2>/dev/null
