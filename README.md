@@ -268,6 +268,9 @@ unit gets its map, and `check.sh` stays green.
    Claude and Codex also
    warn after tools target paths outside the session repo or registered workspace,
    including another worktree. The warning is advisory and does not prevent the tool.
+   In a team repo using global Codex hooks, merge the `PostToolUse` entry from
+   `templates/config/codex-hooks.json` into the global hooks file. This upgrade
+   leaves team-owned and global settings untouched.
 3. It runs house cleaning first (see "House cleaning"), then compares
    `.agents/kit/VERSION` with the kit's `VERSION`, reads `CHANGELOG.md`, and
    runs `install.sh`. During that install step, your config, maps,

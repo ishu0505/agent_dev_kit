@@ -14,7 +14,9 @@ Each entry says what changed and what a repo must do when it upgrades
   must run from the workspace root. Session banners now
   show the physical launch root and repo branch. A non-blocking Claude/Codex
   PostToolUse hook warns about explicit destinations outside the launch scope,
-  including worktree paths, and workspace-linked repos are recognized.
+  including worktree paths, and workspace-linked repos are recognized. Codex
+  team-repo installations with global hooks can add the new `PostToolUse` entry
+  from the Codex hook template; global and team-owned settings stay intact.
 - Upgrade the kit source first, then use its `upgrade.sh` for older installs.
 
 ## 0.26.3
