@@ -166,7 +166,7 @@ printf '%s' "$out" | grep -q 'AGENTS.md is missing at the repo root' &&
 V=$(variant scope-warning)
 other="$WORK/outside-scope"
 mkdir -p "$other"
-warning=$(cd "$V" && printf '{"tool_input":{"command":"cd %s && git status"}}' "$other" | sh .agents/kit/scope-warning.sh --scope-warning)
+warning=$(cd "$V" && printf '{"tool_input":{"command":"cd %s && git status"}}' "$(native "$other")" | sh .agents/kit/scope-warning.sh --scope-warning)
 [ -n "$warning" ] && printf '%s' "$warning" | grep -q 'WARNING work outside session scope' &&
   ! printf '%s' "$warning" | grep -q 'permissionDecision' &&
   ok "scope warning is advisory for external command destinations" || bad "scope warning is advisory for external command destinations" "$warning"

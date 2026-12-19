@@ -175,8 +175,8 @@ else
   bad "explicit workspace upgrade preserves legacy notes and enables handoff" "$(cat "$WORK/safe-workspace.log")"
 fi
 
-linked_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$WS/back" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
+linked_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/back")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
 [ -z "$linked_warning" ] && ok "scope warning accepts registered linked repo" || bad "scope warning accepts registered linked repo" "$linked_warning"
-external_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$WS/front" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
+external_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/front")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
 printf '%s' "$external_warning" | grep -q 'WARNING work outside session scope' &&
   ok "scope warning detects unregistered external repo" || bad "scope warning detects unregistered external repo" "$external_warning"
