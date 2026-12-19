@@ -24,7 +24,7 @@ Then:
   If the user named a share mode (`agent`, `all`, `learning`, `none`), use
   it; otherwise BOOTSTRAP's interview asks.
 - **upgrade** `[repo...]`: at a workspace root (`.agent-workspace/` exists),
-  run `sh .agent-workspace/kit/workspace.sh upgrade [repo...]` (upgrades the
+  run `sh "$KIT/upgrade.sh" workspace "$(pwd -P)" [repo...]` (upgrades the
   workspace plus all or named kit repos, skips declined repos, lists repos
   without the kit as waiting, and checks existing `orca-pod` / per-repo `orca`
   simulators for older UI engines or staleness). For any `waiting` repo, ask

@@ -14,6 +14,7 @@ multi-repo workspaces. Every Markdown file it writes into a repo ends in
 | `BOOTSTRAP.md` | The setup prompt an agent follows inside a target repo |
 | `WORKSPACE.md` | The setup prompt for a folder that holds or links several repos |
 | `install.sh` | Copies kit files into a target repo; also the upgrade |
+| `upgrade.sh` | Upgrade an explicitly named installed repo or workspace from this kit checkout |
 | `install-global.sh` | Links the `agent-kit` skill into each agent's skill folder |
 | `doctor.sh` | Read only: each repo in a folder, its kit version and level, and each agent's wiring and last session (`agent-kit doctor`); `--stale` adds each repo's stale docs and `orca` / `orca-pod` simulators |
 | `global-skills/agent-kit/` | The one global skill: setup, upgrade, check, workspace |

@@ -65,8 +65,15 @@ find_root() {
 }
 
 kit_home() {
-  if [ -n "${AGENT_KIT_HOME:-}" ] && [ -f "$AGENT_KIT_HOME/install.sh" ]; then echo "$AGENT_KIT_HOME"; return; fi
+  # A directly invoked source checkout wins over ambient settings from another workspace.
+  case "$SELF_DIR" in
+    */templates/workspace)
+      k=$(cd "$SELF_DIR/../.." && pwd -P)
+      [ -f "$k/install.sh" ] && { echo "$k"; return; }
+      ;;
+  esac
   if [ -f "$SELF_DIR/kit-path" ]; then k=$(cat "$SELF_DIR/kit-path"); [ -f "$k/install.sh" ] && { echo "$k"; return; }; fi
+  if [ -n "${AGENT_KIT_HOME:-}" ] && [ -f "$AGENT_KIT_HOME/install.sh" ]; then echo "$AGENT_KIT_HOME"; return; fi
   k=$(cd "$SELF_DIR/../.." 2>/dev/null && pwd); [ -f "$k/install.sh" ] && { echo "$k"; return; }
   echo ""
 }
@@ -634,17 +641,19 @@ cmd_init() {
   fi
   kit=$(kit_home); [ -n "$kit" ] || die "cannot find the agent kit" "set AGENT_KIT_HOME to the agent_dev_kit folder"
   T="$kit/templates"
+  . "$T/kit/lib.sh"
+  command -v check_upgrade_version >/dev/null 2>&1 || die "kit source is too old: $kit" "run upgrade.sh from the newer kit checkout"
+  check_upgrade_version .agent-workspace/kit/VERSION "$kit/VERSION" || exit 1
   name=${name:-$(basename "$(pwd -P)")}
   mkdir -p .agent-workspace/kit .agent-workspace/maps
   cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/workspace/ws-goals.sh" \
     "$T/workspace/GOALS.md" "$T/workspace/GOAL.md" "$T/workspace/HANDOFF.md" \
-    "$T/kit/lib.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
+    "$T/kit/lib.sh" "$T/kit/scope-warning.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
     "$T/kit/explain-standard.agentk.md" "$T/kit/writing-style.agentk.md" "$T/kit/coding-standard.agentk.md" \
     .agent-workspace/kit/
-  cp "$kit/VERSION" .agent-workspace/kit/VERSION
   echo "$kit" > .agent-workspace/kit/kit-path
   chmod +x .agent-workspace/kit/*.sh
-  echo "updated .agent-workspace/kit/ (workspace scripts, standards, VERSION)"
+  echo "updated .agent-workspace/kit/ (workspace scripts, standards)"
   write_new .agent-workspace/workspace.conf "$T/workspace/workspace.conf" || true
   sed "s/<name>/$(printf '%s' "$name" | sed 's/[&/\]/\\&/g')/" "$T/workspace/WORKSPACE.md" > .agent-workspace/map.tmp
   write_new WORKSPACE.agentk.md .agent-workspace/map.tmp || {
@@ -688,6 +697,13 @@ cmd_init() {
     grep -q 'ws-hook.sh\\" turn' .claude/settings.json || echo "NOTE .claude/settings.json exists: merge the hooks from $T/workspace/claude-settings.json"
   write_new .codex/hooks.json "$T/workspace/codex-hooks.json" && made="$made .codex/hooks.json" ||
     grep -q 'ws-hook.sh\\" turn' .codex/hooks.json || echo "NOTE .codex/hooks.json exists: merge the hooks from $T/workspace/codex-hooks.json"
+  for settings in .claude/settings.json .codex/hooks.json; do
+    if [ "$meta" = yes ] && [ -n "$(git ls-files -- "$settings")" ]; then
+      continue
+    fi
+    template=claude-settings.json; [ "$settings" = .codex/hooks.json ] && template=codex-hooks.json
+    sh .agent-workspace/kit/scope-warning.sh --register-scope-hook "$settings" "$T/workspace/$template"
+  done
   if [ "$meta" = no ] && [ -f "$T/workspace/agy-hooks.json" ]; then
     write_new .agents/hooks.json "$T/workspace/agy-hooks.json" && made="$made .agents/hooks.json" || true
   fi
@@ -700,6 +716,8 @@ cmd_init() {
     done
     echo "kept the workspace files out of this repo's git (.git/info/exclude)"
   fi
+  cp "$kit/VERSION" .agent-workspace/kit/VERSION.tmp
+  mv .agent-workspace/kit/VERSION.tmp .agent-workspace/kit/VERSION
   register "$(pwd -P)"
   echo "registered $(pwd -P) in $REGISTRY"
   echo
@@ -771,6 +789,14 @@ cmd_upgrade() {
   done
   kit=$(kit_home); [ -n "$kit" ] || die "cannot find the agent kit" "set AGENT_KIT_HOME to the agent_dev_kit folder"
   targets=$(resolve_targets "$@") || { printf '%s\n' "$targets"; exit 1; }
+  . "$kit/templates/kit/lib.sh"
+  command -v check_upgrade_version >/dev/null 2>&1 || die "kit source is too old: $kit" "run upgrade.sh from the newer kit checkout"
+  while IFS="$TAB" read -r alias path; do
+    [ -n "$alias" ] || continue
+    check_upgrade_version "$path/.agents/kit/VERSION" "$kit/VERSION" || exit 1
+  done <<EOF
+$targets
+EOF
   if git rev-parse --git-dir >/dev/null 2>&1; then
     cmd_init --meta
   else
@@ -894,6 +920,9 @@ if [ "$cmd" = where ]; then
 fi
 if [ "$cmd" != init ] && [ "$cmd" != where ]; then
   root=$(find_root) || die "not inside a workspace" "run: sh <agent_dev_kit>/templates/workspace/workspace.sh init  (in your workspace folder)"
+  if [ "$cmd" = upgrade ] && [ "$ORIG" != "$root" ]; then
+    die "upgrade must run at the workspace root: $root" "cd to that root and rerun, or use upgrade.sh repo <repo-root>"
+  fi
   cd "$root" || exit 1
 fi
 case "$cmd" in

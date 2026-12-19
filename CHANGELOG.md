@@ -3,6 +3,20 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.4
+
+- Upgrade from a named kit checkout with `sh upgrade.sh repo <repo-root>` or
+  `sh upgrade.sh workspace <workspace-root> [repo-alias ... | --all]`.
+  The script prints the source version and target, preserves task notes and
+  handoff metadata, and refuses downgrades before a workspace batch writes.
+  A directly invoked source and the installed workspace's saved source take
+  precedence over an ambient kit path from another checkout. Workspace upgrades
+  must run from the workspace root. Session banners now
+  show the physical launch root and repo branch. A non-blocking Claude/Codex
+  PostToolUse hook warns about explicit destinations outside the launch scope,
+  including worktree paths, and workspace-linked repos are recognized.
+- Upgrade the kit source first, then use its `upgrade.sh` for older installs.
+
 ## 0.26.3
 
 - Save short local task handoffs with `handoff.sh pause`, `list` and `resume`.

@@ -161,3 +161,22 @@ out=$(echo "$ev" | sh "$WS/.agent-workspace/kit/ws-hook.sh" stop)
 out=$(cd "$WORK/norepo" && sh "$KIT/templates/workspace/workspace.sh" scan 2>&1)
 printf '%s' "$out" | grep -q 'fix: run' && ok "workspace: outside a workspace, scan names the fix" || bad "workspace: outside a workspace, scan names the fix" "$out"
 unset AGENT_KIT_STATE
+
+# Run the new source directly when the installed workspace scripts are old.
+printf '0.26.0\n' > "$WS/.agent-workspace/kit/VERSION"
+mkdir -p "$WS/.agent-workspace/work"
+printf '# Old task\nStatus: active\nBranch: (workspace)\n## Next\n- Keep notes\n' > "$WS/.agent-workspace/work/old.agentk.md"
+before=$(cksum < "$WS/.agent-workspace/work/old.agentk.md")
+if sh "$KIT/upgrade.sh" workspace "$WS" front > "$WORK/safe-workspace.log" 2>&1 &&
+   [ "$before" = "$(cksum < "$WS/.agent-workspace/work/old.agentk.md")" ] &&
+   (cd "$WS" && sh .agent-workspace/kit/handoff.sh pause old | grep -q 'Resume workspace handoff'); then
+  ok "explicit workspace upgrade preserves legacy notes and enables handoff"
+else
+  bad "explicit workspace upgrade preserves legacy notes and enables handoff" "$(cat "$WORK/safe-workspace.log")"
+fi
+
+linked_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$WS/back" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
+[ -z "$linked_warning" ] && ok "scope warning accepts registered linked repo" || bad "scope warning accepts registered linked repo" "$linked_warning"
+external_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$WS/front" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
+printf '%s' "$external_warning" | grep -q 'WARNING work outside session scope' &&
+  ok "scope warning detects unregistered external repo" || bad "scope warning detects unregistered external repo" "$external_warning"

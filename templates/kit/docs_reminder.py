@@ -46,6 +46,7 @@ import uuid
 from datetime import datetime
 import posixpath
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -962,6 +963,101 @@ def handoff_main(args: list[str]) -> None:
     raise ValueError("usage: handoff.sh pause [task-name] | list | recover <task-name> | resume <id> | activate <id> | observe claude|agy")
 
 
+def shell_scope_paths(command: str, cwd: Path) -> list[Path]:
+    """Extract explicit shell destinations without executing the command."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>")
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return []
+    paths = []
+    program = ""
+    previous = ""
+    file_commands = {"touch", "mkdir", "rm", "mv", "cp", "ln", "tee", "truncate", "cat", "sed"}
+    for word in words:
+        if word in (";", "&&", "||", "|", "(", ")", "&"):
+            program = previous = ""
+            continue
+        if previous in (">", ">>") and word != "/dev/null":
+            paths.append((cwd / word).resolve())
+        elif not program:
+            program = Path(word).name
+        elif (program == "cd" and previous == "cd") or (program == "git" and previous == "-C"):
+            destination = (cwd / word).resolve()
+            paths.append(destination)
+            if program == "cd":
+                cwd = destination
+        elif program in file_commands and not word.startswith("-") and ("/" in word or "\\" in word):
+            paths.append((cwd / word).resolve())
+        previous = word
+    return paths
+
+
+def scope_warning(root: Path, event: dict) -> str:
+    """Warn about explicit tool destinations outside the launch scope."""
+    allowed = [root]
+    workspace = Path(__file__).parent.parent.name == ".agent-workspace"
+    if workspace:
+        config = read_config_file(root / ".agent-workspace/workspace.conf")
+        for token in config.get("REPOS", "").split():
+            allowed.append((root / token.split("=", 1)[-1]).resolve())
+    inputs = json_object(event.get("tool_input"))
+    cwd = Path(event.get("cwd") or root).resolve()
+    destinations = [cwd]
+    workdir = inputs.get("workdir") or inputs.get("cwd")
+    if isinstance(workdir, str) and workdir:
+        cwd = (cwd / workdir).resolve()
+        destinations.append(cwd)
+    for key in ("file_path", "notebook_path", "TargetFile", "path"):
+        value = inputs.get(key)
+        if isinstance(value, str) and value:
+            destinations.append((cwd / value).resolve())
+    command = inputs.get("command") or inputs.get("cmd") or inputs.get("CommandLine")
+    if isinstance(command, str):
+        destinations.extend(shell_scope_paths(command, cwd))
+    for key in ("patch", "input", "command"):
+        value = inputs.get(key)
+        if isinstance(value, str):
+            for match in re.finditer(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$", value, re.M):
+                destinations.append((cwd / match.group(1)).resolve())
+    outside = []
+    for path in destinations:
+        if path == Path(os.devnull):
+            continue
+        inside = any(path == folder or folder in path.parents for folder in allowed)
+        if inside and not workspace:
+            for parent in (path, *path.parents):
+                if parent == root:
+                    break
+                if (parent / ".git").exists():
+                    inside = False
+                    break
+        if not inside and path not in outside:
+            outside.append(path)
+    if not outside:
+        return ""
+    return (f"agent-kit: WARNING work outside session scope {root}: "
+            + ", ".join(str(path) for path in outside)
+            + ". Verify this is the intended repo/workspace before continuing.")
+
+
+def register_scope_hook(settings: Path, template: Path) -> None:
+    """Merge just the warning hook into an existing kit-managed configuration."""
+    if not settings.is_file():
+        return
+    document = json.loads(settings.read_text())
+    hooks = document.get("hooks", {})
+    if not any("kit/" in json.dumps(item) for item in hooks.get("SessionStart", [])):
+        return
+    entry = json.loads(template.read_text())["hooks"]["PostToolUse"][0]
+    entries = hooks.setdefault("PostToolUse", [])
+    if entry in entries:
+        return
+    entries.append(entry)
+    atomic_handoff_write(settings, json.dumps(document, indent=2) + "\n")
+
+
 def main(argv: list[str]) -> None:
     raw = sys.stdin.read()
     event = json.loads(raw) if raw.strip() else {}
@@ -1010,6 +1106,21 @@ def main(argv: list[str]) -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--scope-warning"]:
+        try:
+            warning = scope_warning(Path(__file__).resolve().parents[2], json_object(json.load(sys.stdin)))
+            if warning:
+                print(json.dumps({"systemMessage": warning, "hookSpecificOutput": {
+                    "hookEventName": "PostToolUse", "additionalContext": warning}}))
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            pass
+        sys.exit(0)
+    if sys.argv[1:2] == ["--register-scope-hook"]:
+        try:
+            register_scope_hook(Path(sys.argv[2]), Path(sys.argv[3]))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
+            print(f"agent-kit: merge scope warning hook from {sys.argv[3]} into {sys.argv[2]}: {error}", file=sys.stderr)
+        sys.exit(0)
     if sys.argv[1:2] == ["--handoff"]:
         try:
             handoff_main(sys.argv[2:])

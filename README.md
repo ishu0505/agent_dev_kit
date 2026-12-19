@@ -259,7 +259,15 @@ unit gets its map, and `check.sh` stays green.
 
 1. Update the kit: `cd ~/agent_dev_kit && git pull`. On Windows, then run
    `sh ~/agent_dev_kit/install-global.sh` again (the global skill is a copy).
-2. In the repo, type `agent-kit upgrade`.
+2. In the repo, type `agent-kit upgrade`. For a deterministic upgrade from a
+   specific kit checkout, run `sh /path/to/agent_dev_kit/upgrade.sh repo /path/to/repo`.
+   For an installed workspace, run `sh /path/to/agent_dev_kit/upgrade.sh workspace /path/to/workspace --all`
+   (or name its repo aliases). The source version and target are printed and
+   older sources cannot downgrade newer installations. Workspace commands use
+   their recorded kit source unless invoked directly from another source checkout.
+   Claude and Codex also
+   warn after tools target paths outside the session repo or registered workspace,
+   including another worktree. The warning is advisory and does not prevent the tool.
 3. It runs house cleaning first (see "House cleaning"), then compares
    `.agents/kit/VERSION` with the kit's `VERSION`, reads `CHANGELOG.md`, and
    runs `install.sh`. During that install step, your config, maps,

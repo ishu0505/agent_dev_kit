@@ -137,3 +137,27 @@ else
     json_ok "$V/.claude/settings.json"
 fi && ok "own-mode upgrade with CRLF settings: left alone with a note, or the entry removed cleanly" ||
   bad "own-mode upgrade with CRLF settings: left alone with a note, or the entry removed cleanly" "$out $(cat "$V/.claude/settings.json")"
+
+# Explicit upgrade uses the selected source, keeps legacy notes, and is repeatable.
+V=$(variant explicit-upgrade)
+mkdir -p "$V/.agents/work"
+printf '# Legacy\nStatus: active\nBranch: main\n## Next\n- Keep me\n' > "$V/.agents/work/legacy.agentk.md"
+printf '0.26.0\r\n' > "$V/.agents/kit/VERSION"
+before=$(cksum < "$V/.agents/work/legacy.agentk.md")
+if sh "$KIT/upgrade.sh" repo "$V" > "$WORK/explicit.log" 2>&1 &&
+   sh "$KIT/upgrade.sh" repo "$V" >> "$WORK/explicit.log" 2>&1 &&
+   [ "$before" = "$(cksum < "$V/.agents/work/legacy.agentk.md")" ] &&
+   (cd "$V" && sh .agents/kit/handoff.sh pause legacy | grep -q 'Resume repo handoff'); then
+  ok "explicit upgrade preserves legacy notes and enables handoff"
+else
+  bad "explicit upgrade preserves legacy notes and enables handoff" "$(cat "$WORK/explicit.log")"
+fi
+printf '99.0.0\n' > "$V/.agents/kit/VERSION"
+before=$(cksum < "$V/.agents/kit/check.sh")
+if ! sh "$KIT/upgrade.sh" repo "$V" > "$WORK/downgrade.log" 2>&1 &&
+   [ "$before" = "$(cksum < "$V/.agents/kit/check.sh")" ] &&
+   [ "$(cat "$V/.agents/kit/VERSION")" = 99.0.0 ]; then
+  ok "explicit upgrade refuses a downgrade before writes"
+else
+  bad "explicit upgrade refuses a downgrade before writes" "$(cat "$WORK/downgrade.log")"
+fi

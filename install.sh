@@ -65,6 +65,8 @@ fi
 ROOT=$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null) || {
   echo "agent-kit: $TARGET is not a git repository. Run: git init"; exit 1; }
 cd "$ROOT"
+. "$T/kit/lib.sh"
+check_upgrade_version .agents/kit/VERSION "$KIT/VERSION" || exit 1
 
 NEW_VERSION=$(cat "$KIT/VERSION")
 OLD_VERSION=$(cat .agents/kit/VERSION 2>/dev/null || echo "none")
@@ -129,9 +131,8 @@ tracked_any() { [ -n "$(git ls-files -- "$@" 2>/dev/null | head -1)" ]; }
 mkdir -p .agents/kit .agents/skills
 cp "$T"/kit/*.sh "$T"/kit/*.py "$T"/kit/*.md .agents/kit/
 rm -f .agents/kit/writing-style.md  # renamed to writing-style.agentk.md in 0.6
-cp "$KIT/VERSION" .agents/kit/VERSION
 chmod +x .agents/kit/*.sh
-say "updated .agents/kit/ (checks, hooks, helpers, writing style, VERSION)"
+say "updated .agents/kit/ (checks, hooks, helpers, writing style)"
 
 # Git hooks: ours are replaced; someone else's are left for the agent to merge.
 PRE_LINE='sh "$(git rev-parse --show-toplevel)/.agents/kit/check.sh" --staged --quiet || exit 1'
@@ -291,6 +292,13 @@ if [ "$MAPS" != beside ]; then
       note "$settings has the kit's PreToolUse hook (pre-edit.sh) in a form install.sh does not change: remove that entry by hand and keep your own hooks (it only guards team repos)"
     fi
   done
+fi
+# Merge the advisory hook into kit-managed settings without replacing other hooks.
+if [ "$MAPS" = beside ]; then
+  sh .agents/kit/scope-warning.sh --register-scope-hook .claude/settings.local.json "$T/config/claude-settings.json"
+else
+  sh .agents/kit/scope-warning.sh --register-scope-hook .claude/settings.json "$T/config/claude-settings.json"
+  sh .agents/kit/scope-warning.sh --register-scope-hook .codex/hooks.json "$T/config/codex-hooks.json"
 fi
 # 0.15: the UserPromptSubmit hook repeats the session line ask every prompt.
 # The root map holds the same ask for agents without that hook (Cursor).
@@ -606,6 +614,9 @@ if [ "$WANT_CI" = yes ]; then
     note "--ci skipped: mode $SHARE keeps the kit local, so CI has no check.sh to run"
   fi
 fi
+
+cp "$KIT/VERSION" .agents/kit/VERSION.tmp
+mv .agents/kit/VERSION.tmp .agents/kit/VERSION
 
 if [ "$MAPS" = beside ]; then
   echo

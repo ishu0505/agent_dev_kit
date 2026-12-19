@@ -23,6 +23,7 @@ Use the task's own scope. A task in a repo or worktree uses
 
 ## Resume
 
+Check the session banner and run `pwd -P` and (for a repo) `git rev-parse --show-toplevel` and `git branch --show-current`. Match the exact `Open:` folder and branch from the handoff. If the session was launched in another workspace or worktree, warn the user about the exact folder and continue only with the intended task scope. A linked repo can belong to multiple workspaces.
 Run the scope's handoff command with `resume <id>` in the requested folder.
 Read the returned task file and check its branch, current Git state and Next.
 Open only the linked files needed for Next. Set the task file's Status active

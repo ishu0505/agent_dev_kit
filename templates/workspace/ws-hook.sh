@@ -56,7 +56,7 @@ workspace_line() {  # "agent-kit <version> · level: workspace · ..."
   versions=$(printf '%s\n' "$kit_repos" | while IFS="$TAB" read -r alias path; do
     [ -n "$alias" ] && printf '%s %s, ' "$alias" "$(tr -d '\r\n' < "$path/.agents/kit/VERSION" 2>/dev/null)"
   done | sed 's/, $//')
-  echo "agent-kit ${version:-unknown} · level: workspace · map: WORKSPACE.agentk.md · repos with the kit: ${versions:-none}"
+  echo "agent-kit ${version:-unknown} · level: workspace · map: WORKSPACE.agentk.md · repos with the kit: ${versions:-none} · root: $ROOT"
 }
 banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hook
   setting=$(banner_setting)

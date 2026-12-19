@@ -46,7 +46,7 @@ LOGF="$(git -C "$V" rev-parse --absolute-git-dir)/agent-kit/sessions.log"
 rm -f "$LOGF"
 ver=$(cat "$KIT/VERSION")
 out=$(cd "$V" && printf '{"transcript_path":"/home/u/.claude/projects/x/s.jsonl"}' | sh .agents/kit/session-start.sh)
-printf '%s\n' "$out" | head -1 | grep -q "\"agent-kit $ver · repo: $(basename "$V") · level: repo · map: AGENTS.md (via CLAUDE.md)\"" &&
+printf '%s\n' "$out" | head -1 | grep -q "\"agent-kit $ver · repo: $(basename "$V") · level: repo · map: AGENTS.md (via CLAUDE.md) · root: $(git -C "$V" rev-parse --show-toplevel) · branch: main\"" &&
   ok "session line: first, with the kit version, the level and the map" || bad "session line: first, with the kit version, the level and the map" "$out"
 (cd "$V" && printf '{"transcript_path":"C:\\\\Users\\\\u\\\\.codex\\\\sessions\\\\s.jsonl"}' | sh .agents/kit/session-start.sh >/dev/null)
 (cd "$V" && echo '{}' | sh .agents/kit/session-start.sh --agy >/dev/null)
@@ -162,3 +162,23 @@ echo "// x" >> "$V/internal/store/store.go"; out=$(hook "$V" "$WORK/bash.jsonl" 
 printf '%s' "$out" | grep -q 'AGENTS.md is missing at the repo root' &&
   ok "setup done: a root map in HEAD counts, so deleting it blocks in a fresh clone" ||
   bad "setup done: a root map in HEAD counts, so deleting it blocks in a fresh clone" "$out"
+
+V=$(variant scope-warning)
+other="$WORK/outside-scope"
+mkdir -p "$other"
+warning=$(cd "$V" && printf '{"tool_input":{"command":"cd %s && git status"}}' "$other" | sh .agents/kit/scope-warning.sh --scope-warning)
+[ -n "$warning" ] && printf '%s' "$warning" | grep -q 'WARNING work outside session scope' &&
+  ! printf '%s' "$warning" | grep -q 'permissionDecision' &&
+  ok "scope warning is advisory for external command destinations" || bad "scope warning is advisory for external command destinations" "$warning"
+inside=$(cd "$V" && printf '{"tool_input":{"file_path":"AGENTS.md"}}' | sh .agents/kit/scope-warning.sh --scope-warning)
+[ -z "$inside" ] && ok "scope warning permits in-repo edits silently" || bad "scope warning permits in-repo edits silently" "$inside"
+
+mkdir -p "$V/sub" "$V/nested"
+git init -q "$V/nested"
+for command in 'touch ../outside-scope/new.txt' 'git -C nested status' 'echo data > ../outside-scope/file'; do
+  warning=$(cd "$V" && printf '{"tool_input":{"command":"%s"}}' "$command" | sh .agents/kit/scope-warning.sh --scope-warning)
+  printf '%s' "$warning" | grep -q 'WARNING work outside session scope' &&
+    ok "scope warning detects $command" || bad "scope warning detects $command" "$warning"
+done
+inside=$(cd "$V" && printf '{"tool_input":{"command":"echo cd ../outside-scope"}}' | sh .agents/kit/scope-warning.sh --scope-warning)
+[ -z "$inside" ] && ok "scope warning does not treat echo arguments as commands" || bad "scope warning does not treat echo arguments as commands" "$inside"
