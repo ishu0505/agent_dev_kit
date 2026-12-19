@@ -617,19 +617,33 @@ def handoff_path(task: Path, text: str | None = None) -> Path:
     identity = task_header(text, "Task-ID")
     metadata = task.parent / ".handoffs"
     valid_id = re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", identity)
-    if valid_id:
-        # A saved pre-upgrade record belongs only to the filename it names.
-        old_path = metadata / (identity + ".json")
-        try:
-            if json_object(json.loads(old_path.read_text())).get("task") == task.name:
-                return old_path
-        except (OSError, ValueError):
-            pass
     key_input = f"{identity}\n{task.name}" if valid_id else task.name
     result = subprocess.run(["git", "hash-object", "--stdin"], cwd=task.parent,
                             input=key_input.encode("utf-8"), capture_output=True, check=True, timeout=15)
     key = ("task-" if valid_id else "legacy-") + result.stdout.decode("ascii").strip()
-    return metadata / (key + ".json")
+    path = metadata / (key + ".json")
+    if path.exists():
+        return path
+
+    if valid_id:
+        # A saved pre-upgrade record belongs only to the filename it names.
+        old_path = metadata / (identity + ".json")
+        if old_path.is_file():
+            try:
+                recorded_task = json_object(json.loads(old_path.read_text())).get("task")
+            except (OSError, ValueError):
+                recorded_task = None
+            if recorded_task == task.name:
+                return old_path
+            if not isinstance(recorded_task, str) or not recorded_task:
+                # A corrupted older record has no filename to disambiguate copies.
+                owner = task.parent.parent.parent
+                scope = "workspace" if task.parent.parent.name == ".agent-workspace" else "repo"
+                matches = [candidate for candidate in handoff_tasks(owner, scope)
+                           if task_header(candidate.read_text(errors="replace"), "Task-ID") == identity]
+                if matches == [task]:
+                    return old_path
+    return path
 
 
 def task_status(task: Path, text: str) -> str:

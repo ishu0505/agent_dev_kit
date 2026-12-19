@@ -407,6 +407,23 @@ else
   bad "handoff: previous-format record stays with its named task" "$copy_list | $beta_pause"
 fi
 
+V=$(variant handoff-upgrade-malformed)
+(cd "$V" && sh .agents/kit/task.sh new alpha >/dev/null && sh .agents/kit/handoff.sh pause alpha >/dev/null)
+old_key=$(awk '/^Task-ID: / {print $2; exit}' "$V/.agents/work/alpha.agentk.md")
+new_key=$(cd "$V" && sh .agents/kit/handoff.sh metadata-key .agents/work/alpha.agentk.md)
+mv "$V/.agents/work/.handoffs/$new_key.paused" "$V/.agents/work/.handoffs/$old_key.paused"
+rm "$V/.agents/work/.handoffs/$new_key.json"
+printf '{' > "$V/.agents/work/.handoffs/$old_key.json"
+invalid_list=$(cd "$V" && sh .agents/kit/handoff.sh list 2>&1)
+if printf '%s' "$invalid_list" | grep -q 'recover alpha.agentk.md' &&
+   (cd "$V" && sh .agents/kit/task.sh list | grep -q paused && sh .agents/kit/handoff.sh recover alpha | grep -q 'Resume repo handoff' &&
+    sh .agents/kit/task.sh close alpha >/dev/null) &&
+   [ ! -d "$V/.agents/work/.handoffs" ]; then
+  ok "handoff: corrupted previous-format record preserves pause and can be recovered"
+else
+  bad "handoff: corrupted previous-format record preserves pause and can be recovered" "$invalid_list"
+fi
+
 V=$(variant handoff-long)
 long_name=$(awk 'BEGIN { for (i=0; i<210; i++) printf "x" }')
 (cd "$V" && sh .agents/kit/task.sh new "$long_name" >/dev/null)
