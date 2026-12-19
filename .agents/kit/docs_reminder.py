@@ -615,11 +615,21 @@ def handoff_path(task: Path, text: str | None = None) -> Path:
     if text is None:
         text = task.read_text(errors="replace")
     identity = task_header(text, "Task-ID")
-    if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", identity):
-        result = subprocess.run(["git", "hash-object", "--stdin"], cwd=task.parent,
-                                input=task.name.encode("utf-8"), capture_output=True, check=True, timeout=15)
-        identity = "legacy-" + result.stdout.decode("ascii").strip()
-    return task.parent / ".handoffs" / (identity + ".json")
+    metadata = task.parent / ".handoffs"
+    valid_id = re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", identity)
+    if valid_id:
+        # A saved pre-upgrade record belongs only to the filename it names.
+        old_path = metadata / (identity + ".json")
+        try:
+            if json_object(json.loads(old_path.read_text())).get("task") == task.name:
+                return old_path
+        except (OSError, ValueError):
+            pass
+    key_input = f"{identity}\n{task.name}" if valid_id else task.name
+    result = subprocess.run(["git", "hash-object", "--stdin"], cwd=task.parent,
+                            input=key_input.encode("utf-8"), capture_output=True, check=True, timeout=15)
+    key = ("task-" if valid_id else "legacy-") + result.stdout.decode("ascii").strip()
+    return metadata / (key + ".json")
 
 
 def task_status(task: Path, text: str) -> str:
@@ -629,7 +639,7 @@ def task_status(task: Path, text: str) -> str:
     return task_header(text, "Status")
 
 
-def read_handoff(task: Path, path: Path | None = None) -> dict:
+def read_handoff(task: Path, path: Path | None = None, check_owner: bool = True) -> dict:
     path = path or handoff_path(task)
     if not path.is_file():
         return {}
@@ -644,6 +654,10 @@ def read_handoff(task: Path, path: Path | None = None) -> dict:
             or record.get("scope") not in ("repo", "workspace")
             or not isinstance(record.get("folder"), str) or record.get("task") != task.name):
         raise ValueError(f"invalid handoff record: {path}")
+    root = task.parent.parent.parent
+    scope = "workspace" if task.parent.parent.name == ".agent-workspace" else "repo"
+    if check_owner and (record["folder"] != str(root) or record["scope"] != scope):
+        raise ValueError(f"handoff folder or scope mismatch: {path}")
     return record
 
 
@@ -677,7 +691,7 @@ def save_handoff(task: Path, root: Path, scope: str, pause: bool = False, recove
     path = handoff_path(task)
     replace = False
     try:
-        record = read_handoff(task, path)
+        record = read_handoff(task, path, check_owner=not recover)
     except ValueError:
         if not recover:
             raise
@@ -692,7 +706,13 @@ def save_handoff(task: Path, root: Path, scope: str, pause: bool = False, recove
         atomic_handoff_write(path, json.dumps(record) + "\n", exclusive=not replace)
         record = read_handoff(task, path)
     if record.get("folder") != str(root) or record.get("scope") != scope:
-        raise ValueError("handoff folder moved; inspect the task before resuming")
+        if not recover:
+            raise ValueError("handoff folder moved; inspect the task before resuming")
+        record.update(folder=str(root), scope=scope)
+        if handoff_path(task) != path:
+            raise ValueError("task changed identity; select the current task")
+        atomic_handoff_write(path, json.dumps(record) + "\n")
+        record = read_handoff(task, path)
     if handoff_path(task) != path:
         raise ValueError("task changed identity; select the current task")
     if pause:
@@ -881,6 +901,10 @@ def handoff_main(args: list[str]) -> None:
         if notice:
             print(notice)
         return
+    if command == "metadata-key":
+        task = Path(name).resolve()
+        print(handoff_path(task).stem)
+        return
     if command in ("pause", "recover"):
         task = select_handoff_task(root, scope, name)
         print(handoff_display(task, save_handoff(task, root, scope, pause=True, recover=command == "recover")))
@@ -902,8 +926,6 @@ def handoff_main(args: list[str]) -> None:
                         print(f"Open: {owner.as_posix()}\nCheckpoint: {task.as_posix()}\nRecover: sh {script} pause {task.name}")
                     continue
                 if command == "list" or record["id"] == name:
-                    if command != "list" and (record.get("folder") != str(owner) or record.get("scope") != level):
-                        raise ValueError("handoff folder moved; inspect the task before resuming")
                     if command != "list" and level == "repo":
                         branch = git(owner, "symbolic-ref", "--short", "-q", "HEAD").strip() or "(detached)"
                         if task_header(task.read_text(), "Branch") != branch:

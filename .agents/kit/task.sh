@@ -47,7 +47,15 @@ handoff_key() {
   id=$(field "$1" Task-ID)
   case "$id" in
     *[!0-9a-f]*|'') ;;
-    *) if [ "${#id}" = 40 ] || [ "${#id}" = 64 ]; then printf '%s' "$id"; return; fi ;;
+    *) if [ "${#id}" = 40 ] || [ "${#id}" = 64 ]; then
+      if [ -f "$WORK/.handoffs/$id.json" ]; then
+        sh "$KIT_DIR/handoff.sh" metadata-key "$1"
+        return
+      fi
+      printf 'task-'
+      printf '%s\n%s' "$id" "${1##*/}" | git hash-object --stdin
+      return
+    fi ;;
   esac
   printf 'legacy-'
   printf '%s' "${1##*/}" | git hash-object --stdin

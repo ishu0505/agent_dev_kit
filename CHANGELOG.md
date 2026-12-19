@@ -16,7 +16,9 @@ Each entry says what changed and what a repo must do when it upgrades
   Recovery skips invalid records and supports explicit repair. Fixed-length
   metadata filenames support long task names, and normal continuation activates
   paused tasks. Malformed quota data cannot suppress existing docs checks. The
-  quota reader handles large tool output.
+  quota reader handles large tool output. Task filenames isolate copied task IDs,
+  and explicit recovery repairs stale folder or scope ownership. Previously saved
+  valid handoffs retain their resume IDs.
 - Workspace discovery distinguishes separate worktrees of the same repository.
 
 **Upgrade with `agent-kit upgrade`** (and workspace upgrade where used).

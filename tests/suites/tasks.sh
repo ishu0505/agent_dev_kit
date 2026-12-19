@@ -316,7 +316,7 @@ printf '%s' "$source_notice" | grep -q '/.agents/work/scope-test' &&
 (cd "$V" && sh .agents/kit/task.sh new "Other task" >/dev/null)
 other_pause=$(cd "$V" && sh .agents/kit/handoff.sh pause other-task)
 other_id=$(printf '%s\n' "$other_pause" | awk '/^Resume repo handoff / { print $4 }')
-scope_key=$(awk '/^Task-ID: / { print $2; exit }' "$V/.agents/work/scope-test.agentk.md")
+scope_key=$(cd "$V" && sh .agents/kit/handoff.sh metadata-key .agents/work/scope-test.agentk.md)
 for record in "$V/.agents/work/.handoffs/$scope_key.json"; do
   [ -f "$record" ] && printf '{' > "$record"
 done
@@ -341,6 +341,71 @@ repaired=$(cd "$V" && sh .agents/kit/handoff.sh recover scope-test)
 repair_id=$(printf '%s\n' "$repaired" | awk '/^Resume repo handoff / { print $4 }')
 [ -n "$repair_id" ] && (cd "$V" && sh .agents/kit/handoff.sh resume "$repair_id" | grep -q 'Resume repo handoff') &&
   ok "handoff: explicit recovery repairs an invalid record" || bad "handoff: explicit recovery repairs an invalid record" "$repaired"
+
+# Corrupt ownership without changing the opaque ID or task notes.
+scope_record=$(find "$V/.agents/work/.handoffs" -name '*.json' -exec grep -l 'scope-test.agentk.md' {} \;)
+cp "$V/.agents/work/scope-test.agentk.md" "$WORK/scope-notes"
+for field in scope folder; do
+  python3 - "$scope_record" "$field" <<'PYTHON'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+record = json.loads(path.read_text())
+record[sys.argv[2]] = "workspace" if sys.argv[2] == "scope" else "/moved/repo"
+path.write_text(json.dumps(record))
+PYTHON
+  invalid_list=$(cd "$V" && sh .agents/kit/handoff.sh list 2>&1)
+  if printf '%s' "$invalid_list" | grep -q 'recover scope-test.agentk.md' &&
+     ! printf '%s' "$invalid_list" | grep -q "Resume .* handoff $repair_id" &&
+     printf '%s' "$invalid_list" | grep -q "Resume repo handoff $other_id" &&
+     ! (cd "$V" && sh .agents/kit/handoff.sh resume "$repair_id" >/dev/null 2>&1) &&
+     (cd "$V" && sh .agents/kit/handoff.sh recover scope-test | grep -q "Resume repo handoff $repair_id") &&
+     (cd "$V" && sh .agents/kit/handoff.sh resume "$repair_id" | grep -q 'Resume repo handoff') &&
+     [ "$(git hash-object "$WORK/scope-notes")" = "$(git hash-object "$V/.agents/work/scope-test.agentk.md")" ]; then
+    ok "handoff: explicit recovery repairs $field ownership"
+  else
+    bad "handoff: explicit recovery repairs $field ownership" "$invalid_list"
+  fi
+done
+
+V=$(variant handoff-copied)
+(cd "$V" && sh .agents/kit/task.sh new alpha >/dev/null)
+cp "$V/.agents/work/alpha.agentk.md" "$V/.agents/work/beta.agentk.md"
+alpha_pause=$(cd "$V" && sh .agents/kit/handoff.sh pause alpha)
+alpha_id=$(printf '%s' "$alpha_pause" | awk '/^Resume repo handoff / {print $4}')
+copy_list=$(cd "$V" && sh .agents/kit/task.sh list)
+if printf '%s' "$copy_list" | grep -q "$(printf 'alpha\tpaused')" &&
+   printf '%s' "$copy_list" | grep -q "$(printf 'beta\tactive')" &&
+   (cd "$V" && sh .agents/kit/task.sh close beta >/dev/null && sh .agents/kit/handoff.sh resume "$alpha_id" | grep -q 'alpha.agentk.md'); then
+  ok "handoff: copied task cannot pause or close its original"
+else
+  bad "handoff: copied task cannot pause or close its original" "$copy_list"
+fi
+
+# Simulate a valid record written by the previous implementation.
+V=$(variant handoff-upgrade)
+(cd "$V" && sh .agents/kit/task.sh new alpha >/dev/null)
+alpha_pause=$(cd "$V" && sh .agents/kit/handoff.sh pause alpha)
+alpha_id=$(printf '%s' "$alpha_pause" | awk '/^Resume repo handoff / {print $4}')
+old_key=$(awk '/^Task-ID: / {print $2; exit}' "$V/.agents/work/alpha.agentk.md")
+new_key=$(cd "$V" && sh .agents/kit/handoff.sh metadata-key .agents/work/alpha.agentk.md)
+for extension in json paused; do
+  mv "$V/.agents/work/.handoffs/$new_key.$extension" "$V/.agents/work/.handoffs/$old_key.$extension"
+done
+cp "$V/.agents/work/alpha.agentk.md" "$V/.agents/work/beta.agentk.md"
+copy_list=$(cd "$V" && sh .agents/kit/task.sh list)
+beta_pause=$(cd "$V" && sh .agents/kit/handoff.sh pause beta)
+beta_id=$(printf '%s' "$beta_pause" | awk '/^Resume repo handoff / {print $4}')
+if [ -n "$beta_id" ] && [ "$alpha_id" != "$beta_id" ] &&
+   printf '%s' "$copy_list" | grep -q "$(printf 'alpha\tpaused')" &&
+   printf '%s' "$copy_list" | grep -q "$(printf 'beta\tactive')" &&
+   (cd "$V" && sh .agents/kit/task.sh close beta >/dev/null && sh .agents/kit/handoff.sh resume "$alpha_id" | grep -q 'alpha.agentk.md' &&
+    sh .agents/kit/handoff.sh activate "$alpha_id" >/dev/null && sh .agents/kit/task.sh close alpha >/dev/null) &&
+   [ ! -d "$V/.agents/work/.handoffs" ]; then
+  ok "handoff: previous-format record stays with its named task"
+else
+  bad "handoff: previous-format record stays with its named task" "$copy_list | $beta_pause"
+fi
 
 V=$(variant handoff-long)
 long_name=$(awk 'BEGIN { for (i=0; i<210; i++) printf "x" }')
