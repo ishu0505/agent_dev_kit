@@ -56,7 +56,7 @@ workspace_line() {  # "agent-kit <version> · level: workspace · ..."
   versions=$(printf '%s\n' "$kit_repos" | while IFS="$TAB" read -r alias path; do
     [ -n "$alias" ] && printf '%s %s, ' "$alias" "$(tr -d '\r\n' < "$path/.agents/kit/VERSION" 2>/dev/null)"
   done | sed 's/, $//')
-  echo "agent-kit ${version:-unknown} · level: workspace · map: WORKSPACE.agentk.md · repos with the kit: ${versions:-none}"
+  echo "agent-kit ${version:-unknown} · level: workspace · map: WORKSPACE.agentk.md · repos with the kit: ${versions:-none} · root: $ROOT"
 }
 banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hook
   setting=$(banner_setting)
@@ -87,6 +87,11 @@ session_lines() {
     break
   done
   reminder --baseline >/dev/null
+  if [ -d .agent-workspace/work ]; then
+    ws_tasks=$(sh .agent-workspace/kit/task.sh --workspace list 2>/dev/null)
+    [ -z "$ws_tasks" ] || echo "agent-kit workspace: open workspace tasks; run sh .agent-workspace/kit/handoff.sh list to find their checkpoints; use the handoff skill to activate a paused task before continuing."
+  fi
+  echo "agent-kit workspace: for cross-repo work that spans sessions, create a workspace task with sh .agent-workspace/kit/task.sh --workspace new <name>. Keep Next current."
   if [ -f GOALS.agentk.md ] && [ -f .agent-workspace/kit/ws-goals.sh ]; then
     gsum=$(sh .agent-workspace/kit/ws-goals.sh count 2>/dev/null)
     [ -n "$gsum" ] && echo "agent-kit workspace: $gsum (use the ws-goals skill)."

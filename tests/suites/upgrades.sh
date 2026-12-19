@@ -32,7 +32,7 @@ skill_is "$V" "our own step" && [ ! -d "$(incoming "$V")" ] && ok "edited skill 
 sh "$KIT2/install.sh" "$V" > "$WORK/edited2.log" 2>&1
 skill_is "$V" "our own step" && ! skill_is "$V" "a step added in a newer kit" && grep -q "a step added in a newer kit" "$(incoming "$V")/SKILL.md" &&
   grep -q "Merge the new kit version" "$WORK/edited2.log" && ok "edited skill kept; newer kit version waits in incoming" || bad "edited skill kept; newer kit version waits in incoming" "$(cat "$WORK/edited2.log")"
-[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|ws-goals|orca|orca-pod|orca-dig|pod-add|contract-map|organize-braindump|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
+[ ! -e "$V/.agents/skills/scaffold.kit-new" ] && [ -z "$(ls "$V/.agents/skills" | grep -v -E '^(docs-sync|learning-docs|lineage|scaffold|catch-up|wrap-up|explain-diff|explain-d-ez|explain-d-in|todo|handoff|ws-goals|orca|orca-pod|orca-dig|pod-add|contract-map|organize-braindump|arch-emulator|repo-md-sync|use-adkit|portfolio-update|force-learn|force-learn-deep|interrogate|blast-radius|formal-verify|correct|architect|refactor)$')" ] &&
   ok "incoming versions stay out of the skills folder" || bad "incoming versions stay out of the skills folder" "$(ls "$V/.agents/skills")"
 git_quiet -C "$V" add -A
 expect_pass "checks pass while an update waits in incoming" "$V"
@@ -137,3 +137,52 @@ else
     json_ok "$V/.claude/settings.json"
 fi && ok "own-mode upgrade with CRLF settings: left alone with a note, or the entry removed cleanly" ||
   bad "own-mode upgrade with CRLF settings: left alone with a note, or the entry removed cleanly" "$out $(cat "$V/.claude/settings.json")"
+
+# Explicit upgrade uses the selected source, keeps legacy notes, and is repeatable.
+V=$(variant explicit-upgrade)
+mkdir -p "$V/.agents/work"
+printf '# Legacy\nStatus: active\nBranch: main\n## Next\n- Keep me\n' > "$V/.agents/work/legacy.agentk.md"
+printf '0.26.0\r\n' > "$V/.agents/kit/VERSION"
+before=$(cksum < "$V/.agents/work/legacy.agentk.md")
+if sh "$KIT/upgrade.sh" repo "$V" > "$WORK/explicit.log" 2>&1 &&
+   sh "$KIT/upgrade.sh" repo "$V" >> "$WORK/explicit.log" 2>&1 &&
+   [ "$before" = "$(cksum < "$V/.agents/work/legacy.agentk.md")" ] &&
+   (cd "$V" && sh .agents/kit/handoff.sh pause legacy | grep -q 'Resume repo handoff'); then
+  ok "explicit upgrade preserves legacy notes and enables handoff"
+else
+  bad "explicit upgrade preserves legacy notes and enables handoff" "$(cat "$WORK/explicit.log")"
+fi
+printf '99.0.0\n' > "$V/.agents/kit/VERSION"
+before=$(cksum < "$V/.agents/kit/check.sh")
+if ! sh "$KIT/upgrade.sh" repo "$V" > "$WORK/downgrade.log" 2>&1 &&
+   [ "$before" = "$(cksum < "$V/.agents/kit/check.sh")" ] &&
+   [ "$(cat "$V/.agents/kit/VERSION")" = 99.0.0 ]; then
+  ok "explicit upgrade refuses a downgrade before writes"
+else
+  bad "explicit upgrade refuses a downgrade before writes" "$(cat "$WORK/downgrade.log")"
+fi
+
+# Linked settings can point at shared configurations outside the repository.
+mkdir -p "$WORK/shared-settings" "$WORK/symlink-settings"
+python3 - "$KIT/templates/config/claude-settings.json" "$WORK/shared-settings/settings.json" <<'PY'
+import json, pathlib, sys
+source, target = map(pathlib.Path, sys.argv[1:])
+settings = json.loads(source.read_text())
+settings['hooks'].pop('PostToolUse')
+target.write_text(json.dumps(settings, indent=2) + '\n')
+PY
+before=$(cksum < "$WORK/shared-settings/settings.json")
+ln -s "$WORK/shared-settings/settings.json" "$WORK/symlink-settings/settings.json" 2>/dev/null || true
+if [ -L "$WORK/symlink-settings/settings.json" ]; then
+  out=$(sh "$KIT/templates/kit/scope-warning.sh" --register-scope-hook "$WORK/symlink-settings/settings.json" "$KIT/templates/config/claude-settings.json" 2>&1)
+  [ -L "$WORK/symlink-settings/settings.json" ] && [ "$before" = "$(cksum < "$WORK/shared-settings/settings.json")" ] &&
+    printf '%s' "$out" | grep -q 'symlink' &&
+    ok "scope warning migration preserves symlinked settings" || bad "scope warning migration preserves symlinked settings" "$out"
+fi
+ln -s "$WORK/shared-settings" "$WORK/symlink-settings/linked-parent" 2>/dev/null || true
+if [ -L "$WORK/symlink-settings/linked-parent" ]; then
+  out=$(sh "$KIT/templates/kit/scope-warning.sh" --register-scope-hook "$WORK/symlink-settings/linked-parent/settings.json" "$KIT/templates/config/claude-settings.json" 2>&1)
+  [ "$before" = "$(cksum < "$WORK/shared-settings/settings.json")" ] &&
+    printf '%s' "$out" | grep -q 'symlink' &&
+    ok "scope warning migration preserves settings under linked directories" || bad "scope warning migration preserves settings under linked directories" "$out"
+fi

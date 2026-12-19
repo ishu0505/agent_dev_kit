@@ -1,12 +1,15 @@
 # Task: <title>
 
 Status: active
+Task-ID: <task-id>
 Branch: <branch>
 Started: <date>
 
 <!-- A fresh agent must be able to continue this task from this file alone.
-Keep it short and true: after each step, update Found, Decisions, Done and
-Next. Status is "active" or "paused". The wrap-up skill moves what stays true
+Keep Task-ID unchanged. After each step, update Found, Decisions, Done and
+Next. Status is "active" or "paused". The handoff command records a pause
+separately so it cannot overwrite these notes. Use the handoff skill to activate
+a paused task before continuing. The wrap-up skill moves what stays true
 into the maps and the decisions, then deletes this file. Never commit it. -->
 
 ## Goal

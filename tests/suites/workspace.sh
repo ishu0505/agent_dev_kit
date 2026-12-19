@@ -73,6 +73,8 @@ WS3="$WORK/ws3"; mkdir -p "$WS3"
 (cd "$WS3" && sh .agent-workspace/kit/workspace.sh add --worktree "$WS/front" > /dev/null 2>&1)
 [ -f "$WS3/front/.git" ] &&
   ok "workspace: add --worktree still creates a git worktree when requested" || bad "workspace: add --worktree still creates a git worktree when requested"
+linked_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/back")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
+[ -z "$linked_warning" ] && ok "scope warning accepts registered linked repo" || bad "scope warning accepts registered linked repo" "$linked_warning"
 (cd "$WS2" && sh .agent-workspace/kit/workspace.sh drop back > /dev/null)
 ! grep -q 'back=' "$WS2/.agent-workspace/workspace.conf" && [ -d "$WS/back/.git" ] &&
   ok "workspace: drop unlinks a repo without touching its folder on disk" || bad "workspace: drop unlinks a repo without touching its folder on disk"
@@ -161,3 +163,34 @@ out=$(echo "$ev" | sh "$WS/.agent-workspace/kit/ws-hook.sh" stop)
 out=$(cd "$WORK/norepo" && sh "$KIT/templates/workspace/workspace.sh" scan 2>&1)
 printf '%s' "$out" | grep -q 'fix: run' && ok "workspace: outside a workspace, scan names the fix" || bad "workspace: outside a workspace, scan names the fix" "$out"
 unset AGENT_KIT_STATE
+
+# Run the new source directly when the installed workspace scripts are old.
+printf '0.26.0\n' > "$WS/.agent-workspace/kit/VERSION"
+mkdir -p "$WS/.agent-workspace/work"
+printf '# Old task\nStatus: active\nBranch: (workspace)\n## Next\n- Keep notes\n' > "$WS/.agent-workspace/work/old.agentk.md"
+before=$(cksum < "$WS/.agent-workspace/work/old.agentk.md")
+if sh "$KIT/upgrade.sh" workspace "$WS" front > "$WORK/safe-workspace.log" 2>&1 &&
+   [ "$before" = "$(cksum < "$WS/.agent-workspace/work/old.agentk.md")" ] &&
+   (cd "$WS" && sh .agent-workspace/kit/handoff.sh pause old | grep -q 'Resume workspace handoff'); then
+  ok "explicit workspace upgrade preserves legacy notes and enables handoff"
+else
+  bad "explicit workspace upgrade preserves legacy notes and enables handoff" "$(cat "$WORK/safe-workspace.log")"
+fi
+
+external_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/back")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
+printf '%s' "$external_warning" | grep -q 'WARNING work outside session scope' &&
+  ok "scope warning detects unregistered external repo" || bad "scope warning detects unregistered external repo" "$external_warning"
+
+# An installed workspace command must hand off to the source before replacing itself.
+SOURCE="$WORK/alternate-kit"
+mkdir -p "$SOURCE"
+cp -R "$KIT/install.sh" "$KIT/VERSION" "$KIT/templates" "$SOURCE/"
+awk 'NR == 2 { for (i = 0; i < 1000; i++) print "# changed source offset" } { print }' \
+  "$KIT/templates/workspace/workspace.sh" > "$SOURCE/templates/workspace/workspace.sh"
+WS4="$WORK/ws4"; mkdir -p "$WS4"
+(cd "$WS4" && sh "$KIT/templates/workspace/workspace.sh" init > /dev/null 2>&1)
+printf '%s\n' "$SOURCE" > "$WS4/.agent-workspace/kit/kit-path"
+out=$(cd "$WS4" && sh .agent-workspace/kit/workspace.sh upgrade 2>&1)
+[ "$?" -eq 0 ] && printf '%s' "$out" | grep -q 'Repos:' &&
+  [ "$(cksum < "$WS4/.agent-workspace/kit/workspace.sh")" = "$(cksum < "$SOURCE/templates/workspace/workspace.sh")" ] &&
+  ok "workspace: installed upgrade delegates before replacing its running script" || bad "workspace: installed upgrade delegates before replacing its running script" "$out"

@@ -2,6 +2,22 @@
 #   . ./.agents/kit/lib.sh && load_conf
 # Installed by agent_dev_kit; do not edit here.
 
+# Refuse downgrades and unknown version formats before replacing kit files.
+check_upgrade_version() {
+  [ -f "$1" ] || return 0
+  awk -v old="$(tr -d '\r\n' < "$1")" -v new="$(tr -d '\r\n' < "$2")" 'BEGIN {
+    if (old !~ /^[0-9]+\.[0-9]+\.[0-9]+$/ || new !~ /^[0-9]+\.[0-9]+\.[0-9]+$/) exit 1
+    split(old, a, "."); split(new, b, ".")
+    for (i = 1; i <= 3; i++) {
+      if (a[i]+0 > b[i]+0) exit 1
+      if (a[i]+0 < b[i]+0) exit 0
+    }
+  }' || {
+    echo "agent-kit: cannot upgrade $1 from $(cat "$1") to $(cat "$2"); use a kit source at least as new" >&2
+    return 1
+  }
+}
+
 # load_conf [file]: read the KEY="value" lines of the config (default
 # .agents/agent-kit.conf) into shell variables. The file is read as text,
 # never run as shell code, so a value with $ or ` stays exactly as written.

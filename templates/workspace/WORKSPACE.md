@@ -41,6 +41,9 @@ consumer folder, and what must stay the same. Put each one in LINKS in
   every reply with one line: `agent-kit used: maps <maps read, or none> ·
   skills <skills run, or none> · tools <tool ×count, or none>`. When a kit
   hook gives you these lines, use its words.
+- For cross-repo work that spans sessions, open a task file with
+  `sh .agent-workspace/kit/task.sh --workspace new <name>` and keep its Next
+  section current. Use the handoff skill when pausing or resuming.
 - **Route first, lazy-load second**: before reading code for a task that may
   span repos, state which repos you will touch (and in what order) using
   `Task routing` and `System flow`. Read `Read first` maps **only** for those

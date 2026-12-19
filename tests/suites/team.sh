@@ -197,3 +197,20 @@ out=$(sh "$KIT/install.sh" "$F2" 2>&1)
 grep -q 'kit/pre-edit.sh' "$F2/.claude/settings.local.json" && [ "$(git -C "$F2" status --porcelain)" = " M CLAUDE.md" ] &&
   ok "beside upgrade: a CRLF agent-kit.conf keeps beside mode and the PreToolUse guard" ||
   bad "beside upgrade: a CRLF agent-kit.conf keeps beside mode and the PreToolUse guard" "$out $(git -C "$F2" status --porcelain)"
+
+# A team-owned local settings file must not be rewritten by the warning migration.
+F3="$TR/tracked-settings"; git clone -q "$TR/remote.git" "$F3" 2>/dev/null
+mkdir -p "$F3/.claude"
+python3 - "$KIT/templates/config/claude-settings.json" "$F3/.claude/settings.local.json" <<'PY'
+import json, pathlib, sys
+source, target = map(pathlib.Path, sys.argv[1:])
+settings = json.loads(source.read_text())
+settings['hooks'].pop('PostToolUse')
+target.write_text(json.dumps(settings, indent=2) + '\n')
+PY
+git_quiet -C "$F3" add -f .claude/settings.local.json; git_quiet -C "$F3" commit -m settings
+before=$(cksum < "$F3/.claude/settings.local.json")
+out=$(sh "$KIT/install.sh" --maps beside "$F3" 2>&1)
+[ "$before" = "$(cksum < "$F3/.claude/settings.local.json")" ] &&
+  printf '%s' "$out" | grep -q 'tracked.*settings.local.json' &&
+  ok "beside: scope warning migration preserves tracked local settings" || bad "beside: scope warning migration preserves tracked local settings" "$out"

@@ -3,6 +3,56 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.5
+
+- The scope-warning migration keeps tracked team settings and symlinked
+  configurations intact, with instructions for merging the hook manually.
+  The warning also recognizes home-directory shell destinations (`cd ~`, `cd`).
+  Installed workspace scripts now delegate upgrades to the kit source before
+  replacing themselves. For older installs, use the source `upgrade.sh` to
+  avoid an older running workspace script overwriting itself.
+- Upgrade with `agent-kit upgrade` or the explicit `upgrade.sh` command.
+
+## 0.26.4
+
+- Upgrade from a named kit checkout with `sh upgrade.sh repo <repo-root>` or
+  `sh upgrade.sh workspace <workspace-root> [repo-alias ... | --all]`.
+  The script prints the source version and target, preserves task notes and
+  handoff metadata, and refuses downgrades before a workspace batch writes.
+  A directly invoked source and the installed workspace's saved source take
+  precedence over an ambient kit path from another checkout. Workspace upgrades
+  must run from the workspace root. Session banners now
+  show the physical launch root and repo branch. A non-blocking Claude/Codex
+  PostToolUse hook warns about explicit destinations outside the launch scope,
+  including worktree paths, and workspace-linked repos are recognized. Codex
+  team-repo installations with global hooks can add the new `PostToolUse` entry
+  from the Codex hook template; global and team-owned settings stay intact.
+- Upgrade the kit source first, then use its `upgrade.sh` for older installs.
+
+## 0.26.3
+
+- Save short local task handoffs with `handoff.sh pause`, `list` and `resume`.
+  Repo tasks stay in their worktree; workspace tasks can use the same format
+  without a goal. The handoff skill prints the folder and resume prompt.
+- Codex checks the last reported quota at Stop. Claude Code and Antigravity can
+  feed their status-line quota JSON into `handoff.sh observe claude|agy`.
+  At 85% used (configurable with HANDOFF_THRESHOLD), a unique active task gets
+  a saved handoff. Manual pause works regardless of reported quota. Pause state
+  is saved separately from task notes, so a pause cannot overwrite newer notes.
+  Recovery skips invalid records and supports explicit repair. Fixed-length
+  metadata filenames support long task names, and normal continuation activates
+  paused tasks. Malformed quota data cannot suppress existing docs checks. The
+  quota reader handles large tool output. Task filenames isolate copied task IDs,
+  and explicit recovery repairs stale folder or scope ownership. Previously saved
+  valid handoffs retain their resume IDs.
+- Workspace discovery distinguishes separate worktrees of the same repository.
+
+**Upgrade with `agent-kit upgrade`** (and workspace upgrade where used).
+Existing task files and hooks remain compatible. To enable Claude Code or
+Antigravity quota observation, compose the status-line adapter with your
+existing status-line command as described in README. No global settings are
+rewritten by the installer. The local HTML task view remains T-014.
+
 ## 0.26.2
 
 - **The Stop hook no longer blocks while setup is not finished.** Until the
