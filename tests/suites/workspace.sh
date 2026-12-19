@@ -73,6 +73,8 @@ WS3="$WORK/ws3"; mkdir -p "$WS3"
 (cd "$WS3" && sh .agent-workspace/kit/workspace.sh add --worktree "$WS/front" > /dev/null 2>&1)
 [ -f "$WS3/front/.git" ] &&
   ok "workspace: add --worktree still creates a git worktree when requested" || bad "workspace: add --worktree still creates a git worktree when requested"
+linked_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/back")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
+[ -z "$linked_warning" ] && ok "scope warning accepts registered linked repo" || bad "scope warning accepts registered linked repo" "$linked_warning"
 (cd "$WS2" && sh .agent-workspace/kit/workspace.sh drop back > /dev/null)
 ! grep -q 'back=' "$WS2/.agent-workspace/workspace.conf" && [ -d "$WS/back/.git" ] &&
   ok "workspace: drop unlinks a repo without touching its folder on disk" || bad "workspace: drop unlinks a repo without touching its folder on disk"
@@ -175,8 +177,6 @@ else
   bad "explicit workspace upgrade preserves legacy notes and enables handoff" "$(cat "$WORK/safe-workspace.log")"
 fi
 
-linked_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/back")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
-[ -z "$linked_warning" ] && ok "scope warning accepts registered linked repo" || bad "scope warning accepts registered linked repo" "$linked_warning"
-external_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/front")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
+external_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/back")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
 printf '%s' "$external_warning" | grep -q 'WARNING work outside session scope' &&
   ok "scope warning detects unregistered external repo" || bad "scope warning detects unregistered external repo" "$external_warning"
