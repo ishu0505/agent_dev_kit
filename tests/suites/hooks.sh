@@ -46,7 +46,8 @@ LOGF="$(git -C "$V" rev-parse --absolute-git-dir)/agent-kit/sessions.log"
 rm -f "$LOGF"
 ver=$(cat "$KIT/VERSION")
 out=$(cd "$V" && printf '{"transcript_path":"/home/u/.claude/projects/x/s.jsonl"}' | sh .agents/kit/session-start.sh)
-printf '%s\n' "$out" | head -1 | grep -q "\"agent-kit $ver · repo: $(basename "$V") · level: repo · map: AGENTS.md (via CLAUDE.md) · root: $(git -C "$V" rev-parse --show-toplevel) · branch: main\"" &&
+branch=$(git -C "$V" symbolic-ref --short -q HEAD)
+printf '%s\n' "$out" | head -1 | grep -qF "\"agent-kit $ver · repo: $(basename "$V") · level: repo · map: AGENTS.md (via CLAUDE.md) · root: $(git -C "$V" rev-parse --show-toplevel) · branch: $branch\"" &&
   ok "session line: first, with the kit version, the level and the map" || bad "session line: first, with the kit version, the level and the map" "$out"
 (cd "$V" && printf '{"transcript_path":"C:\\\\Users\\\\u\\\\.codex\\\\sessions\\\\s.jsonl"}' | sh .agents/kit/session-start.sh >/dev/null)
 (cd "$V" && echo '{}' | sh .agents/kit/session-start.sh --agy >/dev/null)
