@@ -295,7 +295,12 @@ if [ "$MAPS" != beside ]; then
 fi
 # Merge the advisory hook into kit-managed settings without replacing other hooks.
 if [ "$MAPS" = beside ]; then
-  sh .agents/kit/scope-warning.sh --register-scope-hook .claude/settings.local.json "$T/config/claude-settings.json"
+  if tracked_any .claude/settings.local.json; then
+    grep -qs 'kit/scope-warning.sh' .claude/settings.local.json ||
+      note "tracked team file .claude/settings.local.json kept: ask the team to merge the PostToolUse hook from $T/config/claude-settings.json"
+  else
+    sh .agents/kit/scope-warning.sh --register-scope-hook .claude/settings.local.json "$T/config/claude-settings.json"
+  fi
 else
   sh .agents/kit/scope-warning.sh --register-scope-hook .claude/settings.json "$T/config/claude-settings.json"
   sh .agents/kit/scope-warning.sh --register-scope-hook .codex/hooks.json "$T/config/codex-hooks.json"

@@ -161,3 +161,28 @@ if ! sh "$KIT/upgrade.sh" repo "$V" > "$WORK/downgrade.log" 2>&1 &&
 else
   bad "explicit upgrade refuses a downgrade before writes" "$(cat "$WORK/downgrade.log")"
 fi
+
+# Linked settings can point at shared configurations outside the repository.
+mkdir -p "$WORK/shared-settings" "$WORK/symlink-settings"
+python3 - "$KIT/templates/config/claude-settings.json" "$WORK/shared-settings/settings.json" <<'PY'
+import json, pathlib, sys
+source, target = map(pathlib.Path, sys.argv[1:])
+settings = json.loads(source.read_text())
+settings['hooks'].pop('PostToolUse')
+target.write_text(json.dumps(settings, indent=2) + '\n')
+PY
+before=$(cksum < "$WORK/shared-settings/settings.json")
+ln -s "$WORK/shared-settings/settings.json" "$WORK/symlink-settings/settings.json" 2>/dev/null || true
+if [ -L "$WORK/symlink-settings/settings.json" ]; then
+  out=$(sh "$KIT/templates/kit/scope-warning.sh" --register-scope-hook "$WORK/symlink-settings/settings.json" "$KIT/templates/config/claude-settings.json" 2>&1)
+  [ -L "$WORK/symlink-settings/settings.json" ] && [ "$before" = "$(cksum < "$WORK/shared-settings/settings.json")" ] &&
+    printf '%s' "$out" | grep -q 'symlink' &&
+    ok "scope warning migration preserves symlinked settings" || bad "scope warning migration preserves symlinked settings" "$out"
+fi
+ln -s "$WORK/shared-settings" "$WORK/symlink-settings/linked-parent" 2>/dev/null || true
+if [ -L "$WORK/symlink-settings/linked-parent" ]; then
+  out=$(sh "$KIT/templates/kit/scope-warning.sh" --register-scope-hook "$WORK/symlink-settings/linked-parent/settings.json" "$KIT/templates/config/claude-settings.json" 2>&1)
+  [ "$before" = "$(cksum < "$WORK/shared-settings/settings.json")" ] &&
+    printf '%s' "$out" | grep -q 'symlink' &&
+    ok "scope warning migration preserves settings under linked directories" || bad "scope warning migration preserves settings under linked directories" "$out"
+fi

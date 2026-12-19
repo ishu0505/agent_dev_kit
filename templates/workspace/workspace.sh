@@ -925,6 +925,20 @@ if [ "$cmd" != init ] && [ "$cmd" != where ]; then
   fi
   cd "$root" || exit 1
 fi
+# Run upgrades from the source: copying over a shell script that is still
+# executing can corrupt its remaining input on some shells.
+case "$cmd" in
+  init|upgrade)
+    kit=$(kit_home); [ -n "$kit" ] || die "cannot find the agent kit" "set AGENT_KIT_HOME to the agent_dev_kit folder"
+    source_dir=$(cd "$kit/templates/workspace" && pwd -P) || exit 1
+    if [ "$source_dir" != "$(cd "$SELF_DIR" && pwd -P)" ]; then
+      . "$kit/templates/kit/lib.sh"
+      command -v check_upgrade_version >/dev/null 2>&1 || die "kit source is too old: $kit" "run upgrade.sh from the newer kit checkout"
+      check_upgrade_version .agent-workspace/kit/VERSION "$kit/VERSION" || exit 1
+      exec sh "$source_dir/workspace.sh" "$cmd" "$@"
+    fi
+    ;;
+esac
 case "$cmd" in
   init) cmd_init "$@" ;;
   add) cmd_add "$@" ;;

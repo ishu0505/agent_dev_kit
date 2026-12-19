@@ -180,3 +180,17 @@ fi
 external_warning=$(cd "$WS2" && printf '{"tool_input":{"workdir":"%s"}}' "$(native "$WS/back")" | sh .agent-workspace/kit/scope-warning.sh --scope-warning)
 printf '%s' "$external_warning" | grep -q 'WARNING work outside session scope' &&
   ok "scope warning detects unregistered external repo" || bad "scope warning detects unregistered external repo" "$external_warning"
+
+# An installed workspace command must hand off to the source before replacing itself.
+SOURCE="$WORK/alternate-kit"
+mkdir -p "$SOURCE"
+cp -R "$KIT/install.sh" "$KIT/VERSION" "$KIT/templates" "$SOURCE/"
+awk 'NR == 2 { for (i = 0; i < 1000; i++) print "# changed source offset" } { print }' \
+  "$KIT/templates/workspace/workspace.sh" > "$SOURCE/templates/workspace/workspace.sh"
+WS4="$WORK/ws4"; mkdir -p "$WS4"
+(cd "$WS4" && sh "$KIT/templates/workspace/workspace.sh" init > /dev/null 2>&1)
+printf '%s\n' "$SOURCE" > "$WS4/.agent-workspace/kit/kit-path"
+out=$(cd "$WS4" && sh .agent-workspace/kit/workspace.sh upgrade 2>&1)
+[ "$?" -eq 0 ] && printf '%s' "$out" | grep -q 'Repos:' &&
+  [ "$(cksum < "$WS4/.agent-workspace/kit/workspace.sh")" = "$(cksum < "$SOURCE/templates/workspace/workspace.sh")" ] &&
+  ok "workspace: installed upgrade delegates before replacing its running script" || bad "workspace: installed upgrade delegates before replacing its running script" "$out"

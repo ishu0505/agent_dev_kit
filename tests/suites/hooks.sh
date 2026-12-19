@@ -183,3 +183,8 @@ for command in 'touch ../outside-scope/new.txt' 'git -C nested status' 'echo dat
 done
 inside=$(cd "$V" && printf '{"tool_input":{"command":"echo cd ../outside-scope"}}' | sh .agents/kit/scope-warning.sh --scope-warning)
 [ -z "$inside" ] && ok "scope warning does not treat echo arguments as commands" || bad "scope warning does not treat echo arguments as commands" "$inside"
+for command in 'cd ~/Projects && git status' 'cd; git status'; do
+  warning=$(cd "$V" && printf '{"tool_input":{"command":"%s"}}' "$command" | sh .agents/kit/scope-warning.sh --scope-warning)
+  printf '%s' "$warning" | grep -q 'WARNING work outside session scope' &&
+    ok "scope warning detects $command" || bad "scope warning detects $command" "$warning"
+done

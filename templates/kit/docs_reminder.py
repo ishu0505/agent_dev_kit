@@ -977,20 +977,25 @@ def shell_scope_paths(command: str, cwd: Path) -> list[Path]:
     file_commands = {"touch", "mkdir", "rm", "mv", "cp", "ln", "tee", "truncate", "cat", "sed"}
     for word in words:
         if word in (";", "&&", "||", "|", "(", ")", "&"):
+            if program == previous == "cd":
+                cwd = Path.home().resolve()
+                paths.append(cwd)
             program = previous = ""
             continue
         if previous in (">", ">>") and word != "/dev/null":
-            paths.append((cwd / word).resolve())
+            paths.append((cwd / os.path.expanduser(word)).resolve())
         elif not program:
             program = Path(word).name
         elif (program == "cd" and previous == "cd") or (program == "git" and previous == "-C"):
-            destination = (cwd / word).resolve()
+            destination = (cwd / os.path.expanduser(word)).resolve()
             paths.append(destination)
             if program == "cd":
                 cwd = destination
         elif program in file_commands and not word.startswith("-") and ("/" in word or "\\" in word):
-            paths.append((cwd / word).resolve())
+            paths.append((cwd / os.path.expanduser(word)).resolve())
         previous = word
+    if program == previous == "cd":
+        paths.append(Path.home().resolve())
     return paths
 
 
@@ -1054,6 +1059,8 @@ def register_scope_hook(settings: Path, template: Path) -> None:
     entries = hooks.setdefault("PostToolUse", [])
     if entry in entries:
         return
+    if settings.resolve() != settings.absolute():
+        raise ValueError("settings resolve through a symlink; kept unchanged")
     entries.append(entry)
     atomic_handoff_write(settings, json.dumps(document, indent=2) + "\n")
 

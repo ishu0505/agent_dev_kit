@@ -3,6 +3,16 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.5
+
+- The scope-warning migration keeps tracked team settings and symlinked
+  configurations intact, with instructions for merging the hook manually.
+  The warning also recognizes home-directory shell destinations (`cd ~`, `cd`).
+  Installed workspace scripts now delegate upgrades to the kit source before
+  replacing themselves. For older installs, use the source `upgrade.sh` to
+  avoid an older running workspace script overwriting itself.
+- Upgrade with `agent-kit upgrade` or the explicit `upgrade.sh` command.
+
 ## 0.26.4
 
 - Upgrade from a named kit checkout with `sh upgrade.sh repo <repo-root>` or

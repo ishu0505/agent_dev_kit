@@ -265,6 +265,9 @@ unit gets its map, and `check.sh` stays green.
    (or name its repo aliases). The source version and target are printed and
    older sources cannot downgrade newer installations. Workspace commands use
    their recorded kit source unless invoked directly from another source checkout.
+   For older workspace installs, use the source `upgrade.sh`; if an older
+   installed workspace command exited mid-upgrade, rerun the source script to
+   finish updating the workspace and its repos.
    Claude and Codex also
    warn after tools target paths outside the session repo or registered workspace,
    including another worktree. The warning is advisory and does not prevent the tool.
@@ -548,6 +551,9 @@ supported quota reading; manual pause and the local list still work.
 If more than one task is active, explicitly pause the task you want to save.
 A handoff points to your task notes; the agent still needs to keep them current.
 The pause marker is separate from the task notes so concurrent progress stays intact.
+For legacy notes without a `Task-ID`, close the existing task with `task.sh close`
+before creating another task under the same name. If you manually delete and
+recreate the note, its filename alone cannot identify the replacement.
 
 ### How to measure whether it helps
 
