@@ -33,7 +33,7 @@ class SourceReader:
         path = PurePath(relative_path)
         if path.is_absolute() or not path.parts or ".." in path.parts:
             raise TutorError("Select a relative path inside the enrolled folder.")
-        if ".git" in path.parts:
+        if any(component.casefold() == ".git" for component in path.parts):
             raise TutorError("Git internals are outside the learning source reader.")
         directory = os.dup(self.descriptor)
         try:
@@ -43,8 +43,9 @@ class SourceReader:
                 directory = child
             file_descriptor = os.open(path.parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
             with os.fdopen(file_descriptor, "rb") as stream:
-                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                    raise TutorError("Select a regular text file.")
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise TutorError("Select a regular text file without hard links.")
                 data = stream.read(MAX_SOURCE_BYTES + 1)
             if len(data) > MAX_SOURCE_BYTES:
                 raise TutorError("This file exceeds the source limit. Select a smaller source.")

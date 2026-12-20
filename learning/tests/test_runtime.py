@@ -69,6 +69,36 @@ class AdmissionTests(Fixture):
             self.registry.resolve(self.root)
         self.assertEqual(entry.mode, "learn")
 
+    def test_case_alias_cannot_bypass_mode_or_registry_scope(self):
+        alias = self.root.with_name(self.root.name.upper())
+        if not alias.is_dir():
+            self.skipTest("Filesystem is case-sensitive")
+        nested = self.root / "child"
+        nested.mkdir()
+        entry = self.registry.enroll(self.root, "learn")
+        self.assertEqual(self.registry.resolve(alias), entry)
+        self.assertEqual(self.registry.resolve(alias / "child"), entry)
+        with self.assertRaises(TutorError):
+            self.registry.enroll(alias, "learn-repo")
+        with self.assertRaises(TutorError):
+            self.registry.enroll(alias / "child", "learn-repo")
+        with self.assertRaises(TutorError):
+            Registry(self.root / "uncreated-state").enroll(alias, "learn")
+        self.assertFalse((self.root / "uncreated-state").exists())
+        switched = self.registry.enroll(alias, "learn-repo", replace=True)
+        self.assertEqual(self.registry.resolve(self.root), switched)
+        self.registry.unenroll(self.root)
+        with self.assertRaises(TutorError):
+            self.registry.resolve(alias)
+
+    def test_stale_removed_root_can_be_unenrolled(self):
+        self.registry.enroll(self.root, "learn")
+        self.root.rmdir()
+        self.registry.unenroll(self.root)
+        self.root.mkdir()
+        with self.assertRaises(TutorError):
+            self.registry.resolve(self.root)
+
     def test_invalid_corrupt_and_replaced_enrollment_fail_closed(self):
         self.registry.enroll(self.root, "learn")
         self.root.rename(self.path / "old")
@@ -134,12 +164,15 @@ class SourceTests(Fixture):
         outside = self.path / "outside.txt"
         outside.write_text("external")
         (self.root / "link").symlink_to(outside)
+        os.link(outside, self.root / "hardlink")
         (self.root / "directory").symlink_to(self.path, target_is_directory=True)
         os.mkfifo(self.root / "pipe")
         (self.root / "large.txt").write_text("x" * 17000)
+        (self.root / ".git").mkdir()
+        (self.root / ".git/config").write_text("private")
         with SourceReader(entry) as reader:
             self.assertEqual(reader.read("example.txt"), "source")
-            for name in ("../outside.txt", str(outside), "link", "directory/outside.txt", "pipe", "large.txt", ".git/config", "directory"):
+            for name in ("../outside.txt", str(outside), "link", "hardlink", "directory/outside.txt", "pipe", "large.txt", ".git/config", ".GIT/config", ".GiT/config", "directory"):
                 with self.subTest(name=name), self.assertRaises(TutorError):
                     reader.read(name)
         self.assertEqual(file.read_text(), "source")

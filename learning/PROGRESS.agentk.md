@@ -14,7 +14,7 @@ Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 2 imp
 | Phase | Status | Acceptance evidence / PR |
 |---|---|---|
 | PR 1 — isolation contract and provider feasibility | Merged | [PR #37](https://github.com/ishu0505/agent_dev_kit/pull/37); [observed results](ISOLATION.agentk.md); sandbox probe and regression passed; 456 tests passed, no failures on 0.26.5; interrogate re-review found no new defects; formal-verify Step 0 found no production state machine to verify |
-| PR 2 — isolated runtime, tutor and assessments | Implementing | [Runtime and usage](RUNTIME.agentk.md); 15 targeted tests passed including 1,296 bounded mode traces and mutation check; provider API live credentials unavailable; normal install and upgrade isolation verified |
+| PR 2 — isolated runtime, tutor and assessments | Implementing | [Runtime and usage](RUNTIME.agentk.md); 17 targeted tests passed including 1,296 bounded mode traces and mutation check; interrogate found filesystem alias bypasses, fixed with physical directory identity and case-insensitive Git exclusion; provider API live credentials unavailable; normal install and upgrade isolation verified |
 | PR 3 — project and repo mastery workflows | Not started | Pending |
 | PR 4 — learning evidence and concept graph | Not started | Pending |
 | PR 5 — event-driven feedback, revisions and visuals | Not started | Pending |

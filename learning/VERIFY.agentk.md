@@ -8,15 +8,15 @@ Run `python3 -B -m unittest discover -s learning/tests -p 'test_mode_traces.py' 
 
 | Reference action | Real implementation |
 |---|---|
-| `enroll-learn`, `enroll-repo` | `Registry.enroll` with `replace=False`; explicit mode and absence check under lock |
+| `enroll-learn`, `enroll-repo` | `Registry.enroll` with `replace=False`; explicit mode and physical folder identity absence check under lock |
 | `switch-learn`, `switch-repo` | `Registry.enroll` with `replace=True`; existing record check under lock |
 | `remove` | `Registry.unenroll`; exact enrollment required under lock |
-| `launch` | `Registry.resolve`; selected ancestor, filesystem identity and frozen returned `Enrollment` |
+| `launch` | `Registry.resolve`; selected physical ancestor, filesystem identity and frozen returned `Enrollment` |
 
 The independent test oracle assumes one canonical folder and sequential trusted administrative actions. Atomic lock behavior and concurrent distinct enrollment are tested separately in `test_runtime.py`; the complete filesystem/OS state space and arbitrary interleavings are not modeled. Path boundary, no-tool API request shape, untrusted response admission and normal install isolation have direct tests there. No proof of semantic answer policy, external CLI isolation or third-party service behavior is implied.
 
 ## Mutation evidence
 
-Copied the module to a disposable temporary folder, changed the guard `if replace != (root in entries):` to `if False:`, and reran the checker on that copy. It returned exit 1 on trace `(enroll-learn, enroll-learn, enroll-learn, enroll-learn)` because the duplicate operation unexpectedly succeeded. The real code passed all traces. No product files were mutated.
+Copied the module to a disposable temporary folder, changed the guard `if replace != (selected is not None):` to `if False:`, and reran the checker on that copy. It returned exit 1 on trace `(enroll-learn, enroll-learn, enroll-learn, enroll-learn)` because the duplicate operation unexpectedly succeeded. The real code passed all traces. No product files were mutated.
 
 Formal-verify tool choice: no TLC/JVM or SMT verifier was available on the machine, and the repo has no such dependency. This finite exhaustive implementation check uses the standard library and real locked storage operations instead of a detached abstract proof. Its bound is explicit; rerun after changes to `tutor/enrollment.py` or the mode admission contract and repeat a disposable mutation. See the local verification handoff for the last checked commit.

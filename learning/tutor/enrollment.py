@@ -40,8 +40,47 @@ def contains(parent, child):
     return parent == child or parent in child.parents
 
 
+def directory_identity(path):
+    """Read the physical identity of a directory, including filesystem aliases."""
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISDIR(info.st_mode):
+        raise TutorError("An enrolled or registry path is not a directory.")
+    return info.st_dev, info.st_ino
+
+
+def ancestor_identities(path):
+    identities = set()
+    for ancestor in (path, *path.parents):
+        identity = directory_identity(ancestor)
+        if identity is not None:
+            identities.add(identity)
+    return identities
+
+
 def overlaps(first, second):
-    return contains(first, second) or contains(second, first)
+    if contains(first, second) or contains(second, first):
+        return True
+    # The registry may not exist yet; include all existing ancestors of each path.
+    return directory_identity(first) in ancestor_identities(second) or directory_identity(second) in ancestor_identities(first)
+
+
+def saved_identity(entry):
+    return entry.device, entry.inode
+
+
+def exact_entry(entries, root):
+    """Identify an enrollment by path or inode, rejecting ambiguous aliases."""
+    current = directory_identity(root)
+    matches = []
+    for entry in entries.values():
+        if entry.root == root or (current is not None and current in (saved_identity(entry), directory_identity(entry.root))):
+            matches.append(entry)
+    if len(matches) > 1:
+        raise TutorError("The learning registry has ambiguous folder aliases. Inspect it before changing enrollment.")
+    return matches[0] if matches else None
 
 
 class Registry:
@@ -101,10 +140,11 @@ class Registry:
             for key in ("device", "inode"):
                 if type(record[key]) is not int or record[key] < 0:
                     raise ValueError("Invalid root identity")
-            for existing in entries:
-                if overlaps(existing, root):
+            entry = Enrollment(root, record["mode"], record["device"], record["inode"])
+            for existing in entries.values():
+                if saved_identity(existing) == saved_identity(entry) or overlaps(existing.root, root):
                     raise ValueError("Overlapping learning enrollments")
-            entries[root] = Enrollment(root, record["mode"], record["device"], record["inode"])
+            entries[root] = entry
         return entries
 
     def _save(self, entries):
@@ -135,25 +175,36 @@ class Registry:
             raise TutorError("The registry must be outside the selected learning folder.")
         with self._locked(create=not replace):
             entries = self._load()
-            if replace != (root in entries):
+            selected = exact_entry(entries, root)
+            if replace != (selected is not None):
                 raise TutorError("Use enroll for a new folder or mode for an existing enrollment.")
-            for existing in entries:
-                if existing != root and overlaps(existing, root):
+            ancestors = ancestor_identities(root)
+            for existing in entries.values():
+                if existing == selected:
+                    continue
+                if overlaps(existing.root, root) or saved_identity(existing) in ancestors:
                     raise TutorError("An ancestor or descendant is already enrolled. Use that folder instead.")
-            identity = root.stat()
-            entry = Enrollment(root, mode, identity.st_dev, identity.st_ino)
+                if directory_identity(existing.root) != saved_identity(existing):
+                    raise TutorError("A different enrollment is stale. Remove it before enrolling another folder.")
+            identity = directory_identity(root)
+            if identity is None or identity not in ancestors:
+                raise TutorError("The selected folder changed during enrollment. Try again.")
+            entry = Enrollment(root, mode, *identity)
+            if selected is not None:
+                del entries[selected.root]
             entries[root] = entry
             self._save(entries)
             return entry
 
     def unenroll(self, folder):
         """Remove only the selected enrollment; existing sessions retain their mode."""
-        root = canonical_folder(folder)
+        root = Path(folder).expanduser().resolve()
         with self._locked():
             entries = self._load()
-            if root not in entries:
+            selected = exact_entry(entries, root)
+            if selected is None:
                 raise TutorError("Specify the exact enrolled folder to remove it.")
-            del entries[root]
+            del entries[selected.root]
             self._save(entries)
 
     def resolve(self, folder):
@@ -161,10 +212,16 @@ class Registry:
         root = canonical_folder(folder)
         with self._locked():
             entries = self._load()
+            ancestors = ancestor_identities(root)
+            matches = []
             for entry in entries.values():
-                if contains(entry.root, root):
-                    identity = entry.root.stat()
-                    if (identity.st_dev, identity.st_ino) != (entry.device, entry.inode):
+                current = directory_identity(entry.root)
+                if contains(entry.root, root) or saved_identity(entry) in ancestors or current in ancestors:
+                    if current != saved_identity(entry) or current not in ancestors:
                         raise TutorError("The enrolled folder was replaced. Re-enroll it explicitly.")
-                    return entry
+                    matches.append(entry)
+            if len(matches) == 1:
+                return matches[0]
+            if matches:
+                raise TutorError("The folder has ambiguous enrollments. Inspect the registry.")
         raise TutorError("This folder is not enrolled. Enroll it explicitly first.")
