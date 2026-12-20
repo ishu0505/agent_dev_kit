@@ -1,6 +1,6 @@
 # T-025 progress
 
-Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 2 awaiting human review. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
+Last updated: 2026-12-21. Owner: implementation session. Status: doing, PR 3 awaiting human review. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
 
 ## Verified progress
 
@@ -14,14 +14,14 @@ Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 2 awa
 | Phase | Status | Acceptance evidence / PR |
 |---|---|---|
 | PR 1 — isolation contract and provider feasibility | Merged | [PR #37](https://github.com/ishu0505/agent_dev_kit/pull/37); [observed results](ISOLATION.agentk.md); sandbox probe and regression passed; 456 tests passed, no failures on 0.26.5; interrogate re-review found no new defects; formal-verify Step 0 found no production state machine to verify |
-| PR 2 — isolated runtime, tutor and assessments | Awaiting human review | [PR #38](https://github.com/ishu0505/agent_dev_kit/pull/38); [runtime](RUNTIME.agentk.md), [verification](VERIFY.agentk.md); 456 kit tests and 17 tutor tests passed; 1,296 bounded mode traces with mutation check; interrogate found and fixed filesystem alias and Git-internals bypasses, re-review clean; live API credentials unavailable |
-| PR 3 — project and repo mastery workflows | Not started | Pending |
+| PR 2 — isolated runtime, tutor and assessments | Merged | [PR #38](https://github.com/ishu0505/agent_dev_kit/pull/38); [runtime](RUNTIME.agentk.md), [verification](VERIFY.agentk.md); 456 kit tests and 17 tutor tests passed; 1,296 bounded mode traces with mutation check; interrogate found and fixed filesystem alias and Git-internals bypasses, re-review clean; live API credentials unavailable |
+| PR 3 — project and repo mastery workflows | Awaiting human review | [Workflow design and usage](WORKFLOWS.agentk.md); live public reference fetch, citations, checkpoints and source freshness; 31 targeted tests and 1,552 bounded admission/checkpoint traces with two mutation checks; interrogate found citation line and stale MCQ defects, fixed with regressions; re-review found stale free-recall answers and NUL-byte paths, fixed with regressions that fail on the prior code |
 | PR 4 — learning evidence and concept graph | Not started | Pending |
 | PR 5 — event-driven feedback, revisions and visuals | Not started | Pending |
 
 ## Next action
 
-Wait for human review and merge of PR #38. Begin source-grounded `learn` and `learn-repo` workflows in PR 3 from merged main. Live provider pilot remains pending because no API credentials were available. The user requested five PRs, with interrogate and formal-verify reviews before the human merges each.
+PR 3 is awaiting human review on [PR #39](https://github.com/ishu0505/agent_dev_kit/pull/39): tests, interrogate (two rounds, all proven findings fixed) and the bounded trace checks pass. After human merge, begin learning evidence and concept graph in PR 4. Live provider pilot remains pending because no API credentials were available. The user requested five PRs, with interrogate and formal-verify reviews before the human merges each.
 
 ## Open decisions and blockers
 
@@ -45,3 +45,7 @@ At the start of each implementation session, read the [handoff](START-HERE.agent
 | 2026-12-20 | PR 1 merged; implemented opt-in managed tutor runtime, fixed endpoint text APIs, scoped reader and validated assessments; 15 tests and bounded admission mutation check passed | Interrogate and full-suite checks, then human review PR 2 |
 
 | 2026-12-20 | PR 2 reviews: case-insensitive folder/registry alias and `.GIT` bypass found, fixed and independently rechecked; source hard links denied; 456 kit tests, 17 tutor tests and guide/check passed | Human review and merge PR #38, then PR 3 |
+
+| 2026-12-20 | PR #38 merged; project and repo curriculum, public references, validated citation ranges, private resumable checkpoints and freshness implemented; 26 targeted tests and both mutation checks passed | Independent review and full suite, then human merge PR 3 |
+
+| 2026-12-21 | Interrogate re-review of PR 3 fixes: stale free-recall answers after a source change and NUL-byte source paths, both fixed with failing-first regressions; tutor tests close stdin for the normal hook; 456 kit tests, 31 tutor tests, 1,552 bounded traces and guide build passed | Human review and merge PR #39, then PR 4 |

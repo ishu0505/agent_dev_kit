@@ -137,7 +137,7 @@ class AdmissionTests(Fixture):
         env.update(HOME=str(self.path), AGENT_KIT_HOME=str(kit), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         subprocess.run(["git", "init", "-q", "--template=", str(self.root)], env=env, check=True)
         state = self.path / ".local/state/agent-kit-learning"
-        initial = subprocess.run(["sh", str(kit / "install.sh"), str(self.root)], env=env, capture_output=True, text=True, check=True)
+        initial = subprocess.run(["sh", str(kit / "install.sh"), str(self.root)], env=env, capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL)
         self.assertFalse(state.exists(), initial.stdout)
         with patch("tutor.cli.Path.home", return_value=self.path), patch("tutor.cli.sys.stdin.isatty", return_value=True), patch("tutor.cli.sys.stdout.isatty", return_value=True):
             with patch("builtins.input", side_effect=["YES"]):
@@ -148,12 +148,12 @@ class AdmissionTests(Fixture):
             with patch("tutor.cli.TextProvider", return_value=provider), patch("builtins.input", side_effect=["YES", "Learn queues", ":quit"]):
                 self.assertEqual(run(["start", str(self.root), "--provider", "anthropic", "--model", "test"]), 0)
             self.assertEqual(len(provider.calls), 1)
-        subprocess.run(["sh", str(kit / "install.sh"), str(self.root)], env=env, capture_output=True, text=True, check=True)
+        subprocess.run(["sh", str(kit / "install.sh"), str(self.root)], env=env, capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL)
         self.assertEqual((state / "enrollments.json").read_bytes(), before)
         self.assertFalse((self.root / "learning").exists())
         self.assertFalse((self.root / ".agents/skills/learn").exists())
         self.assertFalse((self.root / ".agents/skills/learn-repo").exists())
-        hook = subprocess.run(["sh", str(self.root / ".agents/kit/session-start.sh"), "--load"], cwd=self.root, env=env, capture_output=True, text=True)
+        hook = subprocess.run(["sh", str(self.root / ".agents/kit/session-start.sh"), "--load"], cwd=self.root, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         self.assertNotIn("agent-kit-learning", hook.stdout + hook.stderr)
         self.assertNotIn("learn-repo", hook.stdout + hook.stderr)
 
@@ -174,7 +174,9 @@ class SourceTests(Fixture):
         (self.root / ".git/config").write_text("private")
         with SourceReader(entry) as reader:
             self.assertEqual(reader.read("example.txt"), "source")
-            for name in ("../outside.txt", str(outside), "link", "hardlink", "directory/outside.txt", "pipe", "large.txt", ".git/config", ".GIT/config", ".GiT/config", "directory"):
+            with self.assertRaises(TutorError):
+                reader.read("example.txt", -2)
+            for name in ("../outside.txt", str(outside), "link", "hardlink", "directory/outside.txt", "pipe", "large.txt", ".git/config", ".GIT/config", ".GiT/config", "directory", "example\x00.txt"):
                 with self.subTest(name=name), self.assertRaises(TutorError):
                     reader.read(name)
         self.assertEqual(file.read_text(), "source")
