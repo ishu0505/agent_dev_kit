@@ -5,6 +5,7 @@ import json
 
 from .enrollment import TutorError
 from .evidence import build_event, check_freshness, memory_summary, source_snapshots, validate_concept_id
+from .graph import GraphConflict
 from .references import MAX_CONTEXT, MAX_DOWNLOAD, MAX_SOURCES, Reference, excerpt
 from .session import MAX_HISTORY_BYTES, MAX_TURN_BYTES, Turn, TutorSession, _validate_text
 
@@ -15,10 +16,11 @@ MAX_GOAL = 4096
 class Workflow:
     """Own curriculum, approved source snapshots and resumable conversation state."""
 
-    def __init__(self, entry, provider, evidence_store=None, graph_store=None):
+    def __init__(self, entry, provider, evidence_store=None, graph_store=None, checkpoint_store=None):
         self.session = TutorSession(entry, provider)
         self.evidence_store = evidence_store
         self.graph_store = graph_store
+        self.checkpoint_store = checkpoint_store
         self.events = []
         self.graph = {"concepts": {}, "chains": []}
         self.stale_event_ids = set()
@@ -55,15 +57,29 @@ class Workflow:
             data["learning_memory"] = memory_summary(self.events, self.stale_event_ids, self.graph)
         return data
 
+    def _merge_graph_safe(self, concepts, chains):
+        """Merge into the global concept graph, reloading cleanly if another repo updated it."""
+        for attempt in range(3):
+            try:
+                self.graph_store.merge(concepts, chains, self.session.enrollment)
+                self.graph = self.graph_store.load()
+                return
+            except GraphConflict:
+                if attempt == 2:
+                    raise
+                self.graph = self.graph_store.load()
+
     def _record_turn_memory(self, turn, record_submission=True):
         """Persist validated graph proposals and host-owned assessment evidence."""
+        if self.checkpoint_store is not None:
+            self.checkpoint_store.assert_current()
         if self.graph_store is not None and (turn.concepts or turn.chains):
-            self.graph_store.merge(turn.concepts, turn.chains, self.session.enrollment)
-            self.graph = self.graph_store.load()
+            self._merge_graph_safe(turn.concepts, turn.chains)
         submission = self.session.last_submission if record_submission else None
         if self.evidence_store is None or submission is None:
             return
-        combined_ids = list(dict.fromkeys([*submission["concept_ids"], *turn.concept_ids]))
+        feedback_ids = turn.concept_ids if turn.kind == "feedback" else ()
+        combined_ids = list(dict.fromkeys([*submission["concept_ids"], *feedback_ids]))
         event = build_event(
             kind=submission["kind"],
             outcome=submission["outcome"],
@@ -135,6 +151,8 @@ class Workflow:
             raise TutorError("Answer or skip the pending assessment first.")
         if self.completed >= len(self.milestones):
             raise TutorError("No remaining milestone. Ask the tutor to propose the next tasks.")
+        if self.checkpoint_store is not None:
+            self.checkpoint_store.assert_current()
         completed_task = self.milestones[self.completed]
         if self.evidence_store is not None:
             event = build_event(
@@ -229,7 +247,7 @@ class Workflow:
             }
             if pending.concept_ids:
                 pending_record["concept_ids"] = list(pending.concept_ids)
-        return {
+        data = {
             "goal": self.goal,
             "milestones": self.milestones,
             "completed": self.completed,
@@ -238,11 +256,18 @@ class Workflow:
             "history": self.session.history,
             "pending": pending_record,
         }
+        if self.session.last_recall is not None:
+            data["last_recall"] = {
+                "text": self.session.last_recall.text,
+                "concept_ids": list(self.session.last_recall.concept_ids),
+            }
+        return data
 
     def restore(self, data):
         """Restore validated local workflow state without using it as instructions."""
         try:
-            if not isinstance(data, dict) or set(data) != {"goal", "milestones", "completed", "references", "next_reference", "history", "pending"}:
+            required = {"goal", "milestones", "completed", "references", "next_reference", "history", "pending"}
+            if not isinstance(data, dict) or not required.issubset(data) or not set(data).issubset(required | {"last_recall"}):
                 raise ValueError("Invalid checkpoint")
             goal = data["goal"]
             if not isinstance(goal, str) or len(goal.encode("utf-8")) > MAX_GOAL:
@@ -257,7 +282,7 @@ class Workflow:
                 raise ValueError("Milestone too long")
             self.completed = completed
             self._restore_references(data["references"], data["next_reference"])
-            self._restore_history(data["history"], data["pending"])
+            self._restore_history(data["history"], data["pending"], data.get("last_recall"))
         except (KeyError, TypeError, ValueError, UnicodeError) as error:
             raise TutorError("The learning checkpoint is invalid. Inspect it before resuming.") from error
 
@@ -275,7 +300,7 @@ class Workflow:
         self.references = references
         self.next_reference = next_reference
 
-    def _restore_history(self, history, pending):
+    def _restore_history(self, history, pending, last_recall=None):
         if not isinstance(history, list) or len(history) % 2 or len(json.dumps(history, ensure_ascii=False).encode("utf-8")) > MAX_HISTORY_BYTES + MAX_TURN_BYTES + 1024:
             raise ValueError("Invalid history")
         for index, message in enumerate(history):
@@ -284,6 +309,18 @@ class Workflow:
                 raise ValueError("Invalid message")
         self.session.history = history
         self.session.pending = None
+        self.session.last_recall = None
+        if last_recall is not None:
+            if not isinstance(last_recall, dict) or set(last_recall) != {"text", "concept_ids"}:
+                raise ValueError("Invalid last_recall")
+            raw_ids = last_recall["concept_ids"]
+            if not isinstance(raw_ids, list) or len(raw_ids) > 8:
+                raise ValueError("Invalid last_recall concept_ids")
+            self.session.last_recall = Turn(
+                "recall",
+                _validate_text(last_recall["text"]),
+                concept_ids=tuple(validate_concept_id(cid) for cid in raw_ids),
+            )
         if pending is None:
             return
         if not isinstance(pending, dict) or not set(pending).issubset({"text", "choices", "answer_index", "citations", "concept_ids"}) or not {"text", "choices", "answer_index", "citations"}.issubset(pending):

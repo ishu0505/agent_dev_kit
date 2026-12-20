@@ -38,6 +38,15 @@ class CheckpointStore:
             self.revision, workflow = self._read()
             return workflow
 
+    def assert_current(self):
+        """Verify no other session advanced this checkpoint before committing companion stores."""
+        if self.revision is None:
+            raise CheckpointError("Load the learning checkpoint before saving it.")
+        with self.registry._locked():
+            current, _ = self._read()
+            if current != self.revision:
+                raise CheckpointConflict("Another session saved this workflow. Exit and resume to avoid losing progress.")
+
     def save(self, workflow):
         if self.revision is None:
             raise CheckpointError("Load the learning checkpoint before saving it.")
