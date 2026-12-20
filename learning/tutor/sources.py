@@ -34,7 +34,7 @@ class SourceReader:
         if type(limit) is not int or not 1 <= limit <= MAX_FILE_BYTES:
             raise TutorError("Invalid source size limit.")
         path = PurePath(relative_path)
-        if path.is_absolute() or not path.parts or ".." in path.parts:
+        if "\x00" in relative_path or path.is_absolute() or not path.parts or ".." in path.parts:
             raise TutorError("Select a relative path inside the enrolled folder.")
         if any(component.casefold() == ".git" for component in path.parts):
             raise TutorError("Git internals are outside the learning source reader.")

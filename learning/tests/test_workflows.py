@@ -160,6 +160,31 @@ class WorkflowTests(Fixture):
         self.assertEqual(saved["history"], [])
         self.assertEqual(saved["references"], [])
 
+    def test_cli_discards_free_recall_answer_after_source_change(self):
+        (self.root / "worker.py").write_text("RETRIES = 3\n")
+        state = self.path / ".local/state/agent-kit-learning"
+        provider = ScriptedProvider([
+            '{"kind":"probe","text":"What do you know about retries?"}',
+            '{"kind":"recall","text":"Explain the configured limit in your own words.","citations":[{"source":"S1","line":1}]}',
+        ])
+        provider.name = "anthropic"
+        inputs = iter(["YES", "Understand retries", ":read worker.py", "YES", "It retries three times", ":quit"])
+        def human_input(_prompt):
+            value = next(inputs)
+            if value == "It retries three times":
+                (self.root / "worker.py").write_text("RETRIES = 5\n")
+            return value
+        with mock.patch("tutor.cli.Path.home", return_value=self.path), mock.patch("tutor.cli.sys.stdin.isatty", return_value=True), mock.patch("tutor.cli.sys.stdout.isatty", return_value=True):
+            with mock.patch("builtins.input", side_effect=["YES"]):
+                run(["enroll", "learn-repo", str(self.root)])
+            with mock.patch("tutor.cli.TextProvider", return_value=provider), mock.patch("builtins.input", side_effect=human_input):
+                self.assertEqual(run(["start", str(self.root), "--provider", "anthropic", "--model", "test"]), 0)
+        self.assertEqual(len(provider.calls), 2)
+        registry = Registry(state)
+        saved = CheckpointStore(registry, registry.resolve(self.root)).load()
+        self.assertEqual(saved["history"], [])
+        self.assertEqual(saved["references"], [])
+
     def test_adapted_curriculum_preserves_completed_tasks(self):
         entry = self.registry.enroll(self.root, "learn")
         provider = ScriptedProvider([
