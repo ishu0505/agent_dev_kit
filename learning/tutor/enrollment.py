@@ -178,6 +178,16 @@ class Registry:
             self._save(entries)
             return entry
 
+    def lookup_exact(self, folder):
+        """Find an exact enrolled folder even if its directory was removed from disk."""
+        root = Path(folder).expanduser().resolve()
+        with self._locked():
+            entries = self._load()
+            selected = exact_entry(entries, root)
+            if selected is None:
+                raise TutorError("Specify the exact enrolled folder.")
+            return selected
+
     def unenroll(self, folder):
         """Remove only the selected enrollment; existing sessions retain their mode."""
         root = Path(folder).expanduser().resolve()

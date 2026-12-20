@@ -9,6 +9,10 @@ from pathlib import Path
 from .enrollment_errors import TutorError
 
 
+def _reject_constant(value):
+    raise ValueError(f"Non-JSON constant: {value}")
+
+
 def read_json(path, limit, default):
     """Read a regular JSON file without following a symlink."""
     try:
@@ -23,7 +27,7 @@ def read_json(path, limit, default):
     if len(data) > limit:
         raise TutorError("Learning state exceeds its size limit. Inspect it manually.")
     try:
-        return json.loads(data)
+        return json.loads(data, parse_constant=_reject_constant)
     except (ValueError, UnicodeError) as error:
         raise TutorError("Learning state is invalid. Inspect it before launching.") from error
 

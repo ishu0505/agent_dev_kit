@@ -10,12 +10,16 @@ Optional human-operated tutor. Normal kit installation, hooks, skills and worksp
 | `tutor/references.py` | Source snapshots, bounded public HTTPS fetch with pinned public addresses |
 | `tutor/workflow.py` | Curriculum, source catalog, freshness and resumable learning state |
 | `tutor/checkpoint.py` | Enrollment-scoped checkpoint revisions and compare-and-swap saves |
-| `tutor/storage.py` | Bounded private JSON state with atomic replacement |
+| `tutor/evidence.py` | Traceable per-enrollment evidence ledger, freshness checks and derived mastery |
+| `tutor/graph.py` | Centralized personal cross-project concept graph and joint-premise chains |
+| `tutor/data_ops.py` | Opt-in redacted JSON export and explicit enrollment/orphan/graph deletion |
+| `tutor/storage.py` | Bounded private JSON state with atomic replacement and strict JSON parsing |
 | `tutor/provider.py` | Fixed-endpoint model APIs, no tools, no executable responses |
 | `tutor/session.py` | Adaptive prompt, validated teaching/assessment responses and private MCQ key |
-| `tutor/cli.py` | Human enrollment, mode, start and explicit source selection |
-| `tests/` | Offline capability, admission and learning protocol tests |
-| `VERIFY.agentk.md` | Bounded admission verification and mutation evidence |
+| `tutor/cli.py` | Human enrollment, mode, start, `--state-dir`, evidence/graph/export/delete commands |
+| `tests/` | Offline capability, admission, workflow, evidence/graph and trace tests |
+| `VERIFY.agentk.md` | Bounded admission, checkpoint, evidence and concept-graph verification |
+| `EVIDENCE.agentk.md` | Evidence ledger, personal concept graph, freshness, export and deletion |
 | `WORKFLOWS.agentk.md` | Project and repository workflows, source citations, checkpoint scope |
 | `RUNTIME.agentk.md` | User commands, security scope, provider usage and verification |
 | `START-HERE.agentk.md` | Task handoff and planning links |
@@ -29,6 +33,7 @@ Optional human-operated tutor. Normal kit installation, hooks, skills and worksp
 - The model has text-only network access through a host request. Do not expose shell, file-write, delegation, arbitrary network or mode-change callbacks.
 - Only human input to the terminal loop can select sources; model output is validated data and never interpreted as a command.
 - Enrollment state is external to project roots. Mode and root identity are pinned at launch. Deny corrupt policy, overlap and unsupported runtime paths.
-- Checkpoints are scoped to the physical enrollment identifier and immutable admission mode; no lost updates across concurrent sessions. Only human commands attach or remove references and complete milestones.
+- Checkpoints, evidence ledgers and the centralized concept graph use locked compare-and-swap revisions and atomic replacement; no lost updates across concurrent sessions. Only human commands attach or remove references, complete milestones, export or delete data.
+- Presence in the personal concept graph is coverage only, never proof of mastery; host-owned assessment evidence and local source freshness drive derived status.
 - Keep MCQ answers private, validate response kinds and distinguish instructional behavior from technical capability isolation.
 - Use Python 3.9+ standard library only within this optional application. Run `python3 -B -m unittest discover -s learning/tests -v` from the kit root.
