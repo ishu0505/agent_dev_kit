@@ -13,7 +13,7 @@ Last updated: 2026-12-20. Owner: unassigned. Status: doing, PR 1 awaiting review
 
 | Phase | Status | Acceptance evidence / PR |
 |---|---|---|
-| PR 1 — isolation contract and provider feasibility | Awaiting review | [Observed results and proposed contract](ISOLATION.agentk.md); `sh learning/probe-codex-sandbox.sh` passed; Claude tool-free initialization observed |
+| PR 1 — isolation contract and provider feasibility | Awaiting review | [Observed results and proposed contract](ISOLATION.agentk.md); `sh learning/probe-codex-sandbox.sh` passed; Claude tool-free initialization observed; interrogate found inherited Git context bug, fixed and regression passed |
 | PR 2 — isolated runtime, tutor and assessments | Not started | Pending |
 | PR 3 — project and repo mastery workflows | Not started | Pending |
 | PR 4 — learning evidence and concept graph | Not started | Pending |

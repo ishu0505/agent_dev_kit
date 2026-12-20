@@ -11,12 +11,21 @@ if ! command -v codex >/dev/null 2>&1; then
     exit 1
 fi
 
+# Git hooks and callers may supply a repository or index outside the fixture.
+local_git_variables=$(git rev-parse --local-env-vars)
+for variable in $local_git_variables; do
+    unset "$variable"
+done
+GIT_CONFIG_GLOBAL=/dev/null
+GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' 0
 mkdir -p "$fixture/project" "$fixture/other"
 printf '%s\n' original > "$fixture/project/source.txt"
 printf '%s\n' separate > "$fixture/other/source.txt"
-git -C "$fixture/project" init -q
+git -C "$fixture/project" init -q --template=
 ln -s "$fixture/other/source.txt" "$fixture/project/linked.txt"
 
 codex --version
