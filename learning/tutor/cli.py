@@ -125,10 +125,14 @@ def chat(entry, provider, registry):
             if text == ":quit":
                 return
             try:
+                had_pending = workflow.session.pending is not None
                 changed = workflow.revalidate(sources)
                 if changed:
                     checkpoint.save(workflow)
                     print("Source changed; previous reasoning cleared. Reattach: " + terminal_text(", ".join(changed)))
+                    if had_pending:
+                        print("The pending assessment is no longer current. Re-enter your next request.")
+                        continue
                 command, _, parameters = text.partition(" ")
                 if command in (":read", ":url", ":compare"):
                     attach_sources(command, parameters, workflow, sources, provider, checkpoint)

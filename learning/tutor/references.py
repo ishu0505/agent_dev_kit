@@ -73,7 +73,14 @@ class Reference:
 
 def excerpt(text, first_line=1, last_line=None):
     """Select a bounded range; implicit ranges are explicitly truncated by line."""
-    lines = text.splitlines()
+    raw_lines = text.split("\n")
+    lines = []
+    for index, line in enumerate(raw_lines):
+        if index < len(raw_lines) - 1 and line.endswith("\r"):
+            line = line[:-1]
+        lines.append(line)
+    if lines and lines[-1] == "":
+        lines.pop()
     if type(first_line) is not int or first_line < 1 or first_line > len(lines):
         raise TutorError("The requested first line is outside the source.")
     if last_line is not None and (type(last_line) is not int or last_line < first_line or last_line > len(lines)):

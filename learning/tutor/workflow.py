@@ -100,7 +100,7 @@ class Workflow:
             try:
                 source = reader.read(reference.locator, limit=MAX_DOWNLOAD)
                 digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
-                if digest == reference.origin_digest:
+                if digest == reference.origin_digest and excerpt(source, reference.first_line, reference.last_line) == reference.text:
                     continue
             except TutorError:
                 pass  # Previous approval cannot authorize changed or inaccessible content.

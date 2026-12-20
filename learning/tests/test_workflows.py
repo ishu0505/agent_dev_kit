@@ -1,5 +1,6 @@
 """Source-grounded project and repository workflows, persistence and public fetch."""
 
+import hashlib
 import json
 import socket
 import sys
@@ -12,7 +13,7 @@ from test_runtime import Fixture, ScriptedProvider
 from tutor.checkpoint import CheckpointConflict, CheckpointStore
 from tutor.cli import run
 from tutor.enrollment import Registry, TutorError
-from tutor.references import MAX_DOWNLOAD, excerpt, fetch_public_text, public_addresses, public_url
+from tutor.references import MAX_DOWNLOAD, PinnedHTTPSConnection, excerpt, fetch_public_text, public_addresses, public_url
 from tutor.sources import SourceReader
 from tutor.workflow import Workflow
 
@@ -133,6 +134,63 @@ class WorkflowTests(Fixture):
         self.assertEqual(checkpoint["references"][0]["locator"], "https://example.com/rfc")
         self.assertFalse(any(self.root.iterdir()))
 
+    def test_cli_discards_answer_to_assessment_invalidated_by_source_change(self):
+        (self.root / "worker.py").write_text("RETRIES = 3\n")
+        state = self.path / ".local/state/agent-kit-learning"
+        provider = ScriptedProvider([
+            '{"kind":"probe","text":"What do you know about retries?"}',
+            '{"kind":"mcq","text":"What is the configured limit?","choices":["3","5"],"answer_index":0,"citations":[{"source":"S1","line":1}]}',
+        ])
+        provider.name = "anthropic"
+        inputs = iter(["YES", "Understand retries", ":read worker.py", "YES", "1", ":quit"])
+        def human_input(_prompt):
+            value = next(inputs)
+            if value == "1":
+                (self.root / "worker.py").write_text("RETRIES = 5\n")
+            return value
+        with mock.patch("tutor.cli.Path.home", return_value=self.path), mock.patch("tutor.cli.sys.stdin.isatty", return_value=True), mock.patch("tutor.cli.sys.stdout.isatty", return_value=True):
+            with mock.patch("builtins.input", side_effect=["YES"]):
+                run(["enroll", "learn-repo", str(self.root)])
+            with mock.patch("tutor.cli.TextProvider", return_value=provider), mock.patch("builtins.input", side_effect=human_input):
+                self.assertEqual(run(["start", str(self.root), "--provider", "anthropic", "--model", "test"]), 0)
+        self.assertEqual(len(provider.calls), 2)
+        registry = Registry(state)
+        saved = CheckpointStore(registry, registry.resolve(self.root)).load()
+        self.assertIsNone(saved["pending"])
+        self.assertEqual(saved["history"], [])
+        self.assertEqual(saved["references"], [])
+
+    def test_adapted_curriculum_preserves_completed_tasks(self):
+        entry = self.registry.enroll(self.root, "learn")
+        provider = ScriptedProvider([
+            '{"kind":"plan","text":"First design","milestones":["UDP","Header"]}',
+            '{"kind":"plan","text":"Fill a gap","milestones":["Byte order","Header"]}',
+        ])
+        workflow = Workflow(entry, provider)
+        workflow.ask("Build DNS")
+        workflow.advance()
+        workflow.ask("I am confused about binary fields")
+        self.assertEqual(workflow.milestones, ["UDP", "Byte order", "Header"])
+        self.assertEqual(workflow.completed, 1)
+
+    def test_local_snapshot_line_numbers_and_restore_crosscheck(self):
+        path = self.root / "code.py"
+        path.write_bytes('x = "a\u2028b\v\f"\r\nretry = 3\r\n'.encode())
+        entry = self.registry.enroll(self.root, "learn-repo")
+        workflow = Workflow(entry, ScriptedProvider(['{"kind":"probe","text":"What is a retry?"}']))
+        workflow.ask("Understand retries")
+        with SourceReader(entry) as reader:
+            source = reader.read("code.py")
+            reference = workflow.attach_many([("local", "code.py", source, 2, 2)])[0]
+            self.assertEqual(reference.context()["lines"], ["2: retry = 3"])
+            data = workflow.record()
+            data["references"][0]["text"] = "retry = 99"
+            data["references"][0]["digest"] = hashlib.sha256(b"retry = 99").hexdigest()
+            restored = Workflow(entry, ScriptedProvider([]))
+            restored.restore(data)
+            self.assertEqual(restored.revalidate(reader), ["code.py"])
+            self.assertEqual(restored.references, {})
+
     def test_legacy_registry_identifier_stable_and_corrupt_checkpoint_fails(self):
         entry = self.registry.enroll(self.root, "learn")
         legacy = entry.record()
@@ -203,6 +261,20 @@ class ExternalTests(Fixture):
             fetch_public_text("https://example.com", lambda *_: connection, lambda _: ["8.8.8.8"])
         self.assertEqual(len(connection.requests), 1)
         self.assertTrue(connection.closed)
+
+    def test_dns_mixed_answer_is_denied_and_connection_pins_public_ip(self):
+        mixed = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 443)) for address in ("8.8.8.8", "127.0.0.1")]
+        with mock.patch("socket.getaddrinfo", return_value=mixed), self.assertRaises(TutorError):
+            public_addresses("example.com")
+        connection = PinnedHTTPSConnection("example.com", ["8.8.8.8"])
+        raw = mock.Mock()
+        wrapped = mock.Mock()
+        with mock.patch("socket.create_connection", return_value=raw) as dial, mock.patch.object(connection._context, "wrap_socket", return_value=wrapped) as tls:
+            connection.connect()
+            dial.assert_called_once_with(("8.8.8.8", 443), 15)
+            tls.assert_called_once_with(raw, server_hostname="example.com")
+            self.assertIs(connection.sock, wrapped)
+        connection.close()
 
     def test_github_source_text_and_html_extraction_and_bounded_data(self):
         self.assertEqual(public_url("https://github.com/owner/repo"), ("https://api.github.com/repos/owner/repo/readme", True))
