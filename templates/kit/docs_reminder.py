@@ -38,9 +38,15 @@ error lets the stop through. Installed by agent_dev_kit; do not edit here.
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
+import os
+import tempfile
+import uuid
+from datetime import datetime
 import posixpath
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -331,7 +337,7 @@ def task_item(repo: Path, config: dict[str, str], changes: dict[str, str], remin
         head = task.read_text(errors="replace").replace("\r\n", "\n")
         status = re.search(r"^Status:[ \t]*(\S+)", head, re.M)
         task_branch = re.search(r"^Branch:[ \t]*(.+?)[ \t]*$", head, re.M)
-        if not status or status.group(1) != "active":
+        if not status or task_status(task, head) != "active":
             continue
         if branch and task_branch and task_branch.group(1) != branch:
             continue
@@ -577,16 +583,508 @@ def agy_may_continue(repo: Path, event: dict, reason: str) -> bool:
     return agy_state_may_continue((repo / git_dir / "agent-kit" / "state").resolve(), event, reason)
 
 
+def handoff_tasks(root: Path, scope: str, active_only: bool = False) -> list[Path]:
+    """List task files in their owning scope."""
+    config = read_config(root) if scope == "repo" else {}
+    suffix = config.get("DOC_SUFFIX", ".agentk.md") or ".md"
+    work = root / (".agents/work" if scope == "repo" else ".agent-workspace/work")
+    branch = "(workspace)"
+    if scope == "repo":
+        branch = git(root, "symbolic-ref", "--short", "-q", "HEAD").strip() or "(detached)"
+    tasks = []
+    for task in sorted(work.glob("*" + suffix)):
+        if not task.is_file() or task.is_symlink():
+            continue
+        text = task.read_text(errors="replace")
+        if active_only and (task_status(task, text) != "active" or task_header(text, "Branch") != branch):
+            continue
+        tasks.append(task)
+    return tasks
+
+
+def task_header(text: str, name: str) -> str:
+    """Read a metadata field above the first section."""
+    for line in text.splitlines():
+        if line.startswith("## "):
+            break
+        if line.startswith(name + ": "):
+            return line.split(": ", 1)[1]
+    return ""
+
+
+def handoff_path(task: Path, text: str | None = None) -> Path:
+    if text is None:
+        text = task.read_text(errors="replace")
+    identity = task_header(text, "Task-ID")
+    metadata = task.parent / ".handoffs"
+    valid_id = re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", identity)
+    key_input = f"{identity}\n{task.name}" if valid_id else task.name
+    result = subprocess.run(["git", "hash-object", "--stdin"], cwd=task.parent,
+                            input=key_input.encode("utf-8"), capture_output=True, check=True, timeout=15)
+    key = ("task-" if valid_id else "legacy-") + result.stdout.decode("ascii").strip()
+    path = metadata / (key + ".json")
+    if path.exists():
+        return path
+
+    if valid_id:
+        # A saved pre-upgrade record belongs only to the filename it names.
+        old_path = metadata / (identity + ".json")
+        if old_path.is_file():
+            try:
+                recorded_task = json_object(json.loads(old_path.read_text())).get("task")
+            except (OSError, ValueError):
+                recorded_task = None
+            if recorded_task == task.name:
+                return old_path
+            if not isinstance(recorded_task, str) or not recorded_task:
+                # A corrupted older record has no filename to disambiguate copies.
+                owner = task.parent.parent.parent
+                scope = "workspace" if task.parent.parent.name == ".agent-workspace" else "repo"
+                matches = [candidate for candidate in handoff_tasks(owner, scope)
+                           if task_header(candidate.read_text(errors="replace"), "Task-ID") == identity]
+                if matches == [task]:
+                    return old_path
+    return path
+
+
+def task_status(task: Path, text: str) -> str:
+    """Pause metadata must not rewrite concurrently edited task notes."""
+    if handoff_path(task, text).with_suffix(".paused").is_file():
+        return "paused"
+    return task_header(text, "Status")
+
+
+def read_handoff(task: Path, path: Path | None = None, check_owner: bool = True) -> dict:
+    path = path or handoff_path(task)
+    if not path.is_file():
+        return {}
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise ValueError(f"invalid handoff record: {path}") from error
+    if not isinstance(record, dict):
+        raise ValueError(f"invalid handoff record: {path}")
+    identity = record.get("id")
+    if (not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{32}", identity)
+            or record.get("scope") not in ("repo", "workspace")
+            or not isinstance(record.get("folder"), str) or record.get("task") != task.name):
+        raise ValueError(f"invalid handoff record: {path}")
+    root = task.parent.parent.parent
+    scope = "workspace" if task.parent.parent.name == ".agent-workspace" else "repo"
+    if check_owner and (record["folder"] != str(root) or record["scope"] != scope):
+        raise ValueError(f"handoff folder or scope mismatch: {path}")
+    return record
+
+
+def atomic_handoff_write(path: Path, text: str, exclusive: bool = False) -> bool:
+    """Publish a complete file; the first concurrent creator wins."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if path.exists():
+            os.chmod(temporary, path.stat().st_mode & 0o777)
+        if exclusive:
+            os.link(temporary, path)
+        else:
+            os.replace(temporary, path)
+    except FileExistsError:
+        if exclusive:
+            return False
+        raise
+    finally:
+        temporary.unlink(missing_ok=True)
+    return True
+
+
+def save_handoff(task: Path, root: Path, scope: str, pause: bool = False, recover: bool = False) -> dict:
+    """Save an opaque resume ID and a pointer to the task, without copying its content."""
+    path = handoff_path(task)
+    replace = False
+    try:
+        record = read_handoff(task, path, check_owner=not recover)
+    except ValueError:
+        if not recover:
+            raise
+        record = {}
+        replace = True
+    if not record:
+        resume_id = uuid.uuid5(uuid.NAMESPACE_OID, path.stem).hex if replace else uuid.uuid4().hex
+        record = {"id": resume_id, "task": task.name, "scope": scope,
+                  "folder": str(root), "created_at": int(time.time())}
+        if handoff_path(task) != path:
+            raise ValueError("task changed identity; select the current task")
+        atomic_handoff_write(path, json.dumps(record) + "\n", exclusive=not replace)
+        record = read_handoff(task, path)
+    if record.get("folder") != str(root) or record.get("scope") != scope:
+        if not recover:
+            raise ValueError("handoff folder moved; inspect the task before resuming")
+        record.update(folder=str(root), scope=scope)
+        if handoff_path(task) != path:
+            raise ValueError("task changed identity; select the current task")
+        atomic_handoff_write(path, json.dumps(record) + "\n")
+        record = read_handoff(task, path)
+    if handoff_path(task) != path:
+        raise ValueError("task changed identity; select the current task")
+    if pause:
+        atomic_handoff_write(path.with_suffix(".paused"), "", exclusive=True)
+        if handoff_path(task) != path:
+            raise ValueError("task changed identity; select the current task")
+    return record
+
+
+def handoff_display(task: Path, record: dict) -> str:
+    folder = task.parent.parent.parent
+    scope = record["scope"]
+    text = task.read_text(errors="replace")
+    if read_handoff(task, handoff_path(task, text)).get("id") != record["id"]:
+        raise ValueError("task changed identity; select the current task")
+    return (f'Open: {folder.as_posix()}\nResume {scope} handoff {record["id"]}\n'
+            f'Task: {task.as_posix()} ({task_status(task, text)}, {task_header(text, "Branch")})\n'
+            f'Last task update: {time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(task.stat().st_mtime))}')
+
+
+def handoff_sources(root: Path, scope: str) -> list[tuple[Path, str]]:
+    sources = [(root, scope)]
+    if scope == "workspace":
+        run = subprocess.run(["sh", str(root / ".agent-workspace/kit/workspace.sh"), "repos", "--paths"],
+                             cwd=root, capture_output=True, text=True, timeout=15, check=True)
+        for line in run.stdout.splitlines():
+            columns = line.split("\t")
+            if len(columns) == 3 and columns[2] == "kit":
+                sources.append(((root / columns[1]).resolve(), "repo"))
+    return sources
+
+
+def select_handoff_task(root: Path, scope: str, name: str = "") -> Path:
+    tasks = handoff_tasks(root, scope)
+    if name:
+        config = read_config(root) if scope == "repo" else {}
+        suffix = config.get("DOC_SUFFIX", ".agentk.md") or ".md"
+        tasks = [task for task in tasks if task.name in (name, name + suffix)]
+    else:
+        tasks = [task for task in tasks if task_status(task, task.read_text()) == "active"]
+    if len(tasks) != 1:
+        raise ValueError("select one task by file name; run handoff.sh list or task.sh list")
+    return tasks[0]
+
+
+def json_object(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def quota_windows(event: dict, provider: str) -> list[tuple[float, str, float]]:
+    """Normalize percentage readings and absolute reset times."""
+    windows = []
+    if provider == "claude":
+        for name in ("five_hour", "seven_day"):
+            item = json_object(json_object(event.get("rate_limits")).get(name))
+            windows.append((item.get("used_percentage"), name, item.get("resets_at")))
+    elif provider == "codex":
+        for name in ("primary", "secondary"):
+            item = json_object(event.get(name))
+            if item.get("window_minutes") not in (300, 10080):
+                continue
+            windows.append((item.get("used_percent"), str(item["window_minutes"]), item.get("resets_at")))
+    elif provider == "agy":
+        model = str(json_object(event.get("model")).get("id", "")).lower()
+        for name, value in json_object(event.get("quota")).items():
+            item = json_object(value)
+            family = name.split("-")[0]
+            if family not in model or item.get("disabled"):
+                continue
+            fraction = item.get("remaining_fraction")
+            if not isinstance(fraction, (float, int)):
+                continue
+            reset_time = item.get("reset_time")
+            if not isinstance(reset_time, str):
+                continue
+            try:
+                reset = datetime.fromisoformat(reset_time.replace("Z", "+00:00")).timestamp()
+            except (OverflowError, OSError, ValueError):
+                continue
+            windows.append(((1 - fraction) * 100, name, reset))
+    return [(used, name, reset) for used, name, reset in windows
+            if isinstance(used, (int, float)) and 0 <= used <= 100
+            and isinstance(reset, (int, float)) and time.time() < reset < float("inf")]
+
+
+def observe_handoff(root: Path, scope: str, event: dict, provider: str, show_existing: bool = False) -> str:
+    """Save once for a low quota window when one active task can be identified."""
+    config_path = ".agents/agent-kit.conf" if scope == "repo" else ".agent-workspace/workspace.conf"
+    threshold = float(read_config_file(root / config_path).get("HANDOFF_THRESHOLD", "85"))
+    if not 1 <= threshold <= 100:
+        raise ValueError("set HANDOFF_THRESHOLD to a number from 1 to 100")
+    low = [(used, name, reset) for used, name, reset in quota_windows(event, provider) if used >= threshold - 1e-8]
+    if not low:
+        return ""
+    candidates = [(task, owner, level) for owner, level in handoff_sources(root, scope)
+                  for task in handoff_tasks(owner, level, active_only=True)]
+    if len(candidates) != 1:
+        if candidates:
+            return "agent-kit: quota low; multiple active tasks. Save the desired task with handoff.sh pause <name>."
+        return ""
+    task, owner, level = candidates[0]
+    record = save_handoff(task, owner, level)
+    first = False
+    for _, name, reset in low:
+        window = hashlib.sha256(f"{provider}:{name}:{int(reset)}".encode()).hexdigest()
+        path = handoff_path(task)
+        marker = path.with_name(f"{path.stem}.{record['id']}.{window}.seen")
+        if not marker.exists() and atomic_handoff_write(marker, "", exclusive=True):
+            first = True
+    if not first and not show_existing:
+        return ""
+    return "agent-kit: quota handoff saved.\n" + handoff_display(task, record)
+
+
+def recent_json_lines(stream):
+    """Read complete JSON lines backwards, skipping oversized lines in bounded memory."""
+    block_size = 65536
+    limit = 262144
+    position = stream.seek(0, 2)
+    tail = b""
+    oversized = False
+    while position:
+        start = max(0, position - block_size)
+        stream.seek(start)
+        parts = stream.read(position - start).split(b"\n")
+        for part in reversed(parts[1:]):
+            if not oversized and len(part) + len(tail) <= limit:
+                yield part + tail
+            tail = b""
+            oversized = False
+        if len(parts[0]) + len(tail) <= limit and not oversized:
+            tail = parts[0] + tail
+        else:
+            tail = b""
+            oversized = True
+        position = start
+    if not oversized:
+        yield tail
+
+
+def codex_quota(event: dict) -> dict:
+    """Read the most recent complete quota record in the current session."""
+    path = event.get("transcript_path")
+    if not path or not Path(path).is_file():
+        return {}
+    with open(path, "rb") as stream:
+        for line in recent_json_lines(stream):
+            if b'"token_count"' not in line:
+                continue
+            try:
+                decoded = json.loads(line)
+            except (ValueError, UnicodeError):
+                continue
+            if not isinstance(decoded, dict):
+                continue
+            payload = decoded.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            if payload.get("type") == "token_count":
+                limits = payload.get("rate_limits")
+                return limits if isinstance(limits, dict) else {}
+    return {}
+
+
+def handoff_main(args: list[str]) -> None:
+    """Manual handoff commands and opt-in status-line input."""
+    root = Path(__file__).resolve().parents[2]
+    scope = "workspace" if (root / ".agent-workspace/kit").is_dir() and Path(__file__).parent.parent.name == ".agent-workspace" else "repo"
+    command = args[0] if args else ""
+    name = args[1] if len(args) > 1 else ""
+    if command == "observe" and name in ("claude", "agy"):
+        event = json_object(json.load(sys.stdin))
+        launch = json_object(event.get("workspace")).get("project_dir") or event.get("cwd")
+        if launch and (not isinstance(launch, str) or not Path(launch).is_absolute()):
+            return
+        root = Path(launch).resolve() if launch else Path.cwd().resolve()
+        if not root.is_dir():
+            return
+        scope = "workspace" if (root / ".agent-workspace/kit/VERSION").is_file() else "repo"
+        if scope == "repo":
+            if not (root / ".agents/kit/VERSION").is_file():
+                root = repo_root(str(root))
+            if not (root / ".agents/kit/VERSION").is_file():
+                return
+        notice = observe_handoff(root, scope, event, name, show_existing=True)
+        if notice:
+            print(notice)
+        return
+    if command == "metadata-key":
+        task = Path(name).resolve()
+        print(handoff_path(task).stem)
+        return
+    if command in ("pause", "recover"):
+        task = select_handoff_task(root, scope, name)
+        print(handoff_display(task, save_handoff(task, root, scope, pause=True, recover=command == "recover")))
+        return
+    if command in ("list", "resume", "activate"):
+        sources = handoff_sources(root, scope) if command == "list" else [(root, scope)]
+        for owner, level in sources:
+            for task in handoff_tasks(owner, level):
+                try:
+                    path = handoff_path(task)
+                    record = read_handoff(task, path)
+                except (OSError, ValueError) as error:
+                    script = ".agents/kit/handoff.sh" if level == "repo" else ".agent-workspace/kit/handoff.sh"
+                    print(f"handoff: {error}; in {owner.as_posix()} run sh {script} recover {task.name}", file=sys.stderr)
+                    continue
+                if not record:
+                    if command == "list":
+                        script = ".agents/kit/handoff.sh" if level == "repo" else ".agent-workspace/kit/handoff.sh"
+                        print(f"Open: {owner.as_posix()}\nCheckpoint: {task.as_posix()}\nRecover: sh {script} pause {task.name}")
+                    continue
+                if command == "list" or record["id"] == name:
+                    if command != "list" and level == "repo":
+                        branch = git(owner, "symbolic-ref", "--short", "-q", "HEAD").strip() or "(detached)"
+                        if task_header(task.read_text(), "Branch") != branch:
+                            raise ValueError("handoff belongs to another branch; switch to the recorded branch first")
+                    if command == "activate":
+                        if handoff_path(task) != path:
+                            raise ValueError("task changed identity; select the current task")
+                        path.with_suffix(".paused").unlink(missing_ok=True)
+                    try:
+                        print(handoff_display(task, record))
+                    except (OSError, ValueError) as error:
+                        if command != "list":
+                            raise
+                        print(f"handoff: {error}; rerun handoff.sh list", file=sys.stderr)
+                    if command != "list":
+                        return
+        if command == "list":
+            return
+        raise ValueError("handoff ID not found in this scope; run handoff.sh list")
+    raise ValueError("usage: handoff.sh pause [task-name] | list | recover <task-name> | resume <id> | activate <id> | observe claude|agy")
+
+
+def shell_scope_paths(command: str, cwd: Path) -> list[Path]:
+    """Extract explicit shell destinations without executing the command."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>")
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return []
+    paths = []
+    program = ""
+    previous = ""
+    file_commands = {"touch", "mkdir", "rm", "mv", "cp", "ln", "tee", "truncate", "cat", "sed"}
+    for word in words:
+        if word in (";", "&&", "||", "|", "(", ")", "&"):
+            if program == previous == "cd":
+                cwd = Path.home().resolve()
+                paths.append(cwd)
+            program = previous = ""
+            continue
+        if previous in (">", ">>") and word != "/dev/null":
+            paths.append((cwd / os.path.expanduser(word)).resolve())
+        elif not program:
+            program = Path(word).name
+        elif (program == "cd" and previous == "cd") or (program == "git" and previous == "-C"):
+            destination = (cwd / os.path.expanduser(word)).resolve()
+            paths.append(destination)
+            if program == "cd":
+                cwd = destination
+        elif program in file_commands and not word.startswith("-") and ("/" in word or "\\" in word):
+            paths.append((cwd / os.path.expanduser(word)).resolve())
+        previous = word
+    if program == previous == "cd":
+        paths.append(Path.home().resolve())
+    return paths
+
+
+def scope_warning(root: Path, event: dict) -> str:
+    """Warn about explicit tool destinations outside the launch scope."""
+    allowed = [root]
+    workspace = Path(__file__).parent.parent.name == ".agent-workspace"
+    if workspace:
+        config = read_config_file(root / ".agent-workspace/workspace.conf")
+        for token in config.get("REPOS", "").split():
+            allowed.append((root / token.split("=", 1)[-1]).resolve())
+    inputs = json_object(event.get("tool_input"))
+    cwd = Path(event.get("cwd") or root).resolve()
+    destinations = [cwd]
+    workdir = inputs.get("workdir") or inputs.get("cwd")
+    if isinstance(workdir, str) and workdir:
+        cwd = (cwd / workdir).resolve()
+        destinations.append(cwd)
+    for key in ("file_path", "notebook_path", "TargetFile", "path"):
+        value = inputs.get(key)
+        if isinstance(value, str) and value:
+            destinations.append((cwd / value).resolve())
+    command = inputs.get("command") or inputs.get("cmd") or inputs.get("CommandLine")
+    if isinstance(command, str):
+        destinations.extend(shell_scope_paths(command, cwd))
+    for key in ("patch", "input", "command"):
+        value = inputs.get(key)
+        if isinstance(value, str):
+            for match in re.finditer(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$", value, re.M):
+                destinations.append((cwd / match.group(1)).resolve())
+    outside = []
+    for path in destinations:
+        if path == Path(os.devnull):
+            continue
+        inside = any(path == folder or folder in path.parents for folder in allowed)
+        if inside and not workspace:
+            for parent in (path, *path.parents):
+                if parent == root:
+                    break
+                if (parent / ".git").exists():
+                    inside = False
+                    break
+        if not inside and path not in outside:
+            outside.append(path)
+    if not outside:
+        return ""
+    return (f"agent-kit: WARNING work outside session scope {root}: "
+            + ", ".join(str(path) for path in outside)
+            + ". Verify this is the intended repo/workspace before continuing.")
+
+
+def register_scope_hook(settings: Path, template: Path) -> None:
+    """Merge just the warning hook into an existing kit-managed configuration."""
+    if not settings.is_file():
+        return
+    document = json.loads(settings.read_text())
+    hooks = document.get("hooks", {})
+    if not any("kit/" in json.dumps(item) for item in hooks.get("SessionStart", [])):
+        return
+    entry = json.loads(template.read_text())["hooks"]["PostToolUse"][0]
+    entries = hooks.setdefault("PostToolUse", [])
+    if entry in entries:
+        return
+    if settings.resolve() != settings.absolute():
+        raise ValueError("settings resolve through a symlink; kept unchanged")
+    entries.append(entry)
+    atomic_handoff_write(settings, json.dumps(document, indent=2) + "\n")
+
+
 def main(argv: list[str]) -> None:
     raw = sys.stdin.read()
     event = json.loads(raw) if raw.strip() else {}
     baseline = "--baseline" in argv
+    quota_notice = ""
+    if not baseline and "--agy" not in argv and str(event.get("model", "")).startswith(("gpt-", "o3", "o4")):
+        try:
+            target = option(argv, "--workspace") or option(argv, "--repo") or str(repo_root(event.get("cwd") or "."))
+            level = "workspace" if "--workspace" in argv else "repo"
+            quota_notice = observe_handoff(Path(target).resolve(), level, codex_quota(event), "codex")
+        except Exception as error:  # Optional quota observation must not suppress the docs checks.
+            quota_notice = f"agent-kit: quota handoff could not be saved: {error}; run handoff.sh list"
     agy = "--agy" in argv
     if agy:
         event = agy_event(event)
         if event["termination"] not in (None, "model_stop") and not baseline:
             return  # an error or the step limit ended the turn: never push it on
     if event.get("stop_hook_active") and not baseline:
+        if quota_notice:
+            print(json.dumps({"systemMessage": quota_notice}))
         return
     workspace = option(argv, "--workspace")
     if workspace:  # a multi-repo workspace: --workspace <root> --repos <dir>...
@@ -602,6 +1100,7 @@ def main(argv: list[str]) -> None:
         reason, _, notice = run_repo(repo, event, baseline)
         if agy and not baseline and not agy_may_continue(repo, event, reason):
             return
+    notice = "\n".join(part for part in (notice, quota_notice) if part)
     if reason and agy:
         print(json.dumps({"decision": "continue", "reason": reason}))
     elif reason:  # a notice marked shown this turn rides along with the block
@@ -614,6 +1113,28 @@ def main(argv: list[str]) -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--scope-warning"]:
+        try:
+            warning = scope_warning(Path(__file__).resolve().parents[2], json_object(json.load(sys.stdin)))
+            if warning:
+                print(json.dumps({"systemMessage": warning, "hookSpecificOutput": {
+                    "hookEventName": "PostToolUse", "additionalContext": warning}}))
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            pass
+        sys.exit(0)
+    if sys.argv[1:2] == ["--register-scope-hook"]:
+        try:
+            register_scope_hook(Path(sys.argv[2]), Path(sys.argv[3]))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
+            print(f"agent-kit: merge scope warning hook from {sys.argv[3]} into {sys.argv[2]}: {error}", file=sys.stderr)
+        sys.exit(0)
+    if sys.argv[1:2] == ["--handoff"]:
+        try:
+            handoff_main(sys.argv[2:])
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"handoff: {error}", file=sys.stderr)
+            sys.exit(1)
+        sys.exit(0)
     try:
         main(sys.argv[1:])
     except Exception:  # noqa: BLE001 - a broken hook must never block the agent

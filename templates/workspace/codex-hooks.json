@@ -20,6 +20,17 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'd=$(pwd -P); while [ ! -f \"$d/.agent-workspace/kit/scope-warning.sh\" ] && [ \"$d\" != / ] && [ \"$d\" != . ]; do d=$(dirname \"$d\"); done; [ -f \"$d/.agent-workspace/kit/scope-warning.sh\" ] && exec sh \"$d/.agent-workspace/kit/scope-warning.sh\" --scope-warning; exit 0'"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

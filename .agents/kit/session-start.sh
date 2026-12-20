@@ -50,7 +50,7 @@ tasks=$(sh .agents/kit/task.sh list 2>/dev/null | awk -F '\t' '
   NR <= 3 { printf "%s%s (%s, branch %s%s)", sep, $1, $2, $3, ($4 == "" ? "" : ", next: " $4); sep = "; " }
   END { if (NR > 3) printf "; and %d more", NR - 3 }')
 [ -n "$tasks" ] &&
-  echo "agent-kit: open task file(s) in .agents/work/: $tasks. Ask the user once whether to continue one; if yes, read its file first and work from it."
+  echo "agent-kit: open task file(s) in .agents/work/: $tasks. Ask the user once whether to continue one; if yes, read its file first and work from it. For a paused task, use handoff.sh list and the handoff skill to activate its ID before continuing."
 todos=$(sh .agents/kit/todo.sh count 2>/dev/null)
 [ -n "$todos" ] &&
   echo "agent-kit: $todos. Mention it once; list them only when the user asks (the todo skill)."
