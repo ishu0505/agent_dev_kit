@@ -24,4 +24,4 @@ Paste this into an agent working in the agent-dev-kit repo (a normal development
 | [Reference](REFERENCE.agentk.md) | LearnHarness checkout, pinned commit and upstream source paths |
 | [Root todo](../TODO.agentk.md#t-025-build-opt-in-learning-mode-and-repository-mastery-tutor) | T-025 task status |
 
-The upstream checkout is separate from agent-dev-kit and is for research only. Its path and revision are in the reference document. The current direction authorizes planning and investigation; specific implementation decisions still need human review.
+The upstream checkout is separate from agent-dev-kit and is for research only. Its path and revision are in the reference document. PR 1 was merged. Each subsequent PR implements the approved phase, runs both reviews and awaits human merge; clarify unresolved design choices before proceeding.

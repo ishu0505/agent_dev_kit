@@ -132,8 +132,10 @@ class AdmissionTests(Fixture):
 
     def test_human_cli_flow_and_ordinary_install_isolation(self):
         kit = Path(__file__).resolve().parents[2]
-        env = {**os.environ, "HOME": str(self.path), "AGENT_KIT_HOME": str(kit)}
-        subprocess.run(["git", "init", "-q", str(self.root)], env=env, check=True)
+        local_git_variables = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True).split()
+        env = {key: value for key, value in os.environ.items() if key not in local_git_variables}
+        env.update(HOME=str(self.path), AGENT_KIT_HOME=str(kit), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        subprocess.run(["git", "init", "-q", "--template=", str(self.root)], env=env, check=True)
         state = self.path / ".local/state/agent-kit-learning"
         initial = subprocess.run(["sh", str(kit / "install.sh"), str(self.root)], env=env, capture_output=True, text=True, check=True)
         self.assertFalse(state.exists(), initial.stdout)

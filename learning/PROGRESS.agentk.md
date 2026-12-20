@@ -1,6 +1,6 @@
 # T-025 progress
 
-Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 2 implementing. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
+Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 2 awaiting human review. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
 
 ## Verified progress
 
@@ -14,14 +14,14 @@ Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 2 imp
 | Phase | Status | Acceptance evidence / PR |
 |---|---|---|
 | PR 1 — isolation contract and provider feasibility | Merged | [PR #37](https://github.com/ishu0505/agent_dev_kit/pull/37); [observed results](ISOLATION.agentk.md); sandbox probe and regression passed; 456 tests passed, no failures on 0.26.5; interrogate re-review found no new defects; formal-verify Step 0 found no production state machine to verify |
-| PR 2 — isolated runtime, tutor and assessments | Implementing | [Runtime and usage](RUNTIME.agentk.md); 17 targeted tests passed including 1,296 bounded mode traces and mutation check; interrogate found filesystem alias bypasses, fixed with physical directory identity and case-insensitive Git exclusion; provider API live credentials unavailable; normal install and upgrade isolation verified |
+| PR 2 — isolated runtime, tutor and assessments | Awaiting human review | [PR #38](https://github.com/ishu0505/agent_dev_kit/pull/38); [runtime](RUNTIME.agentk.md), [verification](VERIFY.agentk.md); 456 kit tests and 17 tutor tests passed; 1,296 bounded mode traces with mutation check; interrogate found and fixed filesystem alias and Git-internals bypasses, re-review clean; live API credentials unavailable |
 | PR 3 — project and repo mastery workflows | Not started | Pending |
 | PR 4 — learning evidence and concept graph | Not started | Pending |
 | PR 5 — event-driven feedback, revisions and visuals | Not started | Pending |
 
 ## Next action
 
-Complete PR 2 reviews and full test run. After the human merges PR 2, begin source-grounded `learn` and `learn-repo` workflows in PR 3. The user requested five PRs, with interrogate and formal-verify reviews before the human merges each.
+Wait for human review and merge of PR #38. Begin source-grounded `learn` and `learn-repo` workflows in PR 3 from merged main. Live provider pilot remains pending because no API credentials were available. The user requested five PRs, with interrogate and formal-verify reviews before the human merges each.
 
 ## Open decisions and blockers
 
@@ -43,3 +43,5 @@ At the start of each implementation session, read the [handoff](START-HERE.agent
 | 2026-12-20 | PR 1 contract, sandbox probes and Git context regression, interrogate re-review clean, full suite 456/0; reduced plan to five PRs at user request | Human review, then implement isolated tutor runtime |
 
 | 2026-12-20 | PR 1 merged; implemented opt-in managed tutor runtime, fixed endpoint text APIs, scoped reader and validated assessments; 15 tests and bounded admission mutation check passed | Interrogate and full-suite checks, then human review PR 2 |
+
+| 2026-12-20 | PR 2 reviews: case-insensitive folder/registry alias and `.GIT` bypass found, fixed and independently rechecked; source hard links denied; 456 kit tests, 17 tutor tests and guide/check passed | Human review and merge PR #38, then PR 3 |

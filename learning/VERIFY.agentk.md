@@ -8,10 +8,10 @@ Run `python3 -B -m unittest discover -s learning/tests -p 'test_mode_traces.py' 
 
 | Reference action | Real implementation |
 |---|---|
-| `enroll-learn`, `enroll-repo` | `Registry.enroll` with `replace=False`; explicit mode and physical folder identity absence check under lock |
-| `switch-learn`, `switch-repo` | `Registry.enroll` with `replace=True`; existing record check under lock |
-| `remove` | `Registry.unenroll`; exact enrollment required under lock |
-| `launch` | `Registry.resolve`; selected physical ancestor, filesystem identity and frozen returned `Enrollment` |
+| `enroll-learn`, `enroll-repo` | [`Registry.enroll`](tutor/enrollment.py#L169) with `replace=False`; explicit mode and physical folder identity absence check under lock |
+| `switch-learn`, `switch-repo` | [`Registry.enroll`](tutor/enrollment.py#L169) with `replace=True`; existing record check under lock |
+| `remove` | [`Registry.unenroll`](tutor/enrollment.py#L199); exact enrollment required under lock |
+| `launch` | [`Registry.resolve`](tutor/enrollment.py#L210); selected physical ancestor, filesystem identity and frozen returned `Enrollment` |
 
 The independent test oracle assumes one canonical folder and sequential trusted administrative actions. Atomic lock behavior and concurrent distinct enrollment are tested separately in `test_runtime.py`; the complete filesystem/OS state space and arbitrary interleavings are not modeled. Path boundary, no-tool API request shape, untrusted response admission and normal install isolation have direct tests there. No proof of semantic answer policy, external CLI isolation or third-party service behavior is implied.
 
