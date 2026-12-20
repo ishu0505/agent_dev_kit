@@ -1,20 +1,19 @@
 """Local enrollment and immutable session admission for the optional tutor."""
 
 import fcntl
-import json
+import hashlib
 import os
 import stat
-import tempfile
+import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from .enrollment_errors import TutorError
+from .storage import read_json, write_json
+
 MODES = ("learn", "learn-repo")
 MAX_REGISTRY_BYTES = 1024 * 1024
-
-
-class TutorError(Exception):
-    """Human-facing tutor failure."""
 
 
 @dataclass(frozen=True)
@@ -23,9 +22,10 @@ class Enrollment:
     mode: str
     device: int
     inode: int
+    identifier: str
 
     def record(self):
-        return {"root": str(self.root), "mode": self.mode, "device": self.device, "inode": self.inode}
+        return {"root": str(self.root), "mode": self.mode, "device": self.device, "inode": self.inode, "identifier": self.identifier}
 
 
 def canonical_folder(path):
@@ -110,18 +110,7 @@ class Registry:
 
     def _load(self):
         try:
-            descriptor = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        except FileNotFoundError:
-            return {}
-        try:
-            with os.fdopen(descriptor, "rb") as stream:
-                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                    raise TutorError("The learning registry is not a regular file.")
-                data = stream.read(MAX_REGISTRY_BYTES + 1)
-            if len(data) > MAX_REGISTRY_BYTES:
-                raise TutorError("The learning registry is too large. Inspect it manually.")
-            records = json.loads(data)
-            return self._parse(records)
+            return self._parse(read_json(self.path, MAX_REGISTRY_BYTES, []))
         except (ValueError, TypeError, KeyError) as error:
             raise TutorError("The learning registry is invalid. Inspect it before launching.") from error
 
@@ -130,7 +119,7 @@ class Registry:
             raise ValueError("Expected enrollment list")
         entries = {}
         for record in records:
-            if not isinstance(record, dict) or set(record) != {"root", "mode", "device", "inode"}:
+            if not isinstance(record, dict) or set(record) not in ({"root", "mode", "device", "inode"}, {"root", "mode", "device", "inode", "identifier"}):
                 raise ValueError("Invalid enrollment record")
             root = Path(record["root"])
             if not root.is_absolute() or ".." in root.parts or root in entries:
@@ -140,31 +129,21 @@ class Registry:
             for key in ("device", "inode"):
                 if type(record[key]) is not int or record[key] < 0:
                     raise ValueError("Invalid root identity")
-            entry = Enrollment(root, record["mode"], record["device"], record["inode"])
+            identifier = record.get("identifier")
+            if "identifier" not in record:
+                # Stable identifier for PR 2 enrollments, which predate saved sessions.
+                identifier = hashlib.sha256(f"{root}\0{record['device']}\0{record['inode']}".encode()).hexdigest()[:32]
+            if not isinstance(identifier, str) or len(identifier) != 32 or any(char not in "0123456789abcdef" for char in identifier):
+                raise ValueError("Invalid enrollment identifier")
+            entry = Enrollment(root, record["mode"], record["device"], record["inode"], identifier)
             for existing in entries.values():
-                if saved_identity(existing) == saved_identity(entry) or overlaps(existing.root, root):
+                if existing.identifier == entry.identifier or saved_identity(existing) == saved_identity(entry) or overlaps(existing.root, root):
                     raise ValueError("Overlapping learning enrollments")
             entries[root] = entry
         return entries
 
     def _save(self, entries):
-        data = json.dumps([entry.record() for entry in entries.values()], indent=2).encode("utf-8")
-        if len(data) > MAX_REGISTRY_BYTES:
-            raise TutorError("The learning registry limit would be exceeded.")
-        with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as stream:
-            pending = Path(stream.name)
-            try:
-                stream.write(data)
-                stream.flush()
-                os.fsync(stream.fileno())
-            except BaseException:
-                pending.unlink()
-                raise
-        try:
-            os.replace(pending, self.path)
-        finally:
-            if pending.exists():
-                pending.unlink()
+        write_json(self.path, [entry.record() for entry in entries.values()], MAX_REGISTRY_BYTES)
 
     def enroll(self, folder, mode, replace=False):
         """Create or explicitly change a single, non-overlapping enrollment."""
@@ -189,7 +168,10 @@ class Registry:
             identity = directory_identity(root)
             if identity is None or identity not in ancestors:
                 raise TutorError("The selected folder changed during enrollment. Try again.")
-            entry = Enrollment(root, mode, *identity)
+            identifier = uuid.uuid4().hex
+            if selected is not None and saved_identity(selected) == identity:
+                identifier = selected.identifier
+            entry = Enrollment(root, mode, *identity, identifier)
             if selected is not None:
                 del entries[selected.root]
             entries[root] = entry

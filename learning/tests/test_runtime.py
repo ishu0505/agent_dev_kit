@@ -174,6 +174,8 @@ class SourceTests(Fixture):
         (self.root / ".git/config").write_text("private")
         with SourceReader(entry) as reader:
             self.assertEqual(reader.read("example.txt"), "source")
+            with self.assertRaises(TutorError):
+                reader.read("example.txt", -2)
             for name in ("../outside.txt", str(outside), "link", "hardlink", "directory/outside.txt", "pipe", "large.txt", ".git/config", ".GIT/config", ".GiT/config", "directory"):
                 with self.subTest(name=name), self.assertRaises(TutorError):
                     reader.read(name)

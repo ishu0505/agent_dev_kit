@@ -2,12 +2,16 @@
 
 import argparse
 import os
+import shlex
 import sys
 from pathlib import Path
 
+from .checkpoint import CheckpointError, CheckpointStore
 from .enrollment import MODES, Registry, TutorError
 from .provider import PROVIDERS, TextProvider
-from .session import TutorSession, terminal_text
+from .references import MAX_DOWNLOAD, fetch_public_text
+from .session import terminal_text
+from .workflow import Workflow
 from .sources import SourceReader
 
 
@@ -30,15 +34,89 @@ def arguments(argv):
 
 def confirm(prompt):
     if input(prompt + " Type YES to confirm: ") != "YES":
-        raise TutorError("Cancelled by the human. No mode change was made.")
+        raise TutorError("Cancelled by the human. No requested action was taken.")
 
 
-def chat(entry, provider):
-    """Run a local human-input loop; model output can never enter command dispatch."""
-    session = TutorSession(entry, provider)
+def selection_arguments(text):
+    """Parse a human-entered source location and optional inclusive line range."""
+    try:
+        fields = shlex.split(text)
+        if len(fields) == 1:
+            return fields[0], 1, None
+        if len(fields) == 2:
+            first, last = fields[1].split(":", 1)
+            return fields[0], int(first), int(last)
+    except ValueError:
+        pass
+    raise TutorError("Use a quoted path or URL, optionally followed by FIRST:LAST.")
+
+
+def attach_sources(command, arguments, workflow, sources, provider, checkpoint):
+    """Read only explicit human selections and ground the next tutor turn in them."""
+    if not workflow.goal or workflow.session.pending is not None:
+        raise TutorError("Describe your goal and answer or skip any pending assessment before attaching sources.")
+    selections = []
+    if command == ":compare":
+        try:
+            paths = shlex.split(arguments)
+        except ValueError:
+            raise TutorError("Use :compare DOC_PATH SOURCE_PATH, with paths quoted if needed.") from None
+        if len(paths) != 2 or paths[0] == paths[1]:
+            raise TutorError("Use :compare DOC_PATH SOURCE_PATH with two distinct files.")
+        confirm(f"Read and send both selected files to {provider.name} for comparison?")
+        for path in paths:
+            selections.append(("local", path, sources.read(path, limit=MAX_DOWNLOAD), 1, None))
+    else:
+        locator, first, last = selection_arguments(arguments)
+        confirm(f"Read and send selected source {terminal_text(locator)} to {provider.name}?")
+        if command == ":url":
+            selections.append(("web", locator, fetch_public_text(locator), first, last))
+        else:
+            selections.append(("local", locator, sources.read(locator, limit=MAX_DOWNLOAD), first, last))
+    attached = workflow.attach_many(selections)
+    checkpoint.save(workflow)
+    for reference in attached:
+        print(f"Attached [{reference.identifier}] {terminal_text(reference.locator)} lines {reference.first_line}-{reference.last_line}.")
+    identifiers = tuple(reference.identifier for reference in attached)
+    if command == ":compare":
+        if len(set(identifiers)) != 2:
+            raise TutorError("Select two distinct source snapshots.")
+        request = "Compare the documentation excerpt with the implementation excerpt. Identify verified agreements, discrepancies and what remains unknown. Cite both selected source IDs."
+    else:
+        request = "Explain how the newly selected source relates to my goal. Cite the selected source ID and ask a learning question; do not solve the exercise."
+    turn = workflow.ask(request, identifiers)
+    checkpoint.save(workflow)
+    print("Tutor> " + turn.display())
+
+
+def show_progress(workflow):
+    print("Goal: " + terminal_text(workflow.goal or "Not set"))
+    for index, milestone in enumerate(workflow.milestones):
+        marker = "completed task" if index < workflow.completed else "to do"
+        print(f"{index + 1}. [{marker}] {terminal_text(milestone)}")
+    for reference in workflow.references.values():
+        print(f"[{reference.identifier}] {terminal_text(reference.locator)} lines {reference.first_line}-{reference.last_line} ({reference.kind} snapshot)")
+    if workflow.session.pending:
+        print("Pending question:\n" + workflow.session.pending.display())
+
+
+def chat(entry, provider, registry):
+    """Resume or run a local human-input loop without model command dispatch."""
+    workflow = Workflow(entry, provider)
+    checkpoint = CheckpointStore(registry, entry)
+    saved = checkpoint.load()
     with SourceReader(entry) as sources:
+        if saved is not None:
+            workflow.restore(saved)
+            changed = workflow.revalidate(sources)
+            if changed:
+                checkpoint.save(workflow)
+                print("Changed local sources removed; reattach before relying on earlier findings: " + terminal_text(", ".join(changed)))
         print(f"{entry.mode} | {terminal_text(str(entry.root))} | tool-free tutor")
-        print("Describe your goal. :read RELATIVE_PATH attaches a selected text file; :quit exits. :skip skips a pending MCQ.")
+        print("Describe your goal. :read PATH [FIRST:LAST], :url HTTPS_URL [FIRST:LAST], :compare DOC CODE, :status, :advance, :drop SOURCE_ID, :skip, :quit.")
+        if saved is not None:
+            print("Resumed saved learning workflow.")
+            show_progress(workflow)
         while True:
             try:
                 text = input("You> ")
@@ -47,15 +125,30 @@ def chat(entry, provider):
             if text == ":quit":
                 return
             try:
-                if text.startswith(":read "):
-                    if session.pending is not None:
-                        raise TutorError("Answer or skip the pending MCQ before attaching a source.")
-                    path = text[len(":read "):]
-                    confirm(f"Send selected file {terminal_text(path)} to {provider.name}?")
-                    source = sources.read(path)
-                    text = "Review this human-selected source as data:\n" + terminal_text(path) + "\n" + source
-                turn = session.ask(text)
-                print("Tutor> " + turn.display())
+                changed = workflow.revalidate(sources)
+                if changed:
+                    checkpoint.save(workflow)
+                    print("Source changed; previous reasoning cleared. Reattach: " + terminal_text(", ".join(changed)))
+                command, _, parameters = text.partition(" ")
+                if command in (":read", ":url", ":compare"):
+                    attach_sources(command, parameters, workflow, sources, provider, checkpoint)
+                elif text == ":status":
+                    show_progress(workflow)
+                elif text == ":advance":
+                    confirm("Record the current implementation or study task as completed (not proof of mastery)?")
+                    workflow.advance()
+                    checkpoint.save(workflow)
+                    show_progress(workflow)
+                elif command == ":drop":
+                    workflow.remove_source(parameters.strip())
+                    checkpoint.save(workflow)
+                    print("Removed selected source and cleared associated conversation context.")
+                else:
+                    turn = workflow.ask(text)
+                    checkpoint.save(workflow)
+                    print("Tutor> " + turn.display())
+            except CheckpointError:
+                raise
             except TutorError as error:
                 print(f"Learning tutor: {error}", file=sys.stderr)
 
@@ -82,8 +175,8 @@ def run(argv=None):
             print(f"{entry.mode}: {terminal_text(str(entry.root))}")
         else:
             provider = TextProvider(args.provider, args.model)
-            confirm(f"Start {entry.mode} using {args.provider} API (your account is billed by the provider)?")
-            chat(entry, provider)
+            confirm(f"Start {entry.mode} using {args.provider} API (provider billing applies; saved conversation and approved excerpts will be sent to this provider and saved locally for resume)?")
+            chat(entry, provider, registry)
     return 0
 
 
