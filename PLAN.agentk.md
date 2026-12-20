@@ -37,6 +37,10 @@ Link to the task's plan, artifacts, todo, workspace goal, and Jira issue when th
 
 Track the HTML view under [T-014](TODO.agentk.md#t-014-add-centralized-web-portal-hub-to-browse-all-agentkmd-docs-maps-learning-docs-and-simulations). T-020 should make the handoff discoverable from the repo and workspace even before the HTML view exists.
 
+## T-025: Build opt-in learning mode and repository mastery tutor
+
+Direction approved on 2026-12-20. Start with the [handoff](learning/START-HERE.agentk.md) and [progress tracker](learning/PROGRESS.agentk.md). See [module design](learning/DESIGN.agentk.md), [phased PR plan](learning/PLAN.agentk.md), [LearnHarness reference checkout](learning/REFERENCE.agentk.md), and [D-003](docs/decisions/D-003-opt-in-learning-module.agentk.md). The first work is to verify strict isolation and explicit human activation across agents and workspaces before implementation. Ordinary installs and sessions receive no module-specific context, skills or state.
+
 ## Later
 
 - `T-014` — Centralized web portal hub for all `*.agentk.md` docs, maps,

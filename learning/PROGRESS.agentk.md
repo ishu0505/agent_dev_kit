@@ -1,0 +1,43 @@
+# T-025 progress
+
+Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 1 awaiting review. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
+
+## Verified progress
+
+- [x] User approved an optional module in agent-dev-kit, two learning modes, explicit human activation, strict isolation and read-only tutoring.
+- [x] Inspected LearnHarness architecture, prompt composition, question tools, evidence model and plugin capabilities. Reference checkout pinned at `36068401b2eea463b955e7783ef20a6bb19dea66`.
+- [x] Recorded design, accepted architectural decision, phased implementation plan and T-025 entry; no runtime changes.
+- [x] Planning baseline verified on 2026-12-20: kit checks passed, `sh tests/run.sh` passed (394 passed, 0 failed), guide build succeeded. No tutor runtime or behavior tests had been run at that baseline.
+
+## Implementation tracker
+
+| Phase | Status | Acceptance evidence / PR |
+|---|---|---|
+| PR 1 — isolation contract and provider feasibility | Awaiting human review | [PR #37](https://github.com/ishu0505/agent_dev_kit/pull/37); [observed results](ISOLATION.agentk.md); sandbox probe and regression passed; 456 tests passed, no failures on 0.26.5; interrogate re-review found no new defects; formal-verify Step 0 found no production state machine to verify |
+| PR 2 — isolated runtime, tutor and assessments | Not started | Pending |
+| PR 3 — project and repo mastery workflows | Not started | Pending |
+| PR 4 — learning evidence and concept graph | Not started | Pending |
+| PR 5 — event-driven feedback, revisions and visuals | Not started | Pending |
+
+## Next action
+
+Review and merge PR 1. Resolve the direct-launch isolation boundary and initial adapter design in [ISOLATION.agentk.md](ISOLATION.agentk.md), then implement PR 2. The user requested five PRs, with interrogate and formal-verify reviews before the human merges each.
+
+## Open decisions and blockers
+
+- Codex subprocess write denial and a Claude tool-free turn were observed; full provider/runtime isolation has not been verified. Direct unmanaged launch enforcement requires an external boundary; unsupported paths must fail closed.
+- Exact command syntax, package/discovery separation, mode registry ownership and progress writer contract are undecided.
+- Learning state format, mastery evidence model, global profile scope and license-compatible upstream reuse are awaiting detailed review.
+- No learning module implementation or install/upgrade changes exist yet.
+
+## Update protocol
+
+At the start of each implementation session, read the [handoff](START-HERE.agentk.md), this tracker and relevant phase criteria. When implementation is approved and begins, use `todo.sh set T-025 doing` and create a local active task file following the existing todo/task workflow. Record each phase's status (not started, exploring, awaiting review, implementing, blocked, verified), branch/PR if available, reviewed decision links, test command and observed result, unresolved questions and next step here. Keep detailed probe evidence in module docs and link it from the table or session log. Persist progress before handing off; note partial verification and failed checks explicitly. Update the root todo only at actual status changes and close it after all agreed completion criteria have been met. Do not overwrite earlier evidence or infer a completed phase from a code change alone.
+
+## Session log
+
+| Date | Result | Next |
+|---|---|---|
+| 2026-12-20 | User-approved direction, design, ADR, reference and phase plan recorded; baseline 394 tests passed | Verify sandbox and launch isolation, then human-review PR 1 |
+
+| 2026-12-20 | PR 1 contract, sandbox probes and Git context regression, interrogate re-review clean, full suite 456/0; reduced plan to five PRs at user request | Human review, then implement isolated tutor runtime |

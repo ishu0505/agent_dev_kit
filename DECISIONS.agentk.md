@@ -12,3 +12,4 @@ step.
 |---|---|---|---|
 | [D-001](docs/decisions/D-001-compressed-sim-data-simulators.agentk.md) | Replace 1-to-1 interactive-docs with `#sim-data`-driven compressed flow and diff simulators (`orca`, `orca-pod`, `explain-d-in`) and built-in Honey Badger chaos switches | accepted | 2026-11-30 |
 | [D-002](docs/decisions/D-002-zero-copy-pod-add-linked-workspaces.agentk.md) | Default local workspace repo mounting (`pod-add` / `workspace.sh add`) to zero-copy `REPOS` path links instead of git worktrees or copies | accepted | 2026-11-30 |
+| [D-003](docs/decisions/D-003-opt-in-learning-module.agentk.md) | Add an isolated opt-in learning module with locked tutor sessions | accepted | 2026-12-20 |
