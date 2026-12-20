@@ -18,6 +18,8 @@ Paste this into an agent working in the agent-dev-kit repo (a normal development
 | [ADR D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md) | Durable record of the accepted decision and rationale |
 | [Plan](PLAN.agentk.md) | Reviewable PR sequence, dependencies and acceptance criteria |
 | [Isolation feasibility](ISOLATION.agentk.md) | Provider probe results and proposed trusted-launch contract |
+| [Runtime](RUNTIME.agentk.md) | Optional host usage and verified boundary |
+| [Verification](VERIFY.agentk.md) | Bounded admission checks and scope |
 | [Progress](PROGRESS.agentk.md) | Current status, verified evidence, blockers and exact next task |
 | [Reference](REFERENCE.agentk.md) | LearnHarness checkout, pinned commit and upstream source paths |
 | [Root todo](../TODO.agentk.md#t-025-build-opt-in-learning-mode-and-repository-mastery-tutor) | T-025 task status |

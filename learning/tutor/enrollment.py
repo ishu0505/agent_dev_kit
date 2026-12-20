@@ -1,0 +1,170 @@
+"""Local enrollment and immutable session admission for the optional tutor."""
+
+import fcntl
+import json
+import os
+import stat
+import tempfile
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+MODES = ("learn", "learn-repo")
+MAX_REGISTRY_BYTES = 1024 * 1024
+
+
+class TutorError(Exception):
+    """Human-facing tutor failure."""
+
+
+@dataclass(frozen=True)
+class Enrollment:
+    root: Path
+    mode: str
+    device: int
+    inode: int
+
+    def record(self):
+        return {"root": str(self.root), "mode": self.mode, "device": self.device, "inode": self.inode}
+
+
+def canonical_folder(path):
+    """Resolve an existing directory selected by the human."""
+    root = Path(path).expanduser().resolve(strict=True)
+    if not root.is_dir():
+        raise TutorError("Select an existing directory.")
+    return root
+
+
+def contains(parent, child):
+    return parent == child or parent in child.parents
+
+
+def overlaps(first, second):
+    return contains(first, second) or contains(second, first)
+
+
+class Registry:
+    """Read and atomically update private, opt-in enrollment records."""
+
+    def __init__(self, directory):
+        self.directory = Path(directory).expanduser().resolve()
+        self.path = self.directory / "enrollments.json"
+
+    @contextmanager
+    def _locked(self, create=False):
+        if create:
+            self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.directory.is_dir():
+            raise TutorError("No learning enrollment exists. Enroll a folder first.")
+        info = self.directory.stat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise TutorError("The learning registry must be private to your user (mode 0700).")
+        descriptor = os.open(self.directory / "registry.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise TutorError("The learning registry lock is not a regular file.")
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(descriptor)
+
+    def _load(self):
+        try:
+            descriptor = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return {}
+        try:
+            with os.fdopen(descriptor, "rb") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise TutorError("The learning registry is not a regular file.")
+                data = stream.read(MAX_REGISTRY_BYTES + 1)
+            if len(data) > MAX_REGISTRY_BYTES:
+                raise TutorError("The learning registry is too large. Inspect it manually.")
+            records = json.loads(data)
+            return self._parse(records)
+        except (ValueError, TypeError, KeyError) as error:
+            raise TutorError("The learning registry is invalid. Inspect it before launching.") from error
+
+    def _parse(self, records):
+        if not isinstance(records, list):
+            raise ValueError("Expected enrollment list")
+        entries = {}
+        for record in records:
+            if not isinstance(record, dict) or set(record) != {"root", "mode", "device", "inode"}:
+                raise ValueError("Invalid enrollment record")
+            root = Path(record["root"])
+            if not root.is_absolute() or ".." in root.parts or root in entries:
+                raise ValueError("Invalid or duplicate root")
+            if record["mode"] not in MODES or overlaps(root, self.directory):
+                raise ValueError("Invalid mode or registry overlap")
+            for key in ("device", "inode"):
+                if type(record[key]) is not int or record[key] < 0:
+                    raise ValueError("Invalid root identity")
+            for existing in entries:
+                if overlaps(existing, root):
+                    raise ValueError("Overlapping learning enrollments")
+            entries[root] = Enrollment(root, record["mode"], record["device"], record["inode"])
+        return entries
+
+    def _save(self, entries):
+        data = json.dumps([entry.record() for entry in entries.values()], indent=2).encode("utf-8")
+        if len(data) > MAX_REGISTRY_BYTES:
+            raise TutorError("The learning registry limit would be exceeded.")
+        with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as stream:
+            pending = Path(stream.name)
+            try:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            except BaseException:
+                pending.unlink()
+                raise
+        try:
+            os.replace(pending, self.path)
+        finally:
+            if pending.exists():
+                pending.unlink()
+
+    def enroll(self, folder, mode, replace=False):
+        """Create or explicitly change a single, non-overlapping enrollment."""
+        if mode not in MODES:
+            raise TutorError("Choose learn or learn-repo.")
+        root = canonical_folder(folder)
+        if overlaps(root, self.directory):
+            raise TutorError("The registry must be outside the selected learning folder.")
+        with self._locked(create=not replace):
+            entries = self._load()
+            if replace != (root in entries):
+                raise TutorError("Use enroll for a new folder or mode for an existing enrollment.")
+            for existing in entries:
+                if existing != root and overlaps(existing, root):
+                    raise TutorError("An ancestor or descendant is already enrolled. Use that folder instead.")
+            identity = root.stat()
+            entry = Enrollment(root, mode, identity.st_dev, identity.st_ino)
+            entries[root] = entry
+            self._save(entries)
+            return entry
+
+    def unenroll(self, folder):
+        """Remove only the selected enrollment; existing sessions retain their mode."""
+        root = canonical_folder(folder)
+        with self._locked():
+            entries = self._load()
+            if root not in entries:
+                raise TutorError("Specify the exact enrolled folder to remove it.")
+            del entries[root]
+            self._save(entries)
+
+    def resolve(self, folder):
+        """Resolve an enrolled ancestor and verify its current filesystem identity."""
+        root = canonical_folder(folder)
+        with self._locked():
+            entries = self._load()
+            for entry in entries.values():
+                if contains(entry.root, root):
+                    identity = entry.root.stat()
+                    if (identity.st_dev, identity.st_ino) != (entry.device, entry.inode):
+                        raise TutorError("The enrolled folder was replaced. Re-enroll it explicitly.")
+                    return entry
+        raise TutorError("This folder is not enrolled. Enroll it explicitly first.")

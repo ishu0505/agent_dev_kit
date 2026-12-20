@@ -1,6 +1,6 @@
 # T-025 progress
 
-Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 1 awaiting review. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
+Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 2 implementing. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
 
 ## Verified progress
 
@@ -13,22 +13,22 @@ Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 1 awa
 
 | Phase | Status | Acceptance evidence / PR |
 |---|---|---|
-| PR 1 — isolation contract and provider feasibility | Awaiting human review | [PR #37](https://github.com/ishu0505/agent_dev_kit/pull/37); [observed results](ISOLATION.agentk.md); sandbox probe and regression passed; 456 tests passed, no failures on 0.26.5; interrogate re-review found no new defects; formal-verify Step 0 found no production state machine to verify |
-| PR 2 — isolated runtime, tutor and assessments | Not started | Pending |
+| PR 1 — isolation contract and provider feasibility | Merged | [PR #37](https://github.com/ishu0505/agent_dev_kit/pull/37); [observed results](ISOLATION.agentk.md); sandbox probe and regression passed; 456 tests passed, no failures on 0.26.5; interrogate re-review found no new defects; formal-verify Step 0 found no production state machine to verify |
+| PR 2 — isolated runtime, tutor and assessments | Implementing | [Runtime and usage](RUNTIME.agentk.md); 15 targeted tests passed including 1,296 bounded mode traces and mutation check; provider API live credentials unavailable; normal install and upgrade isolation verified |
 | PR 3 — project and repo mastery workflows | Not started | Pending |
 | PR 4 — learning evidence and concept graph | Not started | Pending |
 | PR 5 — event-driven feedback, revisions and visuals | Not started | Pending |
 
 ## Next action
 
-Review and merge PR 1. Resolve the direct-launch isolation boundary and initial adapter design in [ISOLATION.agentk.md](ISOLATION.agentk.md), then implement PR 2. The user requested five PRs, with interrogate and formal-verify reviews before the human merges each.
+Complete PR 2 reviews and full test run. After the human merges PR 2, begin source-grounded `learn` and `learn-repo` workflows in PR 3. The user requested five PRs, with interrogate and formal-verify reviews before the human merges each.
 
 ## Open decisions and blockers
 
 - Codex subprocess write denial and a Claude tool-free turn were observed; full provider/runtime isolation has not been verified. Direct unmanaged launch enforcement requires an external boundary; unsupported paths must fail closed.
 - Exact command syntax, package/discovery separation, mode registry ownership and progress writer contract are undecided.
 - Learning state format, mastery evidence model, global profile scope and license-compatible upstream reuse are awaiting detailed review.
-- No learning module implementation or install/upgrade changes exist yet.
+- Optional tutor host implemented under `learning/`; no normal install/upgrade changes. Direct API adapter live compatibility and pedagogical performance need a real learner trial.
 
 ## Update protocol
 
@@ -41,3 +41,5 @@ At the start of each implementation session, read the [handoff](START-HERE.agent
 | 2026-12-20 | User-approved direction, design, ADR, reference and phase plan recorded; baseline 394 tests passed | Verify sandbox and launch isolation, then human-review PR 1 |
 
 | 2026-12-20 | PR 1 contract, sandbox probes and Git context regression, interrogate re-review clean, full suite 456/0; reduced plan to five PRs at user request | Human review, then implement isolated tutor runtime |
+
+| 2026-12-20 | PR 1 merged; implemented opt-in managed tutor runtime, fixed endpoint text APIs, scoped reader and validated assessments; 15 tests and bounded admission mutation check passed | Interrogate and full-suite checks, then human review PR 2 |
