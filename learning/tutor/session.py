@@ -45,7 +45,13 @@ def terminal_text(value):
 def _validate_text(value):
     if not isinstance(value, str) or not value.strip() or len(value.encode("utf-8")) > MAX_TURN_BYTES:
         raise ValueError("Invalid response text")
-    if "```" in value or "~~~" in value or "*** Begin Patch" in value or "diff --git" in value:
+    if (
+        "```" in value
+        or "~~~" in value
+        or "*** Begin Patch" in value
+        or "diff --git" in value
+        or ("--- a/" in value and "+++ b/" in value)
+    ):
         raise ValueError("Implementation-style code block")
     cleaned = terminal_text(value)
     if not cleaned.strip():

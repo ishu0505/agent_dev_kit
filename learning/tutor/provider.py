@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from urllib import error, request
 
 from .enrollment import TutorError
@@ -46,12 +47,36 @@ class TextProvider:
         self.name = name
         self.model = model
         self.transport = transport
+        self.calls = 0
+        self.input_tokens = 0
+        self.output_tokens = 0
+        self.total_latency_ms = 0
+
+    def usage_summary(self):
+        return {
+            "calls": self.calls,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "total_latency_ms": self.total_latency_ms,
+        }
+
+    def _record_usage(self, elapsed_ms, input_tokens=0, output_tokens=0):
+        self.calls += 1
+        self.total_latency_ms += int(elapsed_ms)
+        if type(input_tokens) is int and input_tokens >= 0:
+            self.input_tokens += input_tokens
+        if type(output_tokens) is int and output_tokens >= 0:
+            self.output_tokens += output_tokens
 
     def reply(self, system, messages):
         """Accept only complete text responses from the tool-free model request."""
+        started = time.monotonic()
         if self.name == "anthropic":
-            return self._anthropic(system, messages)
-        return self._openai(system, messages)
+            text, in_tok, out_tok = self._anthropic(system, messages)
+        else:
+            text, in_tok, out_tok = self._openai(system, messages)
+        self._record_usage((time.monotonic() - started) * 1000.0, in_tok, out_tok)
+        return text
 
     def _anthropic(self, system, messages):
         headers = {"Content-Type": "application/json", "x-api-key": self.key, "anthropic-version": "2023-06-01"}
@@ -65,7 +90,8 @@ class TextProvider:
                 if block["type"] != "text" or not isinstance(block["text"], str):
                     raise ValueError("Unexpected content")
                 pieces.append(block["text"])
-            return "".join(pieces)
+            usage = response.get("usage") if isinstance(response.get("usage"), dict) else {}
+            return "".join(pieces), usage.get("input_tokens", 0), usage.get("output_tokens", 0)
         except (KeyError, TypeError, ValueError):
             raise TutorError("Provider returned an incomplete or non-text turn. No action was run.") from None
 
@@ -82,6 +108,7 @@ class TextProvider:
                 raise ValueError("Incomplete or non-text turn")
             if message.get("tool_calls") or message.get("function_call") or not isinstance(message["content"], str):
                 raise ValueError("Unexpected content")
-            return message["content"]
+            usage = response.get("usage") if isinstance(response.get("usage"), dict) else {}
+            return message["content"], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
         except (KeyError, TypeError, ValueError):
             raise TutorError("Provider returned an incomplete or non-text turn. No action was run.") from None

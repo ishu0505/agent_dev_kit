@@ -1,6 +1,6 @@
 # Implementation plan — T-025
 
-Status: PRs 1–3 merged; PR 4 awaiting human review. See [design](DESIGN.agentk.md), [reference checkout](REFERENCE.agentk.md), and [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md).
+Status: PRs 1–4 merged; PR 5 awaiting human review. See [design](DESIGN.agentk.md), [reference checkout](REFERENCE.agentk.md), and [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md).
 
 Each proposed PR has an independent review and acceptance check. Confirm the specific design and scope with the human before implementation. Keep all runtime changes behind opt-in installation and trusted session mode. No default dependency, tracking, prompt, hook or skill change for ordinary installations.
 
@@ -22,4 +22,4 @@ Each proposed PR has an independent review and acceptance check. Confirm the spe
 
 ## Next session
 
-PRs 1–3 merged; PR 4 awaiting human review. Review [evidence and concept graph](EVIDENCE.agentk.md) and [verification](VERIFY.agentk.md) before starting PR 5 (event-driven feedback adapters, revision exercises and optional visualizations). Run `interrogate` and `formal-verify` on each PR, reporting any verification gate that determines formal proof is unwarranted. The human reviews and merges each PR; do not merge autonomously.
+PRs 1–4 merged; PR 5 awaiting human review. After PR 5 merges, all five planned implementation PRs for T-025 are complete. Run a real learner pilot with your own Anthropic or OpenAI API key to evaluate pedagogical quality, latency and token usage before considering any editor extension or closing T-025.

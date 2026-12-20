@@ -48,7 +48,13 @@ def clean_short_text(value, limit=MAX_TEXT_BYTES, allow_empty=False):
     """Validate bounded printable text without code fences or patch markers."""
     if not isinstance(value, str):
         raise ValueError("Expected string")
-    if "```" in value or "~~~" in value or "*** Begin Patch" in value or "diff --git" in value:
+    if (
+        "```" in value
+        or "~~~" in value
+        or "*** Begin Patch" in value
+        or "diff --git" in value
+        or ("--- a/" in value and "+++ b/" in value)
+    ):
         raise ValueError("Code or patch block not allowed")
     cleaned = "".join(ch for ch in value if ch.isprintable() or ch in "\n\t").strip()
     if not allow_empty and not cleaned:

@@ -12,13 +12,17 @@ Optional human-operated tutor. Normal kit installation, hooks, skills and worksp
 | `tutor/checkpoint.py` | Enrollment-scoped checkpoint revisions and compare-and-swap saves |
 | `tutor/evidence.py` | Traceable per-enrollment evidence ledger, freshness checks and derived mastery |
 | `tutor/graph.py` | Centralized personal cross-project concept graph and joint-premise chains |
+| `tutor/observer.py` | Human-triggered observation inbox and pure-Python read-only snapshot diffs |
+| `tutor/revision.py` | Evidence-backed cross-project retrieval-practice queue |
+| `tutor/visualize.py` | Safe read-only Mermaid and standalone HTML concept visualizations |
 | `tutor/data_ops.py` | Opt-in redacted JSON export and explicit enrollment/orphan/graph deletion |
 | `tutor/storage.py` | Bounded private JSON state with atomic replacement and strict JSON parsing |
-| `tutor/provider.py` | Fixed-endpoint model APIs, no tools, no executable responses |
+| `tutor/provider.py` | Fixed-endpoint model APIs, no tools, session-local token/latency accounting |
 | `tutor/session.py` | Adaptive prompt, validated teaching/assessment responses and private MCQ key |
-| `tutor/cli.py` | Human enrollment, mode, start, `--state-dir`, evidence/graph/export/delete commands |
-| `tests/` | Offline capability, admission, workflow, evidence/graph and trace tests |
-| `VERIFY.agentk.md` | Bounded admission, checkpoint, evidence and concept-graph verification |
+| `tutor/cli.py` | Human enrollment, mode, start, `--state-dir`, evidence/graph/capture/revise/visualize/export/delete |
+| `tests/` | Offline capability, admission, workflow, evidence/graph, feedback/revision and trace tests |
+| `VERIFY.agentk.md` | Bounded admission, checkpoint, evidence, concept-graph and observation verification |
+| `FEEDBACK.agentk.md` | Human-triggered feedback adapters, revision practice, safe visuals and usage |
 | `EVIDENCE.agentk.md` | Evidence ledger, personal concept graph, freshness, export and deletion |
 | `WORKFLOWS.agentk.md` | Project and repository workflows, source citations, checkpoint scope |
 | `RUNTIME.agentk.md` | User commands, security scope, provider usage and verification |

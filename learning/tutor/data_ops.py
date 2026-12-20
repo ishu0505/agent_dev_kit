@@ -8,7 +8,7 @@ from pathlib import Path
 from .checkpoint import CheckpointStore
 from .enrollment import Enrollment, MODES, TutorError, overlaps
 from .evidence import EvidenceStore, utc_now
-from .graph import ConceptGraphStore
+from .graph import ConceptGraphStore, filter_graph_for_entry
 
 MAX_EXPORT_BYTES = 4 * 1024 * 1024
 
@@ -40,21 +40,6 @@ def _validate_export_target(registry, entries, out_path):
     return resolved
 
 
-def _filter_graph_for_entry(graph_data, identifier):
-    """Filter personal concept graph to concepts and chains referencing one enrollment."""
-    concepts = {}
-    for cid, node in graph_data["concepts"].items():
-        matching_prov = [p for p in node["provenance"] if p["enrollment_id"] == identifier]
-        if matching_prov:
-            concepts[cid] = {**node, "provenance": matching_prov}
-    chains = []
-    for chain in graph_data["chains"]:
-        matching_prov = [p for p in chain["provenance"] if p["enrollment_id"] == identifier]
-        if matching_prov and chain["conclusion"] in concepts and all(p in concepts for p in chain["premises"]):
-            chains.append({**chain, "provenance": matching_prov})
-    return {"concepts": concepts, "chains": chains}
-
-
 def export_learning_data(registry, out_path, entry=None):
     """Export redacted learning evidence, workflows and concept graph to a new JSON file."""
     with registry._locked():
@@ -64,7 +49,7 @@ def export_learning_data(registry, out_path, entry=None):
         graph_store = ConceptGraphStore(registry)
         _, graph_data = graph_store._read()
         if entry is not None:
-            graph_data = _filter_graph_for_entry(graph_data, entry.identifier)
+            graph_data = filter_graph_for_entry(graph_data, entry.identifier)
         exported_enrollments = []
         for item in selected:
             modes_data = {}
@@ -118,7 +103,7 @@ def delete_enrollment_data(registry, entry):
     removed = 0
     with registry._locked():
         for mode in MODES:
-            for prefix in ("session", "evidence"):
+            for prefix in ("session", "evidence", "observations"):
                 path = registry.directory / f"{prefix}-{entry.identifier}-{mode}.json"
                 try:
                     path.unlink()
@@ -137,7 +122,7 @@ def delete_orphaned_data(registry):
             name = path.name
             if not name.endswith(".json"):
                 continue
-            for prefix in ("session-", "evidence-"):
+            for prefix in ("session-", "evidence-", "observations-"):
                 if not name.startswith(prefix):
                     continue
                 stem = name[len(prefix):-len(".json")]

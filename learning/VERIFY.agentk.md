@@ -36,3 +36,11 @@ Property: an admitted session can append to an enrollment's evidence ledger or m
 Run `python3 -B -m unittest discover -s learning/tests -p 'test_evidence_traces.py' -v`. It checks 256 (`4^4`) sequential interleavings for `EvidenceStore` (`load-a`, `load-b`, `write-a`, `write-b`) and 256 (`4^4`) sequential interleavings for `ConceptGraphStore` across two distinct enrollments (`learn` and `learn-repo`), comparing every return/refusal and persisted state against independent oracles. `load` maps to [`EvidenceStore.load`](tutor/evidence.py#L204) / [`ConceptGraphStore.load`](tutor/graph.py#L166); `write` maps to [`EvidenceStore.append`](tutor/evidence.py#L209) / [`ConceptGraphStore.merge`](tutor/graph.py#L171), where revision comparison and atomic replacement occur under `registry._locked()`.
 
 Mutation evidence: in disposable temporary copies, replacing `if current != self.revision:` with `if False:` in `tutor/evidence.py` and separately in `tutor/graph.py` both failed `test_evidence_traces.py` with exit 1 because stale concurrent writes succeeded. No product files were mutated. Total bounded traces across all three verifiers: `1,296 + 256 + 512 = 2,064`.
+
+## PR 5 — observation inbox compare-and-swap
+
+Property: an admitted session or human capture CLI can push to an enrollment's observation inbox only after explicitly loading the current revision. Concurrent writers loading the same revision cannot both publish; the stale writer raises `ObservationConflict` without mutating persisted state.
+
+Run `python3 -B -m unittest discover -s learning/tests -p 'test_observer_traces.py' -v`. It checks 256 (`4^4`) sequential interleavings of `load-a`, `load-b`, `push-a`, `push-b` against `ObservationStore` under `registry._locked()`, comparing every return/refusal and persisted list to an independent oracle. `load` maps to [`ObservationStore.load`](tutor/observer.py#L140); `push` maps to [`ObservationStore.push`](tutor/observer.py#L145).
+
+Mutation evidence: in a disposable temporary copy, replacing `if current != self.revision:` with `if False:` in `tutor/observer.py` failed `test_observer_traces.py` with exit 1 because a stale concurrent push succeeded. No product files were mutated. Total bounded traces across all four verifiers: `1,296 + 256 + 512 + 256 = 2,320`.
