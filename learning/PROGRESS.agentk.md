@@ -1,19 +1,19 @@
 # T-025 progress
 
-Last updated: 2026-12-20. Owner: unassigned. Status: doing, PR 1 awaiting review. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
+Last updated: 2026-12-20. Owner: implementation session. Status: doing, PR 1 awaiting review. Decision: [D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md). Detailed scope and acceptance checks: [plan](PLAN.agentk.md).
 
 ## Verified progress
 
 - [x] User approved an optional module in agent-dev-kit, two learning modes, explicit human activation, strict isolation and read-only tutoring.
 - [x] Inspected LearnHarness architecture, prompt composition, question tools, evidence model and plugin capabilities. Reference checkout pinned at `36068401b2eea463b955e7783ef20a6bb19dea66`.
 - [x] Recorded design, accepted architectural decision, phased implementation plan and T-025 entry; no runtime changes.
-- [x] Planning baseline verified on 2026-12-20: kit checks passed, `sh tests/run.sh` passed (394 passed, 0 failed), guide build succeeded. No tutor enforcement or behavior tests have been run yet.
+- [x] Planning baseline verified on 2026-12-20: kit checks passed, `sh tests/run.sh` passed (394 passed, 0 failed), guide build succeeded. No tutor runtime or behavior tests had been run at that baseline.
 
 ## Implementation tracker
 
 | Phase | Status | Acceptance evidence / PR |
 |---|---|---|
-| PR 1 — isolation contract and provider feasibility | Awaiting review | [Observed results and proposed contract](ISOLATION.agentk.md); `sh learning/probe-codex-sandbox.sh` passed; Claude tool-free initialization observed; interrogate found inherited Git context bug, fixed and regression passed |
+| PR 1 — isolation contract and provider feasibility | Awaiting human review | [PR #37](https://github.com/ishu0505/agent_dev_kit/pull/37); [observed results](ISOLATION.agentk.md); sandbox probe and regression passed; 456 tests passed, no failures on 0.26.5; interrogate re-review found no new defects; formal-verify Step 0 found no production state machine to verify |
 | PR 2 — isolated runtime, tutor and assessments | Not started | Pending |
 | PR 3 — project and repo mastery workflows | Not started | Pending |
 | PR 4 — learning evidence and concept graph | Not started | Pending |
@@ -40,4 +40,4 @@ At the start of each implementation session, read the [handoff](START-HERE.agent
 |---|---|---|
 | 2026-12-20 | User-approved direction, design, ADR, reference and phase plan recorded; baseline 394 tests passed | Verify sandbox and launch isolation, then human-review PR 1 |
 
-| 2026-12-20 | PR 1 contract and sandbox probes; reduced plan to five PRs at user request | Human review, then implement isolated tutor runtime |
+| 2026-12-20 | PR 1 contract, sandbox probes and Git context regression, interrogate re-review clean, full suite 456/0; reduced plan to five PRs at user request | Human review, then implement isolated tutor runtime |
