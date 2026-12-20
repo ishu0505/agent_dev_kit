@@ -6,10 +6,11 @@ import json
 import os
 import re
 import stat
+import sys
 import uuid
 from pathlib import Path
 
-from .enrollment import MODES, TutorError
+from .enrollment import MODES, TutorError, ancestor_identities, contains, directory_identity
 from .evidence import utc_now
 from .references import MAX_DOWNLOAD
 from .storage import read_json, write_json
@@ -78,13 +79,39 @@ def build_observation(kind, label, text):
     })
 
 
-def read_observation_file(path, limit=MAX_OBSERVATION_TEXT):
-    """Read a regular UTF-8 diagnostic or terminal log file without following symlinks."""
-    target = Path(path).expanduser()
+def read_observation_file(path, registry=None, limit=MAX_OBSERVATION_TEXT):
+    """Read a regular UTF-8 diagnostic file without following symlinks on any component."""
+    raw_path = str(path)
+    if "\x00" in raw_path:
+        raise TutorError("Invalid observation file path.")
+    target = Path(raw_path).expanduser()
+    if not target.is_absolute():
+        target = Path.cwd() / target
+    if sys.platform == "darwin" and len(target.parts) >= 2 and target.parts[0] == "/" and target.parts[1] in ("tmp", "var", "etc"):
+        target = Path("/private", *target.parts[1:])
+    parts = target.parts
+    if any(part in ("..", "") or part.casefold() == ".git" for part in parts[1:]):
+        raise TutorError("Observation file path must not traverse parents or Git internals.")
+    if registry is not None:
+        resolved = target.resolve()
+        reg_id = directory_identity(registry.directory)
+        if contains(registry.directory, resolved) or (reg_id is not None and reg_id in ancestor_identities(resolved.parent)):
+            raise TutorError("Observation file must be outside the private learning state directory.")
+    if len(parts) < 2:
+        raise TutorError("Select a regular observation file.")
+    dir_fd = None
     try:
-        descriptor = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        dir_fd = os.open(parts[0], os.O_RDONLY | os.O_DIRECTORY)
+        for component in parts[1:-1]:
+            next_fd = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+            os.close(dir_fd)
+            dir_fd = next_fd
+        descriptor = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
     except OSError as error:
-        raise TutorError("Could not open the selected observation file.") from error
+        raise TutorError("Could not open the selected observation file without following links.") from error
+    finally:
+        if dir_fd is not None:
+            os.close(dir_fd)
     with os.fdopen(descriptor, "rb") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:

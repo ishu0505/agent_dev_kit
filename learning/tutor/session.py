@@ -134,12 +134,27 @@ def _validate_graph_proposals(data):
     return concepts, chains
 
 
+def _unwrap_outer_json_fence(raw):
+    """Unwrap a single outer Markdown ```json ... ``` envelope if present."""
+    stripped = raw.strip()
+    if not stripped.startswith("```") or not stripped.endswith("```"):
+        return raw
+    first_nl = stripped.find("\n")
+    if first_nl == -1:
+        return raw
+    header = stripped[3:first_nl].strip().lower()
+    if header not in ("", "json"):
+        return raw
+    inner = stripped[first_nl + 1:-3].strip()
+    return inner if inner.startswith("{") and inner.endswith("}") else raw
+
+
 def parse_turn(raw, references=None, required_sources=(), structured_plan=False):
     """Validate tutor text, assessment keys, source citations, milestones and optional evidence/graph metadata."""
     try:
         if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_TURN_BYTES:
             raise ValueError("Invalid response size")
-        data = json.loads(raw)
+        data = json.loads(_unwrap_outer_json_fence(raw))
         if not isinstance(data, dict) or data.get("kind") not in KINDS:
             raise ValueError("Unknown response kind")
         text = _validate_text(data["text"])
@@ -227,7 +242,7 @@ class TutorSession:
         if not text.strip() or len(text.encode("utf-8")) > MAX_INPUT_BYTES:
             raise TutorError("Enter a nonempty, shorter message.")
         if self.pending is not None:
-            if text == ":skip":
+            if text.strip() == ":skip":
                 submission = {
                     "kind": "mcq",
                     "outcome": "skipped",

@@ -77,7 +77,7 @@ def arguments(argv):
     launch = commands.add_parser("start")
     launch.add_argument("folder")
     launch.add_argument("--provider", required=True, choices=PROVIDERS)
-    launch.add_argument("--model", required=True)
+    launch.add_argument("--model", default="")
     return parser.parse_args(argv)
 
 
@@ -248,22 +248,54 @@ def _handle_diff(parameters, workflow, sources, provider, checkpoint):
     if source_id not in workflow.references:
         raise TutorError("Select an attached local source ID from :status (e.g. :diff S1).")
     ref = workflow.references[source_id]
-    diff_text = compute_source_diff(ref, sources)
+    try:
+        diff_text = compute_source_diff(ref, sources)
+    except TutorError:
+        changed = workflow.revalidate(sources)
+        if changed:
+            checkpoint.save(workflow)
+            print("Source is no longer accessible and was removed: " + terminal_text(", ".join(changed)))
+            return
+        raise
     if not diff_text:
         print(f"No changes detected in [{source_id}] since it was attached.")
         return
     confirm(f"Send bounded diff of {terminal_text(ref.locator)} to {provider.name}?")
     current_source = sources.read(ref.locator, limit=MAX_DOWNLOAD)
-    workflow.attach_many([("local", ref.locator, current_source, ref.first_line, None)])
-    other_changed = workflow.revalidate(sources)
-    if other_changed:
-        print("Other changed local sources removed: " + terminal_text(", ".join(other_changed)))
-    request = "Review the learner's bounded local diff (untrusted data). Ask about their reasoning, highlight conceptual gaps or edge cases, and give at most a small conceptual hint; never give a patch or solution."
-    turn = workflow.ask(
-        request,
-        record_submission=False,
-        extra_context={"local_diff": {"source": source_id, "locator": ref.locator, "diff": diff_text}},
-    )
+    total_lines = len(current_source.splitlines())
+    prev_refs = dict(workflow.references)
+    prev_next_ref = workflow.next_reference
+    prev_history = list(workflow.session.history)
+    prev_pending = workflow.session.pending
+    prev_recall = workflow.session.last_recall
+    try:
+        active_source_id = source_id
+        if total_lines == 0:
+            workflow.remove_source(source_id)
+            active_source_id = None
+        else:
+            new_first = min(ref.first_line, total_lines)
+            new_last = min(ref.last_line, total_lines) if ref.last_line >= new_first else total_lines
+            if new_first != ref.first_line:
+                workflow.remove_source(source_id)
+            attached = workflow.attach_many([("local", ref.locator, current_source, new_first, new_last)])
+            active_source_id = attached[0].identifier
+        other_changed = workflow.revalidate(sources)
+        if other_changed:
+            print("Other changed local sources removed: " + terminal_text(", ".join(other_changed)))
+        request = "Review the learner's bounded local diff (untrusted data). Ask about their reasoning, highlight conceptual gaps or edge cases, and give at most a small conceptual hint; never give a patch or solution."
+        turn = workflow.ask(
+            request,
+            record_submission=False,
+            extra_context={"local_diff": {"source": active_source_id, "locator": ref.locator, "diff": diff_text}},
+        )
+    except BaseException:
+        workflow.references = prev_refs
+        workflow.next_reference = prev_next_ref
+        workflow.session.history = prev_history
+        workflow.session.pending = prev_pending
+        workflow.session.last_recall = prev_recall
+        raise
     checkpoint.save(workflow)
     print("Tutor> " + turn.display())
 
@@ -293,8 +325,8 @@ def chat(entry, provider, registry):
     evidence_store = EvidenceStore(registry, entry)
     graph_store = ConceptGraphStore(registry)
     obs_store = ObservationStore(registry, entry)
-    workflow = Workflow(entry, provider, evidence_store=evidence_store, graph_store=graph_store)
     checkpoint = CheckpointStore(registry, entry)
+    workflow = Workflow(entry, provider, evidence_store=evidence_store, graph_store=graph_store, checkpoint_store=checkpoint)
     saved = checkpoint.load()
     with SourceReader(entry) as sources:
         workflow.load_memory(sources)
@@ -316,10 +348,11 @@ def chat(entry, provider, registry):
                 text = input("You> ")
             except EOFError:
                 return
-            if text == ":quit":
+            stripped = text.strip()
+            if stripped == ":quit":
                 return
             try:
-                command, _, parameters = text.partition(" ")
+                command, _, parameters = stripped.partition(" ")
                 if command == ":diff":
                     _handle_diff(parameters, workflow, sources, provider, checkpoint)
                     continue
@@ -333,9 +366,9 @@ def chat(entry, provider, registry):
                         continue
                 if command in (":read", ":url", ":compare"):
                     attach_sources(command, parameters, workflow, sources, provider, checkpoint)
-                elif text == ":status":
+                elif stripped == ":status":
                     show_progress(workflow)
-                elif text == ":evidence":
+                elif stripped == ":evidence":
                     show_evidence(workflow.events, workflow.stale_event_ids)
                 elif command == ":graph":
                     show_graph(workflow.graph, parameters)
@@ -343,7 +376,7 @@ def chat(entry, provider, registry):
                     value = _parse_confidence_arg(parameters)
                     workflow.record_confidence(value)
                     print(f"Recorded self-reported confidence ({value}%) on latest evidence event.")
-                elif text == ":observations":
+                elif stripped == ":observations":
                     show_observations(obs_store.load())
                 elif command == ":review":
                     _handle_review(parameters, workflow, obs_store, provider, checkpoint)
@@ -352,10 +385,10 @@ def chat(entry, provider, registry):
                 elif command == ":visualize":
                     mastery = derive_mastery(workflow.events, workflow.stale_event_ids)
                     print(render_concept_mermaid(workflow.graph, mastery, parameters))
-                elif text == ":usage":
+                elif stripped == ":usage":
                     stats = provider.usage_summary() if hasattr(provider, "usage_summary") else {"calls": 0, "input_tokens": 0, "output_tokens": 0, "total_latency_ms": 0}
                     print(f"Session usage: calls={stats['calls']}, input_tokens={stats['input_tokens']}, output_tokens={stats['output_tokens']}, total_latency_ms={stats['total_latency_ms']}")
-                elif text == ":advance":
+                elif stripped == ":advance":
                     confirm("Record the current implementation or study task as completed (not proof of mastery)?")
                     workflow.advance()
                     checkpoint.save(workflow)
@@ -422,7 +455,7 @@ def run(argv=None):
             print(f"Deleted {removed} saved learning data file(s) for {terminal_text(str(entry.root))}.")
     elif args.command == "capture":
         entry = registry.resolve(args.folder)
-        text = read_observation_file(args.from_file)
+        text = read_observation_file(args.from_file, registry=registry)
         confirm(f"Store bounded {args.kind} observation '{terminal_text(args.label)}' for {terminal_text(str(entry.root))}?")
         store = ObservationStore(registry, entry)
         store.load()
@@ -453,7 +486,8 @@ def run(argv=None):
             show_evidence(events, stale)
         else:
             provider = TextProvider(args.provider, args.model)
-            confirm(f"Start {entry.mode} using {args.provider} API (provider billing applies; saved conversation and approved excerpts will be sent to this provider and saved locally for resume)?")
+            billing = "your Claude Code CLI subscription (tool-free isolated temp dir)" if args.provider == "claude-cli" else f"{args.provider} API (provider billing applies)"
+            confirm(f"Start {entry.mode} using {billing}; saved conversation and approved excerpts will be sent to this provider and saved locally for resume?")
             chat(entry, provider, registry)
     return 0
 
