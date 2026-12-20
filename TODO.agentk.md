@@ -38,6 +38,16 @@ Refs: `tests/run.sh`, `install.sh`
 
 Cut end-to-end test time from ~6m to ~30-60s via three changes: (1) split `tests/run.sh` into independent case files run in parallel (with optional filter for single-suite runs), (2) cache one pre-installed template repo and `cp -R` it in `new_repo` instead of re-running `install.sh` ~25 times, and (3) batch `cksum` calls in `install.sh` instead of spawning one subprocess per file.
 
+## T-020: Save task handoffs before agent quota runs out
+
+Category: task
+Status: doing
+Added: 2026-12-17
+From: user idea
+Refs: `PLAN.agentk.md`, `templates/kit/task.agentk.md`, `templates/kit/task.sh`, `templates/workspace/ws-goals.sh`
+
+Save a local handoff for active work when Claude Code, Codex, or Antigravity approaches a five-hour or weekly limit. Make the handoff usable in a later session or another CLI. See [the draft plan](PLAN.agentk.md#t-020-save-task-handoffs-before-agent-quota-runs-out).
+
 ## T-025: Build opt-in learning mode and repository mastery tutor
 
 Category: task

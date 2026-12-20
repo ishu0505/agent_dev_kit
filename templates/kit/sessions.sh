@@ -63,7 +63,7 @@ session_line() {  # session_line <agent>: "agent-kit <version> · repo: ... · m
   elif [ -n "$ws" ]; then
     level="repo: $(basename "$ROOT") · level: repo (workspace map $ws read when a change crosses repos)"
   fi
-  echo "agent-kit ${VERSION:-unknown} · $level · map: $maps"
+  echo "agent-kit ${VERSION:-unknown} · $level · map: $maps · root: $ROOT · branch: $(git symbolic-ref --short -q HEAD || echo detached)"
 }
 every_reply() {  # every_reply <line>: the ask for the header and the footer
   echo "agent-kit: start every reply with this one line: \"$1\", with the path of each other folder's map you read for this prompt added after \"map:\". End every reply with one line: \"agent-kit used: maps <the maps you read for this prompt, or none> · skills <the skills you ran, or none> · tools <each tool you called with its count, such as Read ×3, Bash ×2, or none>\"."
