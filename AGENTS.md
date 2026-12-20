@@ -30,6 +30,7 @@ multi-repo workspaces. Every Markdown file it writes into a repo ends in
 | `DECISIONS.agentk.md` | Project decision index; one file per decision in `docs/decisions/` |
 | `PLAN.agentk.md` | The one plan for every open todo: a section per `T-NNN`, what was dropped, what waits |
 | `TODO.agentk.md` | Open todo list of independent tasks and bugs (`sh .agents/kit/todo.sh list`) |
+| `learning/` | Planned optional learning module: `START-HERE.agentk.md`, design, plan, progress and LearnHarness reference (T-025, D-003); normal installs do not include it |
 | `docs/plans/` | Past release plans and deferred plans (not on the todo list); open todos are planned in `PLAN.agentk.md` |
 
 ## Rules

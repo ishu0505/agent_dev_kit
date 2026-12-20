@@ -1,0 +1,25 @@
+# Start here — T-025 learning module
+
+## Main goal
+
+Build an optional agent-dev-kit module that helps a human master software engineering through their own work and verified understanding. Support `learn` for building a new project and `learn-repo` for mastering an existing codebase. The tutor observes, teaches, assesses and provides progressive hints. The human implements and runs code. Learning mode must be explicitly enrolled and activated by the human, with enforced read-only access and no autonomous mode switching. Ordinary installs and sessions must receive zero learning-module-specific context, skills, services, data or tracking.
+
+## Handoff prompt
+
+Paste this into an agent working in the agent-dev-kit repo (a normal development session, since this is implementation of the tutor module itself):
+
+> Resume T-025 in agent-dev-kit. Read `AGENTS.md`, `learning/START-HERE.agentk.md`, `learning/DESIGN.agentk.md`, `learning/PLAN.agentk.md`, `learning/PROGRESS.agentk.md`, `learning/REFERENCE.agentk.md`, and ADR `docs/decisions/D-003-opt-in-learning-module.agentk.md`. The goal is an isolated, opt-in, read-only tutor with `learn` and `learn-repo`. Preserve all existing normal installation and workspace behavior, with zero module-specific skills, context, tracking or state in normal sessions. Only the human can enroll, launch or change modes. Study the pinned LearnHarness clone at `~/Projects/pers_random/learnharness/` and relevant existing agent-kit components. Follow the next unfinished phase and its acceptance checks. Review the PR 1 isolation findings and mode contract in `learning/ISOLATION.agentk.md`, then follow the next stage after human approval. Run interrogate and formal-verify on each of the five PRs; the human merges them. Keep the progress tracker current with evidence and exact next steps. Do not implement until the human has reviewed the specific plan; clarify any unresolved design choices before proceeding. Avoid unrelated changes.
+
+## Context and reading order
+
+| File | Purpose |
+|---|---|
+| [Design](DESIGN.agentk.md) | User-approved direction, mode contracts, security boundary, teaching behavior and open questions |
+| [ADR D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md) | Durable record of the accepted decision and rationale |
+| [Plan](PLAN.agentk.md) | Reviewable PR sequence, dependencies and acceptance criteria |
+| [Isolation feasibility](ISOLATION.agentk.md) | Provider probe results and proposed trusted-launch contract |
+| [Progress](PROGRESS.agentk.md) | Current status, verified evidence, blockers and exact next task |
+| [Reference](REFERENCE.agentk.md) | LearnHarness checkout, pinned commit and upstream source paths |
+| [Root todo](../TODO.agentk.md#t-025-build-opt-in-learning-mode-and-repository-mastery-tutor) | T-025 task status |
+
+The upstream checkout is separate from agent-dev-kit and is for research only. Its path and revision are in the reference document. The current direction authorizes planning and investigation; specific implementation decisions still need human review.

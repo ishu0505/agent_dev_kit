@@ -1,6 +1,6 @@
 # Todo
 
-Next ID: 20
+Next ID: 26
 
 <!-- Ideas and follow-ups for a later session, one block per item. The todo
 skill writes this file with sh .agents/kit/todo.sh (add, list, show, set,
@@ -37,3 +37,13 @@ From: user idea
 Refs: `tests/run.sh`, `install.sh`
 
 Cut end-to-end test time from ~6m to ~30-60s via three changes: (1) split `tests/run.sh` into independent case files run in parallel (with optional filter for single-suite runs), (2) cache one pre-installed template repo and `cp -R` it in `new_repo` instead of re-running `install.sh` ~25 times, and (3) batch `cksum` calls in `install.sh` instead of spawning one subprocess per file.
+
+## T-025: Build opt-in learning mode and repository mastery tutor
+
+Category: task
+Status: doing
+Added: 2026-12-20
+From: user idea; D-003
+Refs: `learning/START-HERE.agentk.md`, `learning/PROGRESS.agentk.md`, `learning/ISOLATION.agentk.md`, `learning/DESIGN.agentk.md`, `learning/PLAN.agentk.md`, `learning/REFERENCE.agentk.md`, `docs/decisions/D-003-opt-in-learning-module.agentk.md`
+
+Explicitly opt into `learn` for building projects or `learn-repo` for mastering existing code. Strict human-controlled modes, read-only tutor, adaptive teaching and evidence-based assessments, no learning-specific skills, context or tracking in normal installs or sessions. Start with existing coding agents and review sandbox feasibility before implementation.

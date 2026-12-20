@@ -7,6 +7,10 @@ kit `0.23.0` shipped `T-017` (`docs/plans/T-017-orca-simulation-world.agentk.md`
 kit `0.24.0` shipped `T-018` (`docs/plans/T-018-orca-visual-v2.agentk.md`).
 Add the next todo's section here when work starts.
 
+## T-025: Build opt-in learning mode and repository mastery tutor
+
+Direction approved on 2026-12-20. Start with the [handoff](learning/START-HERE.agentk.md) and [progress tracker](learning/PROGRESS.agentk.md). See [module design](learning/DESIGN.agentk.md), [phased PR plan](learning/PLAN.agentk.md), [LearnHarness reference checkout](learning/REFERENCE.agentk.md), and [D-003](docs/decisions/D-003-opt-in-learning-module.agentk.md). The first work is to verify strict isolation and explicit human activation across agents and workspaces before implementation. Ordinary installs and sessions receive no module-specific context, skills or state.
+
 ## Later
 
 - `T-014` — Centralized web portal hub for all `*.agentk.md` docs, maps,
