@@ -244,6 +244,21 @@ class ConceptGraphStore:
             self.revision = 0
 
 
+def filter_graph_for_entry(graph_data, identifier):
+    """Filter personal concept graph to concepts and chains referencing one enrollment."""
+    concepts = {}
+    for cid, node in graph_data["concepts"].items():
+        matching_prov = [p for p in node["provenance"] if p["enrollment_id"] == identifier]
+        if matching_prov:
+            concepts[cid] = {**node, "provenance": matching_prov}
+    chains = []
+    for chain in graph_data["chains"]:
+        matching_prov = [p for p in chain["provenance"] if p["enrollment_id"] == identifier]
+        if matching_prov and chain["conclusion"] in concepts and all(p in concepts for p in chain["premises"]):
+            chains.append({**chain, "provenance": matching_prov})
+    return {"concepts": concepts, "chains": chains}
+
+
 def search_graph(graph, query=""):
     """Case-insensitive substring or '*' wildcard search over concepts and chains."""
     term = query.strip().lower()

@@ -20,10 +20,11 @@ Paste this into an agent working in the agent-dev-kit repo (a normal development
 | [Isolation feasibility](ISOLATION.agentk.md) | Provider probe results and proposed trusted-launch contract |
 | [Workflows](WORKFLOWS.agentk.md) | Source grounding, project/repomastery flow and checkpoints |
 | [Evidence & graph](EVIDENCE.agentk.md) | Traceable evidence ledger, personal concept graph, freshness, export and deletion |
+| [Feedback & revisions](FEEDBACK.agentk.md) | Human-triggered observations, snapshot diffs, revision practice, safe visuals and usage |
 | [Runtime](RUNTIME.agentk.md) | Optional host usage and verified boundary |
 | [Verification](VERIFY.agentk.md) | Bounded admission checks and scope |
 | [Progress](PROGRESS.agentk.md) | Current status, verified evidence, blockers and exact next task |
 | [Reference](REFERENCE.agentk.md) | LearnHarness checkout, pinned commit and upstream source paths |
 | [Root todo](../TODO.agentk.md#t-025-build-opt-in-learning-mode-and-repository-mastery-tutor) | T-025 task status |
 
-The upstream checkout is separate from agent-dev-kit and is for research only. Its path and revision are in the reference document. PRs 1–3 were merged. Each subsequent PR implements the approved phase, runs both reviews and awaits human merge; clarify unresolved design choices before proceeding.
+The upstream checkout is separate from agent-dev-kit and is for research only. Its path and revision are in the reference document. PRs 1–4 were merged; PR 5 completes the five-PR implementation plan and awaits human review.

@@ -79,7 +79,7 @@ class Workflow:
         self.events.append(saved)
         self.last_event_id = saved["event_id"]
 
-    def ask(self, text, required_sources=(), record_submission=True):
+    def ask(self, text, required_sources=(), record_submission=True, extra_context=None):
         """Adapt only the remaining curriculum after a validated tutor response."""
         goal = self.goal
         if not goal:
@@ -88,6 +88,10 @@ class Workflow:
             goal = text
         context = self.context(required_sources)
         context["goal"] = goal
+        if extra_context:
+            for key, value in extra_context.items():
+                if key not in context:
+                    context[key] = value
         prev_goal = self.goal
         prev_milestones = list(self.milestones)
         history, pending, last_recall, last_submission = (

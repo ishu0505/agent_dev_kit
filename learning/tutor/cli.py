@@ -11,10 +11,20 @@ from .data_ops import delete_concept_graph, delete_enrollment_data, delete_orpha
 from .enrollment import MODES, Registry, TutorError
 from .evidence import EvidenceError, EvidenceStore, check_freshness, derive_mastery
 from .graph import ConceptGraphStore, GraphError, search_graph
+from .observer import (
+    OBSERVATION_KINDS,
+    ObservationError,
+    ObservationStore,
+    build_observation,
+    compute_source_diff,
+    read_observation_file,
+)
 from .provider import PROVIDERS, TextProvider
 from .references import MAX_DOWNLOAD, fetch_public_text
+from .revision import build_revision_queue, collect_cross_project_mastery
 from .session import terminal_text
 from .sources import SourceReader
+from .visualize import render_concept_mermaid, write_concept_html
 from .workflow import Workflow
 
 
@@ -52,6 +62,18 @@ def arguments(argv):
     delete_target.add_argument("--graph", action="store_true")
     delete_target.add_argument("--orphans", action="store_true")
     delete_target.add_argument("folder", nargs="?")
+    capture_cmd = commands.add_parser("capture")
+    capture_cmd.add_argument("folder")
+    capture_cmd.add_argument("--kind", required=True, choices=OBSERVATION_KINDS)
+    capture_cmd.add_argument("--label", required=True)
+    capture_cmd.add_argument("--from-file", required=True)
+    revise_cmd = commands.add_parser("revise")
+    revise_cmd.add_argument("folder", nargs="?", default=None)
+    viz_cmd = commands.add_parser("visualize")
+    viz_cmd.add_argument("query", nargs="?", default="")
+    viz_cmd.add_argument("--format", choices=("mermaid", "html"), default="mermaid")
+    viz_cmd.add_argument("--out", default=None)
+    viz_cmd.add_argument("--folder", default=None)
     launch = commands.add_parser("start")
     launch.add_argument("folder")
     launch.add_argument("--provider", required=True, choices=PROVIDERS)
@@ -175,10 +197,102 @@ def _parse_confidence_arg(raw):
     return int(text)
 
 
+def show_observations(items):
+    if not items:
+        print("No captured observations in inbox. Use `learn.py capture` in your terminal to add one.")
+        return
+    print("Human-captured observations (sent to tutor only when you run :review):")
+    for item in items:
+        state = "reviewed" if item["consumed"] else "pending"
+        print(f"- {item['obs_id']} [{state}] ({item['kind']}) {terminal_text(item['label'])} @ {item['timestamp']}")
+
+
+def show_revision_queue(items):
+    if not items:
+        print("No concepts due for revision yet.")
+        return
+    print("Prioritized retrieval-practice queue (evidence-backed):")
+    for idx, item in enumerate(items, start=1):
+        print(f"{idx}. {item['concept_id']} ({terminal_text(item['name'])}) [{item['status']}] — {item['reason']}")
+
+
+def _handle_review(parameters, workflow, obs_store, provider, checkpoint):
+    if workflow.session.pending is not None:
+        raise TutorError("Answer or skip the pending assessment before reviewing an observation.")
+    if not workflow.goal:
+        raise TutorError("Describe your learning goal before reviewing an observation.")
+    items = obs_store.load()
+    obs_id = parameters.strip()
+    if obs_id:
+        target = next((item for item in items if item["obs_id"] == obs_id), None)
+    else:
+        target = next((item for item in reversed(items) if not item["consumed"]), None)
+    if target is None:
+        raise TutorError("No matching pending observation. Run :observations to see available items.")
+    confirm(f"Send captured {target['kind']} observation '{terminal_text(target['label'])}' to {provider.name}?")
+    request = "Review the learner's captured observation (untrusted data). Diagnose conceptual gaps, ask a guiding question or give the smallest hint; never provide a patch or solution."
+    turn = workflow.ask(
+        request,
+        record_submission=False,
+        extra_context={"human_observation": {"kind": target["kind"], "label": target["label"], "text": target["text"]}},
+    )
+    obs_store.mark_consumed(target["obs_id"])
+    checkpoint.save(workflow)
+    print("Tutor> " + turn.display())
+
+
+def _handle_diff(parameters, workflow, sources, provider, checkpoint):
+    if workflow.session.pending is not None or not workflow.goal:
+        raise TutorError("Describe your goal and answer or skip any pending assessment before diffing a source.")
+    source_id = parameters.strip()
+    if source_id not in workflow.references:
+        raise TutorError("Select an attached local source ID from :status (e.g. :diff S1).")
+    ref = workflow.references[source_id]
+    diff_text = compute_source_diff(ref, sources)
+    if not diff_text:
+        print(f"No changes detected in [{source_id}] since it was attached.")
+        return
+    confirm(f"Send bounded diff of {terminal_text(ref.locator)} to {provider.name}?")
+    current_source = sources.read(ref.locator, limit=MAX_DOWNLOAD)
+    workflow.attach_many([("local", ref.locator, current_source, ref.first_line, None)])
+    other_changed = workflow.revalidate(sources)
+    if other_changed:
+        print("Other changed local sources removed: " + terminal_text(", ".join(other_changed)))
+    request = "Review the learner's bounded local diff (untrusted data). Ask about their reasoning, highlight conceptual gaps or edge cases, and give at most a small conceptual hint; never give a patch or solution."
+    turn = workflow.ask(
+        request,
+        record_submission=False,
+        extra_context={"local_diff": {"source": source_id, "locator": ref.locator, "diff": diff_text}},
+    )
+    checkpoint.save(workflow)
+    print("Tutor> " + turn.display())
+
+
+def _handle_revise(parameters, workflow, registry, sources, checkpoint):
+    if workflow.session.pending is not None:
+        raise TutorError("Answer or skip the pending assessment before starting a revision check.")
+    if not workflow.goal:
+        raise TutorError("Describe your learning goal first.")
+    queue = build_revision_queue(registry, entry=workflow.session.enrollment, reader=sources, limit=20)
+    wanted = parameters.strip()
+    target = next((item for item in queue if item["concept_id"] == wanted), None) if wanted else (queue[0] if queue else None)
+    if target is None:
+        raise TutorError("No matching concept available for revision. Build or study concepts first.")
+    request = f"Run a retrieval-practice check (MCQ or free-recall) on concept '{target['concept_id']}' ({target['name']}). Test prediction, reasoning or transfer without revealing the answer."
+    turn = workflow.ask(
+        request,
+        record_submission=False,
+        extra_context={"revision_target": target},
+    )
+    checkpoint.save(workflow)
+    print("Tutor> " + turn.display())
+
+
 def chat(entry, provider, registry):
     """Resume or run a local human-input loop without model command dispatch."""
     evidence_store = EvidenceStore(registry, entry)
     graph_store = ConceptGraphStore(registry)
+    obs_store = ObservationStore(registry, entry)
     workflow = Workflow(entry, provider, evidence_store=evidence_store, graph_store=graph_store)
     checkpoint = CheckpointStore(registry, entry)
     saved = checkpoint.load()
@@ -191,7 +305,7 @@ def chat(entry, provider, registry):
                 checkpoint.save(workflow)
                 print("Changed local sources removed; reattach before relying on earlier findings: " + terminal_text(", ".join(changed)))
         print(f"{entry.mode} | {terminal_text(str(entry.root))} | tool-free tutor")
-        print("Describe your goal. :read PATH [FIRST:LAST], :url HTTPS_URL [FIRST:LAST], :compare DOC CODE, :status, :evidence, :graph [QUERY], :confidence 0-100, :advance, :drop SOURCE_ID, :skip, :quit.")
+        print("Describe your goal. :read PATH [FIRST:LAST], :url HTTPS_URL [FIRST:LAST], :compare DOC CODE, :status, :evidence, :graph [QUERY], :confidence 0-100, :observations, :review [OBS_ID], :diff SOURCE_ID, :revise [CONCEPT_ID], :visualize [QUERY], :usage, :advance, :drop SOURCE_ID, :skip, :quit.")
         if saved is not None:
             print("Resumed saved learning workflow.")
             show_progress(workflow)
@@ -205,6 +319,10 @@ def chat(entry, provider, registry):
             if text == ":quit":
                 return
             try:
+                command, _, parameters = text.partition(" ")
+                if command == ":diff":
+                    _handle_diff(parameters, workflow, sources, provider, checkpoint)
+                    continue
                 had_open_turn = bool(workflow.session.history) or workflow.session.pending is not None
                 changed = workflow.revalidate(sources)
                 if changed:
@@ -213,7 +331,6 @@ def chat(entry, provider, registry):
                     if had_open_turn:
                         print("Your last input answered a conversation that is no longer current; it was not sent. Re-enter your next request.")
                         continue
-                command, _, parameters = text.partition(" ")
                 if command in (":read", ":url", ":compare"):
                     attach_sources(command, parameters, workflow, sources, provider, checkpoint)
                 elif text == ":status":
@@ -226,6 +343,18 @@ def chat(entry, provider, registry):
                     value = _parse_confidence_arg(parameters)
                     workflow.record_confidence(value)
                     print(f"Recorded self-reported confidence ({value}%) on latest evidence event.")
+                elif text == ":observations":
+                    show_observations(obs_store.load())
+                elif command == ":review":
+                    _handle_review(parameters, workflow, obs_store, provider, checkpoint)
+                elif command == ":revise":
+                    _handle_revise(parameters, workflow, registry, sources, checkpoint)
+                elif command == ":visualize":
+                    mastery = derive_mastery(workflow.events, workflow.stale_event_ids)
+                    print(render_concept_mermaid(workflow.graph, mastery, parameters))
+                elif text == ":usage":
+                    stats = provider.usage_summary() if hasattr(provider, "usage_summary") else {"calls": 0, "input_tokens": 0, "output_tokens": 0, "total_latency_ms": 0}
+                    print(f"Session usage: calls={stats['calls']}, input_tokens={stats['input_tokens']}, output_tokens={stats['output_tokens']}, total_latency_ms={stats['total_latency_ms']}")
                 elif text == ":advance":
                     confirm("Record the current implementation or study task as completed (not proof of mastery)?")
                     workflow.advance()
@@ -239,7 +368,7 @@ def chat(entry, provider, registry):
                     turn = workflow.ask(text)
                     checkpoint.save(workflow)
                     print("Tutor> " + turn.display())
-            except (CheckpointError, EvidenceError, GraphError):
+            except (CheckpointError, EvidenceError, GraphError, ObservationError):
                 raise
             except TutorError as error:
                 print(f"Learning tutor: {error}", file=sys.stderr)
@@ -291,6 +420,28 @@ def run(argv=None):
             confirm(f"Permanently delete saved checkpoints and evidence for {terminal_text(str(entry.root))}?")
             removed = delete_enrollment_data(registry, entry)
             print(f"Deleted {removed} saved learning data file(s) for {terminal_text(str(entry.root))}.")
+    elif args.command == "capture":
+        entry = registry.resolve(args.folder)
+        text = read_observation_file(args.from_file)
+        confirm(f"Store bounded {args.kind} observation '{terminal_text(args.label)}' for {terminal_text(str(entry.root))}?")
+        store = ObservationStore(registry, entry)
+        store.load()
+        saved = store.push(build_observation(args.kind, args.label, text))
+        print(f"Captured observation {saved['obs_id']} ({saved['kind']}). Run :review in chat to share it.")
+    elif args.command == "revise":
+        entry = registry.resolve(args.folder) if args.folder else None
+        show_revision_queue(build_revision_queue(registry, entry=entry))
+    elif args.command == "visualize":
+        entry = registry.resolve(args.folder) if args.folder else None
+        graph, mastery = collect_cross_project_mastery(registry, entry=entry)
+        if args.format == "mermaid":
+            print(render_concept_mermaid(graph, mastery, args.query))
+        else:
+            if not args.out:
+                raise TutorError("Specify --out PATH for HTML visualization.")
+            confirm(f"Write read-only concept visualization HTML to {terminal_text(args.out)}?")
+            written = write_concept_html(registry, graph, mastery, args.out, args.query)
+            print(f"Wrote read-only visualization to {terminal_text(str(written))}.")
     else:
         entry = registry.resolve(args.folder)
         if args.command == "status":
