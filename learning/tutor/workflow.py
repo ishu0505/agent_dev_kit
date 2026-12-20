@@ -4,6 +4,7 @@ import hashlib
 import json
 
 from .enrollment import TutorError
+from .evidence import build_event, check_freshness, memory_summary, source_snapshots, validate_concept_id
 from .references import MAX_CONTEXT, MAX_DOWNLOAD, MAX_SOURCES, Reference, excerpt
 from .session import MAX_HISTORY_BYTES, MAX_TURN_BYTES, Turn, TutorSession, _validate_text
 
@@ -14,18 +15,71 @@ MAX_GOAL = 4096
 class Workflow:
     """Own curriculum, approved source snapshots and resumable conversation state."""
 
-    def __init__(self, entry, provider):
+    def __init__(self, entry, provider, evidence_store=None, graph_store=None):
         self.session = TutorSession(entry, provider)
+        self.evidence_store = evidence_store
+        self.graph_store = graph_store
+        self.events = []
+        self.graph = {"concepts": {}, "chains": []}
+        self.stale_event_ids = set()
+        self.last_event_id = None
         self.goal = ""
         self.milestones = []
         self.completed = 0
         self.references = {}
         self.next_reference = 1
 
-    def context(self, required_sources=()):
-        return {"goal": self.goal, "mode": self.session.enrollment.mode, "completed_tasks": self.milestones[:self.completed], "remaining_tasks": self.milestones[self.completed:], "sources": [reference.context() for reference in self.references.values()], "required_citations": list(required_sources)}
+    def load_memory(self, reader=None):
+        """Load persisted evidence and personal concept graph, checking local freshness."""
+        if self.evidence_store is not None:
+            self.events = self.evidence_store.load()
+            assessment_events = [e for e in self.events if e["kind"] != "milestone"]
+            self.last_event_id = assessment_events[-1]["event_id"] if assessment_events else None
+        if self.graph_store is not None:
+            self.graph = self.graph_store.load()
+        if reader is not None and self.events:
+            self.stale_event_ids = check_freshness(self.events, reader)
+        else:
+            self.stale_event_ids = set()
 
-    def ask(self, text, required_sources=()):
+    def context(self, required_sources=()):
+        data = {
+            "goal": self.goal,
+            "mode": self.session.enrollment.mode,
+            "completed_tasks": self.milestones[:self.completed],
+            "remaining_tasks": self.milestones[self.completed:],
+            "sources": [reference.context() for reference in self.references.values()],
+            "required_citations": list(required_sources),
+        }
+        if self.evidence_store is not None or self.graph_store is not None:
+            data["learning_memory"] = memory_summary(self.events, self.stale_event_ids, self.graph)
+        return data
+
+    def _record_turn_memory(self, turn, record_submission=True):
+        """Persist validated graph proposals and host-owned assessment evidence."""
+        if self.graph_store is not None and (turn.concepts or turn.chains):
+            self.graph_store.merge(turn.concepts, turn.chains, self.session.enrollment)
+            self.graph = self.graph_store.load()
+        submission = self.session.last_submission if record_submission else None
+        if self.evidence_store is None or submission is None:
+            return
+        combined_ids = list(dict.fromkeys([*submission["concept_ids"], *turn.concept_ids]))
+        event = build_event(
+            kind=submission["kind"],
+            outcome=submission["outcome"],
+            prompt=submission["prompt"],
+            learner_response=submission["learner_response"],
+            confidence=submission["confidence"],
+            concept_ids=combined_ids,
+            misconceptions=turn.misconceptions,
+            assessment_note=turn.assessment_note,
+            source_refs=source_snapshots(self.references),
+        )
+        saved = self.evidence_store.append(event)
+        self.events.append(saved)
+        self.last_event_id = saved["event_id"]
+
+    def ask(self, text, required_sources=(), record_submission=True):
         """Adapt only the remaining curriculum after a validated tutor response."""
         goal = self.goal
         if not goal:
@@ -34,15 +88,41 @@ class Workflow:
             goal = text
         context = self.context(required_sources)
         context["goal"] = goal
-        history, pending = self.session.history, self.session.pending
+        prev_goal = self.goal
+        prev_milestones = list(self.milestones)
+        history, pending, last_recall, last_submission = (
+            self.session.history,
+            self.session.pending,
+            self.session.last_recall,
+            self.session.last_submission,
+        )
         turn = self.session.ask(text, context, self.references, required_sources)
+        if self.graph_store is not None and turn.chains:
+            known = set(self.graph.get("concepts", {})) | {c["id"] for c in turn.concepts}
+            for chain in turn.chains:
+                if chain["conclusion"] not in known or any(p not in known for p in chain["premises"]):
+                    self.session.history, self.session.pending, self.session.last_recall, self.session.last_submission = (
+                        history, pending, last_recall, last_submission,
+                    )
+                    raise TutorError("Tutor proposed a concept chain referencing an unknown concept. Restate your question and try again.")
         if turn.milestones:
             proposed = [*self.milestones[:self.completed], *turn.milestones]
             if len(proposed) > MAX_MILESTONES:
-                self.session.history, self.session.pending = history, pending
+                self.session.history, self.session.pending, self.session.last_recall, self.session.last_submission = (
+                    history, pending, last_recall, last_submission,
+                )
                 raise TutorError("The proposed curriculum is too long. Ask for fewer remaining milestones.")
             self.milestones = proposed
         self.goal = goal
+        try:
+            self._record_turn_memory(turn, record_submission=record_submission)
+        except BaseException:
+            self.goal = prev_goal
+            self.milestones = prev_milestones
+            self.session.history, self.session.pending, self.session.last_recall, self.session.last_submission = (
+                history, pending, last_recall, last_submission,
+            )
+            raise
         return turn
 
     def advance(self):
@@ -51,7 +131,24 @@ class Workflow:
             raise TutorError("Answer or skip the pending assessment first.")
         if self.completed >= len(self.milestones):
             raise TutorError("No remaining milestone. Ask the tutor to propose the next tasks.")
+        completed_task = self.milestones[self.completed]
+        if self.evidence_store is not None:
+            event = build_event(
+                kind="milestone",
+                outcome="completed",
+                prompt=completed_task,
+                source_refs=source_snapshots(self.references),
+            )
+            saved = self.evidence_store.append(event)
+            self.events.append(saved)
         self.completed += 1
+
+    def record_confidence(self, confidence):
+        """Attach optional self-reported confidence (0-100) to the latest evidence event."""
+        if self.evidence_store is None or self.last_event_id is None:
+            raise TutorError("No assessment event recorded yet to attach confidence.")
+        self.evidence_store.set_confidence(self.last_event_id, confidence)
+        self.events = self.evidence_store.load()
 
     def attach_many(self, selections):
         """Commit approved excerpts together; invalidate history if a snapshot changes."""
@@ -79,6 +176,7 @@ class Workflow:
             raise TutorError("Source context is full. Remove an earlier source before attaching another.")
         if changed:
             self.session.history = []
+        self.session.last_recall = None
         self.references = proposed
         self.next_reference = next_reference
         return added
@@ -90,6 +188,7 @@ class Workflow:
             raise TutorError("Answer or skip the pending assessment before removing a source.")
         del self.references[identifier]
         self.session.history = []
+        self.session.last_recall = None
 
     def revalidate(self, reader):
         """Drop changed local excerpts and stale conversation; never auto-fetch web sources."""
@@ -109,11 +208,32 @@ class Workflow:
         if changed:
             self.session.history = []
             self.session.pending = None
+            self.session.last_recall = None
+        if self.events:
+            self.stale_event_ids = check_freshness(self.events, reader)
         return changed
 
     def record(self):
         pending = self.session.pending
-        return {"goal": self.goal, "milestones": self.milestones, "completed": self.completed, "references": [item.record() for item in self.references.values()], "next_reference": self.next_reference, "history": self.session.history, "pending": None if pending is None else {"text": pending.text, "choices": list(pending.choices), "answer_index": pending.answer_index, "citations": [list(citation) for citation in pending.citations]}}
+        pending_record = None
+        if pending is not None:
+            pending_record = {
+                "text": pending.text,
+                "choices": list(pending.choices),
+                "answer_index": pending.answer_index,
+                "citations": [list(citation) for citation in pending.citations],
+            }
+            if pending.concept_ids:
+                pending_record["concept_ids"] = list(pending.concept_ids)
+        return {
+            "goal": self.goal,
+            "milestones": self.milestones,
+            "completed": self.completed,
+            "references": [item.record() for item in self.references.values()],
+            "next_reference": self.next_reference,
+            "history": self.session.history,
+            "pending": pending_record,
+        }
 
     def restore(self, data):
         """Restore validated local workflow state without using it as instructions."""
@@ -162,7 +282,7 @@ class Workflow:
         self.session.pending = None
         if pending is None:
             return
-        if not isinstance(pending, dict) or set(pending) != {"text", "choices", "answer_index", "citations"}:
+        if not isinstance(pending, dict) or not set(pending).issubset({"text", "choices", "answer_index", "citations", "concept_ids"}) or not {"text", "choices", "answer_index", "citations"}.issubset(pending):
             raise ValueError("Invalid pending assessment")
         choices = pending["choices"]
         answer = pending["answer_index"]
@@ -174,10 +294,14 @@ class Workflow:
             if not isinstance(source, str) or source not in self.references or type(line) is not int or not self.references[source].first_line <= line <= self.references[source].last_line:
                 raise ValueError("Invalid pending citation")
             citations.append((source, line))
+        raw_concepts = pending.get("concept_ids", [])
+        if not isinstance(raw_concepts, list) or len(raw_concepts) > 8:
+            raise ValueError("Invalid pending concept_ids")
+        concept_ids = tuple(validate_concept_id(cid) for cid in raw_concepts)
         clean_choices = tuple(_validate_text(choice) for choice in choices)
         if len(set(clean_choices)) != len(clean_choices):
             raise ValueError("Duplicate pending choices")
-        turn = Turn("mcq", _validate_text(pending["text"]), clean_choices, answer, citations=tuple(citations))
+        turn = Turn("mcq", _validate_text(pending["text"]), clean_choices, answer, citations=tuple(citations), concept_ids=concept_ids)
         if not history or history[-1]["content"] != turn.display():
             raise ValueError("Pending assessment does not match conversation")
         self.session.pending = turn
