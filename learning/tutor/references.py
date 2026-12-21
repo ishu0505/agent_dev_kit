@@ -99,27 +99,82 @@ def excerpt(text, first_line=1, last_line=None):
     return "\n".join(selected)
 
 
+BLOCK_TAGS = frozenset({
+    "address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt",
+    "fieldset", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5",
+    "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section",
+    "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul",
+})
+HIDDEN_TAGS = frozenset({"script", "style", "noscript", "template"})
+
+
 class VisibleText(HTMLParser):
     """Extract readable HTML text; never execute or follow page content."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.hidden = None
-        self.lines = []
+        self.hidden_tag = None
+        self.hidden_depth = 0
+        self.blocks = []
+        self._current = []
+
+    def _flush(self):
+        if not self._current:
+            return
+        line = " ".join("".join(self._current).split())
+        if line:
+            self.blocks.append(line)
+        self._current = []
 
     def handle_starttag(self, tag, attrs):
-        if self.hidden is None and tag in ("script", "style", "noscript", "template"):
-            self.hidden = tag
+        lower = tag.lower()
+        if self.hidden_tag is not None:
+            if lower == self.hidden_tag:
+                self.hidden_depth += 1
+            return
+        if lower in HIDDEN_TAGS:
+            self._flush()
+            self.hidden_tag = lower
+            self.hidden_depth = 1
+            return
+        if lower in BLOCK_TAGS:
+            self._flush()
 
     def handle_endtag(self, tag):
-        if self.hidden == tag:
-            self.hidden = None
+        lower = tag.lower()
+        if self.hidden_tag is not None:
+            if lower == self.hidden_tag:
+                self.hidden_depth -= 1
+                if self.hidden_depth <= 0:
+                    self.hidden_tag = None
+                    self.hidden_depth = 0
+            return
+        if lower in BLOCK_TAGS:
+            self._flush()
 
     def handle_data(self, data):
-        if self.hidden is None:
-            line = " ".join(data.split())
-            if line:
-                self.lines.append(line)
+        if self.hidden_tag is None:
+            self._current.append(data)
+
+    def text(self):
+        self._flush()
+        return "\n".join(self.blocks)
+
+
+def looks_like_html(text, media=""):
+    """Return True when the content type or leading markup indicates HTML."""
+    if media in ("text/html", "application/xhtml+xml"):
+        return True
+    head = text.lstrip(" \t\r\n\ufeff")[:64].lower()
+    return head.startswith("<!doctype html") or head.startswith("<html")
+
+
+def html_to_clean_text(html_text):
+    """Strip scripts, styles, and tags from HTML into clean, compact lines."""
+    parser = VisibleText()
+    parser.feed(html_text)
+    parser.close()
+    return parser.text()
 
 
 def public_url(url):
@@ -193,7 +248,11 @@ def fetch_public_text(url, connection_factory=PinnedHTTPSConnection, resolver=pu
                 raise TutorError(f"Source returned HTTP {response.status}. Supply the final public text URL directly.")
             encoding = response.getheader("Content-Encoding", "identity").lower()
             media = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
-            if encoding != "identity" or (not media.startswith("text/") and not (readme and media == "application/vnd.github.raw+json")):
+            if encoding != "identity" or (
+                not media.startswith("text/")
+                and media != "application/xhtml+xml"
+                and not (readme and media == "application/vnd.github.raw+json")
+            ):
                 raise TutorError("Only uncompressed UTF-8 text and HTML sources are supported.")
             body = response.read(MAX_DOWNLOAD + 1)
         finally:
@@ -201,11 +260,8 @@ def fetch_public_text(url, connection_factory=PinnedHTTPSConnection, resolver=pu
         if len(body) > MAX_DOWNLOAD:
             raise TutorError("Source exceeds the download limit. Choose a smaller public source.")
         text = body.decode("utf-8")
-        if media == "text/html":
-            parser = VisibleText()
-            parser.feed(text)
-            parser.close()
-            text = "\n".join(parser.lines)
+        if looks_like_html(text, media):
+            text = html_to_clean_text(text)
         return text
     except (OSError, ValueError, UnicodeError, http.client.HTTPException) as error:
         raise TutorError("Could not fetch a public UTF-8 HTTPS source. Check the URL and network.") from None

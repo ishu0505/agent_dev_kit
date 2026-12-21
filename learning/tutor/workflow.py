@@ -6,6 +6,7 @@ import json
 from .enrollment import TutorError
 from .evidence import build_event, check_freshness, memory_summary, source_snapshots, validate_concept_id
 from .graph import GraphConflict
+from .notes import validate_note_draft
 from .references import MAX_CONTEXT, MAX_DOWNLOAD, MAX_SOURCES, Reference, excerpt
 from .session import MAX_HISTORY_BYTES, MAX_TURN_BYTES, Turn, TutorSession, _validate_text
 
@@ -30,6 +31,7 @@ class Workflow:
         self.completed = 0
         self.references = {}
         self.next_reference = 1
+        self.pending_note_draft = None
 
     def load_memory(self, reader=None):
         """Load persisted evidence and personal concept graph, checking local freshness."""
@@ -110,6 +112,7 @@ class Workflow:
                     context[key] = value
         prev_goal = self.goal
         prev_milestones = list(self.milestones)
+        prev_note_draft = self.pending_note_draft
         history, pending, last_recall, last_submission = (
             self.session.history,
             self.session.pending,
@@ -134,11 +137,14 @@ class Workflow:
                 raise TutorError("The proposed curriculum is too long. Ask for fewer remaining milestones.")
             self.milestones = proposed
         self.goal = goal
+        if turn.note_draft is not None:
+            self.pending_note_draft = dict(turn.note_draft)
         try:
             self._record_turn_memory(turn, record_submission=record_submission)
         except BaseException:
             self.goal = prev_goal
             self.milestones = prev_milestones
+            self.pending_note_draft = prev_note_draft
             self.session.history, self.session.pending, self.session.last_recall, self.session.last_submission = (
                 history, pending, last_recall, last_submission,
             )
@@ -261,13 +267,15 @@ class Workflow:
                 "text": self.session.last_recall.text,
                 "concept_ids": list(self.session.last_recall.concept_ids),
             }
+        if self.pending_note_draft is not None:
+            data["pending_note_draft"] = dict(self.pending_note_draft)
         return data
 
     def restore(self, data):
         """Restore validated local workflow state without using it as instructions."""
         try:
             required = {"goal", "milestones", "completed", "references", "next_reference", "history", "pending"}
-            if not isinstance(data, dict) or not required.issubset(data) or not set(data).issubset(required | {"last_recall"}):
+            if not isinstance(data, dict) or not required.issubset(data) or not set(data).issubset(required | {"last_recall", "pending_note_draft"}):
                 raise ValueError("Invalid checkpoint")
             goal = data["goal"]
             if not isinstance(goal, str) or len(goal.encode("utf-8")) > MAX_GOAL:
@@ -283,6 +291,8 @@ class Workflow:
             self.completed = completed
             self._restore_references(data["references"], data["next_reference"])
             self._restore_history(data["history"], data["pending"], data.get("last_recall"))
+            raw_draft = data.get("pending_note_draft")
+            self.pending_note_draft = validate_note_draft(raw_draft) if raw_draft is not None else None
         except (KeyError, TypeError, ValueError, UnicodeError) as error:
             raise TutorError("The learning checkpoint is invalid. Inspect it before resuming.") from error
 

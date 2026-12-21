@@ -98,6 +98,8 @@ def discover_bootstrap_files(reader, mode, max_files=6, budget_bytes=32 * 1024):
     if max_files <= 0 or budget_bytes < 512:
         return [], ["Source context is full. Remove a source (:drop) before running :bootstrap."]
     root_names = set(reader.list_dir())
+    if "study_docs" in root_names and "00-brief.agentk.md" in reader.list_dir("study_docs"):
+        candidates.append("study_docs/00-brief.agentk.md")
     if mode == "learn-repo":
         for name in ("AGENTS.md", "DECISIONS.agentk.md", "README.md"):
             if name in root_names:
