@@ -178,6 +178,27 @@ class Registry:
             self._save(entries)
             return entry
 
+    def list_all(self):
+        """Return all enrolled folders sorted by path without creating a missing registry."""
+        if not self.directory.exists() and not self.directory.is_symlink():
+            return []
+        with self._locked():
+            entries = self._load()
+            return sorted(entries.values(), key=lambda item: str(item.root))
+
+    def rotate_identifier(self, folder):
+        """Assign a fresh random identifier to an enrolled folder to prevent ABA reset races."""
+        root = Path(folder).expanduser().resolve()
+        with self._locked():
+            entries = self._load()
+            selected = exact_entry(entries, root)
+            if selected is None:
+                raise TutorError("Specify the exact enrolled folder.")
+            rotated = Enrollment(selected.root, selected.mode, selected.device, selected.inode, uuid.uuid4().hex)
+            entries[selected.root] = rotated
+            self._save(entries)
+            return selected, rotated
+
     def lookup_exact(self, folder):
         """Find an exact enrolled folder even if its directory was removed from disk."""
         root = Path(folder).expanduser().resolve()

@@ -117,11 +117,11 @@ You choose the provider and model **each time you run `tutor start`** (you can s
 
 | Provider / Subscription | Status | Command (from inside the repo, or replace `.` with `/path/to/repo`) |
 |---|---|---|
-| **Claude Code CLI subscription** | **Supported** (recommended, no API key) | `tutor start . --provider claude-cli`<br>*(specific model: `tutor start . --provider claude-cli --model claude-sonnet-4-20250514`)* |
+| **Claude Code CLI subscription** | **Supported** (zero API key, strictest zero-tool isolation) | `tutor start . --provider claude-cli`<br>*(specific model: `tutor start . --provider claude-cli --model claude-sonnet-4-20250514`)* |
+| **ChatGPT Plus / Codex CLI subscription** | **Supported** (zero API key, read-only OS sandbox + zero-tool-item check) | `tutor start . --provider codex-cli`<br>*(specific model: `tutor start . --provider codex-cli --model gpt-5`)* |
+| **Google AI Pro / Antigravity CLI subscription** | **Supported** (zero API key, `--sandbox` + empty temp dir + single-turn zero-tool-step check) | `tutor start . --provider agy-cli`<br>*(specific model: `tutor start . --provider agy-cli --model <model>`)* |
 | **Anthropic API** (`ANTHROPIC_API_KEY`) | **Supported** (billed per token) | `export ANTHROPIC_API_KEY="sk-ant-..."`<br>`tutor start . --provider anthropic --model claude-sonnet-4-20250514` |
 | **OpenAI API** (`OPENAI_API_KEY`) | **Supported** (billed per token) | `export OPENAI_API_KEY="sk-..."`<br>`tutor start . --provider openai --model gpt-4.1` |
-| **ChatGPT Plus / Codex CLI subscription** (`codex`) | **Not supported yet** | Codex CLI does not yet expose a verifiable zero-tool print mode (`--tools ''`), so it fails closed. Use OpenAI API (`--provider openai`) for OpenAI models today. |
-| **Antigravity CLI subscription** (`agy`) | **Not supported yet** | Antigravity CLI does not yet expose a verifiable zero-tool print mode, so it fails closed until verified. |
 
 ---
 
@@ -164,16 +164,19 @@ If a tutor session is already running, it stays pinned to its original mode unti
 | `:advance` | Mark current milestone done (task progress, not mastery) |
 | `:drop S1` | Detach source `S1` and clear its conversation context |
 | `:skip` | Skip a pending MCQ (recorded as a gap to revisit) |
+| `:help` | Show grouped command reference inside chat |
 | `:quit` | Exit chat (state is already saved) |
 
 ### Terminal commands (outside chat)
 
 | Command | What it does |
 |---|---|
+| `tutor list` | Show all enrolled folders and their current mode |
 | `tutor enroll learn\|learn-repo FOLDER` | Opt a folder into tutoring |
 | `tutor mode learn\|learn-repo FOLDER` | Switch a folder's mode for future sessions |
 | `tutor status FOLDER` | Show enrolled mode for a folder |
-| `tutor start FOLDER --provider claude-cli [--model M]` | Start or resume a tutor session |
+| `tutor start FOLDER --provider claude-cli\|codex-cli\|agy-cli [--model M]` | Start or resume a tutor session |
+| `tutor reset FOLDER` | Clear saved checkpoints, evidence and logs for a folder (keeps enrollment) |
 | `tutor evidence FOLDER` | Inspect mastery status, gaps, and stale sources |
 | `tutor graph [QUERY]` | Search your centralized personal concept graph |
 | `tutor revise [FOLDER]` | See prioritized revision queue across all repos (or one) |
