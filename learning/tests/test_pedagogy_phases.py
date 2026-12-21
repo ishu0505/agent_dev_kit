@@ -293,6 +293,33 @@ class PedagogyPhaseStateMachineTests(unittest.TestCase):
                         checked += 1
         self.assertEqual(checked, 2 * (len(actions) ** 3))
 
+    def test_json_protocol_resilience_and_safety(self):
+        from tutor.session import parse_turn
+
+        # Tolerates brief preamble + fenced JSON and explicit null optional fields.
+        raw = (
+            'Here is your roadmap:\n```json\n'
+            '{"kind":"plan","text":"Start with Respond with 200.","milestones":["Respond with 200"],'
+            '"citations":null,"concepts":null,"chains":null,"evidence":null,"note_draft":null}\n```'
+        )
+        turn = parse_turn(raw, structured_plan=True)
+        self.assertEqual(turn.kind, "plan")
+        self.assertEqual(turn.milestones, ("Respond with 200",))
+
+        # Surfaces specific safe reasons instead of generic schema error.
+        with self.assertRaises(TutorError) as ctx:
+            parse_turn('{"kind":"plan","text":"No milestones"}', structured_plan=True)
+        self.assertIn("Missing milestones in plan", str(ctx.exception))
+
+        with self.assertRaises(TutorError) as ctx:
+            parse_turn("not json at all")
+        self.assertIn("Malformed JSON", str(ctx.exception))
+
+        # Rejects trailing code/text after the JSON object.
+        with self.assertRaises(TutorError) as ctx:
+            parse_turn('{"kind":"explain","text":"hi"}\n```c\nint x = 1;\n```')
+        self.assertIn("Malformed JSON", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -615,7 +615,7 @@ class TutorWebApp:
                 raise
             self.checkpoint.save(self.workflow)
             identifiers = tuple(ref.identifier for ref in attached)
-            request = "Synthesize a structured learning roadmap (milestones) from the attached project brief, citing the brief source ID. Ask about prior knowledge and which external URLs or starter files to inspect next."
+            request = "Synthesize a structured learning roadmap (1 to 12 short milestones, grouping remaining stages if needed) from the attached project brief, citing the brief source ID. Ask about prior knowledge and which external URLs or starter files to inspect next."
             turn = self.workflow.ask(request, identifiers, record_submission=False)
             self._capture_note_draft(turn)
             self.checkpoint.save(self.workflow)
