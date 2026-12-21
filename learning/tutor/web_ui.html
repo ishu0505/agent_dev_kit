@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning Tutor — Local Web UI</title>
+<style>
+:root {
+  --bg: #0b1120;
+  --panel: #111827;
+  --surface: #1e293b;
+  --surface-2: #263348;
+  --border: #334155;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-strong: #0284c7;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --radius: 10px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14px; line-height: 1.5; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; background: #0c4a6e; color: #7dd3fc; border: 1px solid #0369a1; }
+.repo-path { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw; }
+.meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.topbar-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+button { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 12px; font-size: 13px; cursor: pointer; transition: background 0.12s ease; }
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.primary { background: var(--accent-strong); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #0369a1; }
+button.danger { background: #7f1d1d; border-color: #b91c1c; color: #fecaca; }
+button.danger:hover:not(:disabled) { background: #991b1b; }
+button.small { padding: 4px 8px; font-size: 12px; }
+.workspace { display: grid; grid-template-columns: minmax(340px, 1.15fr) minmax(320px, 0.85fr); flex: 1; min-height: 0; }
+.pane { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.chat-pane { border-right: 1px solid var(--border); background: var(--bg); }
+.right-pane { background: var(--panel); }
+.banner { padding: 8px 14px; font-size: 13px; border-bottom: 1px solid var(--border); display: none; }
+.banner.error { background: #450a0a; color: #fecaca; display: block; }
+.banner.info { background: #172554; color: #bfdbfe; display: block; }
+.messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.msg { padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--border); max-width: 92%; word-wrap: break-word; }
+.msg.user { align-self: flex-end; background: #172554; border-color: #1d4ed8; }
+.msg.assistant { align-self: flex-start; background: var(--panel); border-color: var(--border); }
+.msg-role { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+.msg-body p { margin: 0 0 8px 0; }
+.msg-body p:last-child { margin-bottom: 0; }
+.msg-body ul { margin: 4px 0 8px 18px; padding: 0; }
+.msg-body code { background: #0f172a; padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #7dd3fc; }
+.mcq-box { margin: 0 16px 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--accent-strong); border-radius: var(--radius); display: none; }
+.mcq-box.active { display: block; }
+.mcq-choices { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.mcq-choice { text-align: left; padding: 8px 10px; background: var(--panel); }
+.mcq-choice.selected { border-color: var(--accent); background: #0c4a6e; }
+.mcq-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.composer { padding: 12px 16px; border-top: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
+.composer textarea { width: 100%; min-height: 92px; max-height: 240px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: inherit; font-size: 14px; line-height: 1.45; }
+.composer textarea:focus { outline: none; border-color: var(--accent); }
+.composer-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.hint { font-size: 12px; color: var(--muted); }
+.tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--bg); padding: 0 8px; gap: 4px; flex-shrink: 0; }
+.tab-btn { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 10px 12px; color: var(--muted); font-weight: 600; }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-panel { display: none; flex: 1; overflow-y: auto; padding: 14px 16px; }
+.tab-panel.active { display: block; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
+.card h3 { margin: 0 0 8px 0; font-size: 14px; color: #f8fafc; }
+.milestone { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px solid #1e293b; }
+.milestone:last-child { border-bottom: none; }
+.milestone.done { color: var(--muted); text-decoration: line-through; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: none; }
+.row-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.input-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+input[type="text"], input[type="number"], textarea.note-body { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-family: inherit; font-size: 13px; }
+input[type="text"] { flex: 1; min-width: 140px; }
+input[type="number"] { width: 78px; }
+textarea.note-body { width: 100%; min-height: 90px; resize: vertical; }
+pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; margin: 8px 0 0; }
+.status-pill { font-size: 11px; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; font-weight: 600; }
+.status-pill.demonstrated { background: #065f46; color: #a7f3d0; }
+.status-pill.emerging { background: #1e3a8a; color: #bfdbfe; }
+.status-pill.gap { background: #7f1d1d; color: #fecaca; }
+.status-pill.stale { background: #78350f; color: #fde68a; }
+.status-pill.unassessed { background: #334155; color: #cbd5e1; }
+@media (max-width: 860px) { .workspace { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } .chat-pane { border-right: none; border-bottom: 1px solid var(--border); } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-left">
+    <span id="modeBadge" class="badge">LEARN</span>
+    <span id="repoPath" class="repo-path">Loading...</span>
+    <span id="providerMeta" class="meta"></span>
+  </div>
+  <div class="topbar-right">
+    <span id="usageMeta" class="meta">Tokens: 0 in / 0 out</span>
+    <button id="quitBtn" class="danger small" type="button">Quit</button>
+  </div>
+</header>
+
+<div id="statusBanner" class="banner" role="alert"></div>
+
+<main class="workspace">
+  <section class="pane chat-pane">
+    <div id="messages" class="messages"></div>
+
+    <div id="mcqBox" class="mcq-box">
+      <div class="msg-role">Pending Assessment (MCQ)</div>
+      <div id="mcqQuestion"></div>
+      <div id="mcqChoices" class="mcq-choices"></div>
+      <div class="mcq-controls">
+        <label class="hint">
+          <input id="useConfCheck" type="checkbox" checked>
+          Confidence: <strong id="confVal">70%</strong>
+          <input id="confSlider" type="range" min="0" max="100" value="70">
+        </label>
+        <div class="row-actions">
+          <button id="mcqSubmitBtn" class="primary small" type="button" disabled>Submit Choice</button>
+          <button id="mcqSkipBtn" class="small" type="button">Skip</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <textarea id="chatInput" placeholder="Describe your goal, answer a question, or paste a problem statement... (Enter = newline, Cmd/Ctrl+Enter = send)"></textarea>
+      <div class="composer-footer">
+        <span class="hint">Cmd+Enter or Ctrl+Enter to send · Enter inserts newline</span>
+        <button id="sendBtn" class="primary" type="button">Send</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane right-pane">
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="roadmap" type="button">Roadmap</button>
+      <button class="tab-btn" data-tab="studydocs" type="button">Study Docs</button>
+      <button class="tab-btn" data-tab="sources" type="button">Sources</button>
+      <button class="tab-btn" data-tab="graph" type="button">Graph &amp; Revise</button>
+    </nav>
+
+    <div id="tab-roadmap" class="tab-panel active">
+      <div class="card">
+        <h3>Learning Goal</h3>
+        <div id="goalText" class="hint">Not set yet. Send your first message to begin.</div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <h3 style="margin:0;">Milestones</h3>
+          <button id="advanceBtn" class="primary small" type="button" disabled>Advance Milestone</button>
+        </div>
+        <div id="milestoneList" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <div id="tab-studydocs" class="tab-panel">
+      <div class="card" id="briefCard" style="display:none;">
+        <div class="row">
+          <div>
+            <strong>study_docs/00-brief.agentk.md</strong>
+            <div class="hint">Attach brief and ask tutor to synthesize a roadmap</div>
+          </div>
+          <button id="loadBriefBtn" class="primary small" type="button">Load Brief</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Study Documents (study_docs/*.agentk.md)</h3>
+        <div id="studyDocList" class="hint">No study docs yet.</div>
+        <pre id="studyDocViewer" class="doc-view" style="display:none;"></pre>
+      </div>
+
+      <div class="card">
+        <h3 id="noteCardHeading">Approve &amp; Save Note</h3>
+        <div class="input-row">
+          <input id="noteSlug" type="text" placeholder="slug (e.g. 01-protocol)">
+          <input id="noteTitle" type="text" placeholder="Note title">
+        </div>
+        <textarea id="noteBody" class="note-body" placeholder="Write or review note content to save to study_docs/<slug>.agentk.md..."></textarea>
+        <div class="composer-footer">
+          <label class="hint">
+            <input id="noteReplace" type="checkbox"> Replace existing file (unchecked = append)
+          </label>
+          <button id="saveNoteBtn" class="primary small" type="button">Approve &amp; Save Note</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-sources" class="tab-panel">
+      <div class="card">
+        <h3>Attached Sources (S1–S8)</h3>
+        <div id="sourceList" class="hint">No sources attached yet.</div>
+      </div>
+
+      <div class="card">
+        <h3>Attach Local File</h3>
+        <div class="input-row">
+          <input id="attachFilePath" type="text" placeholder="Relative path (e.g. src/app.py)">
+          <input id="attachFileFirst" type="number" min="1" placeholder="Start">
+          <input id="attachFileLast" type="number" min="1" placeholder="End">
+          <button id="attachFileBtn" class="primary small" type="button">Attach</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Attach Public HTTPS URL</h3>
+        <div class="input-row">
+          <input id="attachUrlInput" type="text" placeholder="https://...">
+          <input id="attachUrlFirst" type="number" min="1" placeholder="Start">
+          <input id="attachUrlLast" type="number" min="1" placeholder="End">
+          <button id="attachUrlBtn" class="primary small" type="button">Attach</button>
+        </div>
+      </div>
+
+      <div class="card" id="briefUrlsCard" style="display:none;">
+        <h3>URLs from 00-brief.agentk.md</h3>
+        <div id="briefUrlList"></div>
+      </div>
+    </div>
+
+    <div id="tab-graph" class="tab-panel">
+      <div class="card">
+        <h3>Due for Revision</h3>
+        <div id="revisionList" class="hint">No concepts due for revision yet.</div>
+      </div>
+      <div class="card">
+        <h3>Concept Mastery Summary</h3>
+        <div id="conceptList" class="hint">No concepts recorded yet.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function() {
+  "use strict";
+  const params = new URLSearchParams(window.location.search);
+  const TOKEN = params.get("token") || "";
+  if (TOKEN) {
+    window.history.replaceState({}, "", "/");
+  }
+
+  let currentState = null;
+  let selectedChoice = null;
+  let busy = false;
+
+  const els = {
+    modeBadge: document.getElementById("modeBadge"),
+    repoPath: document.getElementById("repoPath"),
+    providerMeta: document.getElementById("providerMeta"),
+    usageMeta: document.getElementById("usageMeta"),
+    quitBtn: document.getElementById("quitBtn"),
+    statusBanner: document.getElementById("statusBanner"),
+    messages: document.getElementById("messages"),
+    mcqBox: document.getElementById("mcqBox"),
+    mcqQuestion: document.getElementById("mcqQuestion"),
+    mcqChoices: document.getElementById("mcqChoices"),
+    useConfCheck: document.getElementById("useConfCheck"),
+    confSlider: document.getElementById("confSlider"),
+    confVal: document.getElementById("confVal"),
+    mcqSubmitBtn: document.getElementById("mcqSubmitBtn"),
+    mcqSkipBtn: document.getElementById("mcqSkipBtn"),
+    chatInput: document.getElementById("chatInput"),
+    sendBtn: document.getElementById("sendBtn"),
+    goalText: document.getElementById("goalText"),
+    milestoneList: document.getElementById("milestoneList"),
+    advanceBtn: document.getElementById("advanceBtn"),
+    briefCard: document.getElementById("briefCard"),
+    loadBriefBtn: document.getElementById("loadBriefBtn"),
+    studyDocList: document.getElementById("studyDocList"),
+    studyDocViewer: document.getElementById("studyDocViewer"),
+    noteCardHeading: document.getElementById("noteCardHeading"),
+    noteSlug: document.getElementById("noteSlug"),
+    noteTitle: document.getElementById("noteTitle"),
+    noteBody: document.getElementById("noteBody"),
+    noteReplace: document.getElementById("noteReplace"),
+    saveNoteBtn: document.getElementById("saveNoteBtn"),
+    sourceList: document.getElementById("sourceList"),
+    attachFilePath: document.getElementById("attachFilePath"),
+    attachFileFirst: document.getElementById("attachFileFirst"),
+    attachFileLast: document.getElementById("attachFileLast"),
+    attachFileBtn: document.getElementById("attachFileBtn"),
+    attachUrlInput: document.getElementById("attachUrlInput"),
+    attachUrlFirst: document.getElementById("attachUrlFirst"),
+    attachUrlLast: document.getElementById("attachUrlLast"),
+    attachUrlBtn: document.getElementById("attachUrlBtn"),
+    briefUrlsCard: document.getElementById("briefUrlsCard"),
+    briefUrlList: document.getElementById("briefUrlList"),
+    revisionList: document.getElementById("revisionList"),
+    conceptList: document.getElementById("conceptList"),
+  };
+
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatInline(escaped) {
+    return escaped
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  }
+
+  function renderSafeMarkdown(rawText) {
+    const escaped = escapeHtml(rawText);
+    const lines = escaped.split(/\r?\n/);
+    let html = "";
+    let inList = false;
+    let para = [];
+
+    function flushPara() {
+      if (para.length > 0) {
+        html += "<p>" + para.map(formatInline).join("<br>") + "</p>";
+        para = [];
+      }
+    }
+    function closeList() {
+      if (inList) {
+        html += "</ul>";
+        inList = false;
+      }
+    }
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (trimmed === "") {
+        flushPara();
+        closeList();
+        continue;
+      }
+      if (/^[-*]\s+/.test(trimmed)) {
+        flushPara();
+        if (!inList) {
+          html += "<ul>";
+          inList = true;
+        }
+        html += "<li>" + formatInline(trimmed.replace(/^[-*]\s+/, "")) + "</li>";
+      } else {
+        closeList();
+        para.push(line);
+      }
+    }
+    flushPara();
+    closeList();
+    return html || "<p></p>";
+  }
+
+  function showBanner(kind, message) {
+    els.statusBanner.className = "banner " + kind;
+    els.statusBanner.textContent = message;
+  }
+
+  function clearBanner() {
+    els.statusBanner.className = "banner";
+    els.statusBanner.textContent = "";
+  }
+
+  function setBusy(flag) {
+    busy = flag;
+    els.sendBtn.disabled = flag;
+    els.mcqSubmitBtn.disabled = flag || selectedChoice === null;
+    els.mcqSkipBtn.disabled = flag;
+    els.attachFileBtn.disabled = flag;
+    els.attachUrlBtn.disabled = flag;
+    els.loadBriefBtn.disabled = flag;
+    els.saveNoteBtn.disabled = flag;
+    els.advanceBtn.disabled = flag || !canAdvance(currentState);
+  }
+
+  function canAdvance(state) {
+    return Boolean(state && !state.pending_mcq && state.completed < state.milestones.length);
+  }
+
+  async function api(method, path, body) {
+    const opts = {
+      method: method,
+      headers: { "X-Tutor-Token": TOKEN },
+    };
+    if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const resp = await fetch(path, opts);
+    const data = await resp.json().catch(function() { return {}; });
+    if (!resp.ok) {
+      throw new Error(data.error || ("Request failed (" + resp.status + ")"));
+    }
+    return data;
+  }
+
+  function parseOptionalInt(inputEl) {
+    const raw = inputEl.value.trim();
+    if (!raw) return null;
+    const val = Number(raw);
+    return Number.isInteger(val) && val >= 1 ? val : null;
+  }
+
+  function renderState(state) {
+    currentState = state;
+    els.modeBadge.textContent = String(state.mode || "learn").toUpperCase();
+    els.repoPath.textContent = state.folder || "";
+    els.repoPath.title = state.folder || "";
+    els.providerMeta.textContent = "Provider: " + (state.provider || "");
+    const u = state.usage || {};
+    els.usageMeta.textContent = "Tokens: " + (u.input_tokens || 0) + " in / " + (u.output_tokens || 0) + " out (" + (u.calls || 0) + " calls)";
+
+    renderMessages(state.history || []);
+    renderMcq(state.pending_mcq);
+    renderRoadmap(state);
+    renderStudyDocs(state);
+    renderSources(state);
+    renderGraphAndRevise(state);
+    setBusy(false);
+  }
+
+  function renderMessages(history) {
+    els.messages.innerHTML = "";
+    if (history.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "hint";
+      empty.textContent = "Start by describing what you want to learn or build. Use Study Docs to load 00-brief.agentk.md if present.";
+      els.messages.appendChild(empty);
+      return;
+    }
+    for (let i = 0; i < history.length; i++) {
+      const item = history[i];
+      const card = document.createElement("div");
+      card.className = "msg " + (item.role === "user" ? "user" : "assistant");
+      const role = document.createElement("div");
+      role.className = "msg-role";
+      role.textContent = item.role === "user" ? "You" : "Tutor";
+      const body = document.createElement("div");
+      body.className = "msg-body";
+      body.innerHTML = renderSafeMarkdown(item.content || "");
+      card.appendChild(role);
+      card.appendChild(body);
+      els.messages.appendChild(card);
+    }
+    els.messages.scrollTop = els.messages.scrollHeight;
+  }
+
+  function renderMcq(mcq) {
+    selectedChoice = null;
+    els.mcqChoices.innerHTML = "";
+    if (!mcq) {
+      els.mcqBox.classList.remove("active");
+      els.mcqSubmitBtn.disabled = true;
+      return;
+    }
+    els.mcqBox.classList.add("active");
+    els.mcqQuestion.innerHTML = renderSafeMarkdown(mcq.text || "");
+    (mcq.choices || []).forEach(function(choiceText, idx) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mcq-choice";
+      btn.textContent = (idx + 1) + ". " + choiceText;
+      btn.addEventListener("click", function() {
+        selectedChoice = idx + 1;
+        const siblings = els.mcqChoices.querySelectorAll(".mcq-choice");
+        siblings.forEach(function(el) { el.classList.remove("selected"); });
+        btn.classList.add("selected");
+        els.mcqSubmitBtn.disabled = busy;
+      });
+      els.mcqChoices.appendChild(btn);
+    });
+  }
+
+  function renderRoadmap(state) {
+    els.goalText.textContent = state.goal || "Not set yet. Send your first message to begin.";
+    els.milestoneList.innerHTML = "";
+    const milestones = state.milestones || [];
+    if (milestones.length === 0) {
+      els.milestoneList.innerHTML = '<div class="hint">No milestones proposed yet.</div>';
+    } else {
+      milestones.forEach(function(m, idx) {
+        const div = document.createElement("div");
+        const done = idx < state.completed;
+        div.className = "milestone" + (done ? " done" : "");
+        div.textContent = (done ? "[x] " : "[ ] ") + (idx + 1) + ". " + m;
+        els.milestoneList.appendChild(div);
+      });
+    }
+    els.advanceBtn.disabled = !canAdvance(state);
+  }
+
+  function renderStudyDocs(state) {
+    const sd = state.study_docs || { files: [], has_brief: false, brief_urls: [] };
+    els.briefCard.style.display = sd.has_brief ? "block" : "none";
+    els.studyDocList.innerHTML = "";
+    if (!sd.files || sd.files.length === 0) {
+      els.studyDocList.textContent = "No study_docs/*.agentk.md files found yet.";
+    } else {
+      sd.files.forEach(function(filename) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const label = document.createElement("span");
+        label.textContent = filename;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "small";
+        btn.textContent = "View";
+        btn.addEventListener("click", function() { viewStudyDoc(filename); });
+        row.appendChild(label);
+        row.appendChild(btn);
+        els.studyDocList.appendChild(row);
+      });
+    }
+    if (state.pending_note_draft) {
+      els.noteCardHeading.textContent = "Approve & Save Note (Draft Ready)";
+      if (!els.noteSlug.value) els.noteSlug.value = state.pending_note_draft.slug || "";
+      if (!els.noteTitle.value) els.noteTitle.value = state.pending_note_draft.title || "";
+      if (!els.noteBody.value) els.noteBody.value = state.pending_note_draft.body || "";
+    } else {
+      els.noteCardHeading.textContent = "Approve & Save Note";
+    }
+  }
+
+  function renderSources(state) {
+    els.sourceList.innerHTML = "";
+    const refs = state.references || [];
+    if (refs.length === 0) {
+      els.sourceList.textContent = "No sources attached yet.";
+    } else {
+      refs.forEach(function(ref) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const info = document.createElement("div");
+        const strong = document.createElement("strong");
+        strong.textContent = "[" + ref.id + "] " + ref.locator;
+        const sub = document.createElement("div");
+        sub.className = "hint";
+        sub.textContent = ref.kind + " · lines " + ref.first_line + "-" + ref.last_line;
+        info.appendChild(strong);
+        info.appendChild(sub);
+
+        const actions = document.createElement("div");
+        actions.className = "row-actions";
+        if (ref.kind === "local") {
+          const diffBtn = document.createElement("button");
+          diffBtn.type = "button";
+          diffBtn.className = "small";
+          diffBtn.textContent = "Diff";
+          diffBtn.addEventListener("click", function() { handleDiff(ref); });
+          actions.appendChild(diffBtn);
+        }
+        const dropBtn = document.createElement("button");
+        dropBtn.type = "button";
+        dropBtn.className = "small danger";
+        dropBtn.textContent = "Drop";
+        dropBtn.addEventListener("click", function() { handleDrop(ref.id); });
+        actions.appendChild(dropBtn);
+
+        row.appendChild(info);
+        row.appendChild(actions);
+        els.sourceList.appendChild(row);
+      });
+    }
+
+    const briefUrls = (state.study_docs && state.study_docs.brief_urls) || [];
+    els.briefUrlsCard.style.display = briefUrls.length > 0 ? "block" : "none";
+    els.briefUrlList.innerHTML = "";
+    briefUrls.forEach(function(url) {
+      const row = document.createElement("div");
+      row.className = "row";
+      const label = document.createElement("span");
+      label.className = "hint";
+      label.style.wordBreak = "break-all";
+      label.textContent = url;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "small";
+      btn.textContent = "Attach";
+      btn.addEventListener("click", function() { handleAttachUrl(url, null, null); });
+      row.appendChild(label);
+      row.appendChild(btn);
+      els.briefUrlList.appendChild(row);
+    });
+  }
+
+  function renderGraphAndRevise(state) {
+    els.revisionList.innerHTML = "";
+    const queue = state.revision_queue || [];
+    if (queue.length === 0) {
+      els.revisionList.textContent = "No concepts due for revision yet.";
+    } else {
+      queue.forEach(function(item) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const info = document.createElement("div");
+        const title = document.createElement("div");
+        const nameSpan = document.createElement("strong");
+        nameSpan.textContent = item.name + " ";
+        const pill = document.createElement("span");
+        pill.className = "status-pill " + item.status;
+        pill.textContent = item.status;
+        title.appendChild(nameSpan);
+        title.appendChild(pill);
+        const reason = document.createElement("div");
+        reason.className = "hint";
+        reason.textContent = item.reason;
+        info.appendChild(title);
+        info.appendChild(reason);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "small primary";
+        btn.textContent = "Start Revision";
+        btn.addEventListener("click", function() { handleRevise(item.concept_id); });
+        row.appendChild(info);
+        row.appendChild(btn);
+        els.revisionList.appendChild(row);
+      });
+    }
+
+    els.conceptList.innerHTML = "";
+    const concepts = (state.concept_graph && state.concept_graph.concepts) || [];
+    if (concepts.length === 0) {
+      els.conceptList.textContent = "No concepts recorded yet.";
+    } else {
+      concepts.forEach(function(c) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const info = document.createElement("div");
+        const head = document.createElement("div");
+        const strong = document.createElement("strong");
+        strong.textContent = c.name + " ";
+        const pill = document.createElement("span");
+        pill.className = "status-pill " + c.status;
+        pill.textContent = c.status;
+        head.appendChild(strong);
+        head.appendChild(pill);
+        const stmt = document.createElement("div");
+        stmt.className = "hint";
+        stmt.textContent = c.statement + " (" + c.evidence_count + " event(s))";
+        info.appendChild(head);
+        info.appendChild(stmt);
+        row.appendChild(info);
+        els.conceptList.appendChild(row);
+      });
+    }
+  }
+
+  async function runAction(fn) {
+    if (busy) return;
+    clearBanner();
+    setBusy(true);
+    try {
+      await fn();
+    } catch (err) {
+      showBanner("error", err.message || String(err));
+      setBusy(false);
+    }
+  }
+
+  async function viewStudyDoc(filename) {
+    await runAction(async function() {
+      const data = await api("GET", "/api/study-doc?name=" + encodeURIComponent(filename));
+      els.studyDocViewer.style.display = "block";
+      els.studyDocViewer.textContent = data.content || "";
+      setBusy(false);
+    });
+  }
+
+  async function handleSend() {
+    const message = els.chatInput.value;
+    if (!message.trim()) return;
+    await runAction(async function() {
+      const data = await api("POST", "/api/chat", { message: message });
+      els.chatInput.value = "";
+      if (data.message) showBanner("info", data.message);
+      renderState(data.state);
+    });
+  }
+
+  async function handleMcqSubmit() {
+    if (selectedChoice === null) return;
+    const payload = { choice: selectedChoice };
+    if (els.useConfCheck.checked) {
+      payload.confidence = parseInt(els.confSlider.value, 10);
+    }
+    await runAction(async function() {
+      const data = await api("POST", "/api/chat", payload);
+      renderState(data.state);
+    });
+  }
+
+  async function handleMcqSkip() {
+    await runAction(async function() {
+      const data = await api("POST", "/api/chat", { skip: true });
+      renderState(data.state);
+    });
+  }
+
+  async function handleAttachFile() {
+    const path = els.attachFilePath.value.trim();
+    if (!path) return;
+    if (!window.confirm("Read and send local file '" + path + "' to the tutor provider?")) return;
+    const payload = {
+      path: path,
+      first_line: parseOptionalInt(els.attachFileFirst) || 1,
+      last_line: parseOptionalInt(els.attachFileLast),
+      confirmed: true,
+    };
+    await runAction(async function() {
+      const data = await api("POST", "/api/attach-file", payload);
+      els.attachFilePath.value = "";
+      renderState(data.state);
+    });
+  }
+
+  async function handleAttachUrl(url, firstLine, lastLine) {
+    if (!url) return;
+    if (!window.confirm("Fetch and send public HTTPS URL '" + url + "' to the tutor provider?")) return;
+    const payload = {
+      url: url,
+      first_line: firstLine || 1,
+      last_line: lastLine || null,
+      confirmed: true,
+    };
+    await runAction(async function() {
+      const data = await api("POST", "/api/attach-url", payload);
+      els.attachUrlInput.value = "";
+      renderState(data.state);
+    });
+  }
+
+  async function handleDrop(sourceId) {
+    await runAction(async function() {
+      const data = await api("POST", "/api/drop-source", { source_id: sourceId });
+      renderState(data.state);
+    });
+  }
+
+  async function handleDiff(ref) {
+    if (!window.confirm("Send bounded local diff of '" + ref.locator + "' to the tutor provider?")) return;
+    await runAction(async function() {
+      const data = await api("POST", "/api/diff", { source_id: ref.id, confirmed: true });
+      if (data.message) showBanner("info", data.message);
+      renderState(data.state);
+    });
+  }
+
+  async function handleLoadBrief() {
+    if (!window.confirm("Attach study_docs/00-brief.agentk.md and send it to the tutor to synthesize a roadmap?")) return;
+    await runAction(async function() {
+      const data = await api("POST", "/api/load-brief", { confirmed: true });
+      renderState(data.state);
+    });
+  }
+
+  async function handleSaveNote() {
+    const slug = els.noteSlug.value.trim();
+    const title = els.noteTitle.value.trim();
+    const body = els.noteBody.value.trim();
+    const replace = els.noteReplace.checked;
+    const modeLabel = replace ? "REPLACE" : "APPEND to";
+    if (!window.confirm(modeLabel + " study_docs/" + slug + ".agentk.md?")) return;
+    await runAction(async function() {
+      const data = await api("POST", "/api/save-note", {
+        slug: slug,
+        title: title,
+        body: body,
+        replace: replace,
+        confirmed: true,
+      });
+      showBanner("info", "Saved study_docs/" + data.saved + " (" + data.mode + ").");
+      els.noteBody.value = "";
+      renderState(data.state);
+    });
+  }
+
+  async function handleAdvance() {
+    if (!window.confirm("Record the current milestone as completed (not proof of mastery)?")) return;
+    await runAction(async function() {
+      const data = await api("POST", "/api/advance", { confirmed: true });
+      renderState(data.state);
+    });
+  }
+
+  async function handleRevise(conceptId) {
+    await runAction(async function() {
+      const data = await api("POST", "/api/revise", { concept_id: conceptId });
+      renderState(data.state);
+    });
+  }
+
+  async function handleQuit() {
+    if (!window.confirm("Shut down the local tutor web server?")) return;
+    try {
+      await api("POST", "/api/shutdown", {});
+      showBanner("info", "Tutor server shut down. You can close this tab.");
+      setBusy(true);
+    } catch (err) {
+      showBanner("error", err.message || String(err));
+    }
+  }
+
+  document.querySelectorAll(".tab-btn").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      document.querySelectorAll(".tab-btn").forEach(function(b) { b.classList.remove("active"); });
+      document.querySelectorAll(".tab-panel").forEach(function(p) { p.classList.remove("active"); });
+      btn.classList.add("active");
+      document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  els.confSlider.addEventListener("input", function() {
+    els.confVal.textContent = els.confSlider.value + "%";
+  });
+  els.chatInput.addEventListener("keydown", function(ev) {
+    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+      ev.preventDefault();
+      handleSend();
+    }
+  });
+  els.sendBtn.addEventListener("click", handleSend);
+  els.mcqSubmitBtn.addEventListener("click", handleMcqSubmit);
+  els.mcqSkipBtn.addEventListener("click", handleMcqSkip);
+  els.attachFileBtn.addEventListener("click", handleAttachFile);
+  els.attachUrlBtn.addEventListener("click", function() {
+    handleAttachUrl(
+      els.attachUrlInput.value.trim(),
+      parseOptionalInt(els.attachUrlFirst),
+      parseOptionalInt(els.attachUrlLast)
+    );
+  });
+  els.loadBriefBtn.addEventListener("click", handleLoadBrief);
+  els.saveNoteBtn.addEventListener("click", handleSaveNote);
+  els.advanceBtn.addEventListener("click", handleAdvance);
+  els.quitBtn.addEventListener("click", handleQuit);
+
+  runAction(async function() {
+    const state = await api("GET", "/api/state");
+    renderState(state);
+  });
+})();
+</script>
+</body>
+</html>
