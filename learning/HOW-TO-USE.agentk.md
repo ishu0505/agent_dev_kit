@@ -4,18 +4,26 @@ A simple step-by-step guide to starting, using, and switching modes/models in th
 
 ---
 
-## 1. Where do you trigger it?
+## 0. Quick Answers (Before You Start)
 
-**Always run it from your own normal terminal** (Ghostty, iTerm, Terminal.app, VS Code terminal) — **NOT** inside a Claude Code, Codex, or Antigravity agent chat.
+- **Do I need to install or upgrade `agent-dev-kit` in my other repos to use this?**
+  **No.** You do **not** need to run `install.sh` or `upgrade.sh` in any other repo. The tutor lives only inside `/Users/ishu/Projects/pers_random/agent_dev_kit/learning/` and works on **any** folder on your machine (whether or not that repo uses `agent-dev-kit`). Normal kit installs and upgrades never copy or load `learning/` into your other repos.
+- **Do I run this inside an agent session (`claude`, `codex`, `agy`) or in my terminal?**
+  **Always in your own normal terminal** (Ghostty, iTerm, Terminal.app, VS Code terminal) — **never** inside an agent chat session.
+- **Which directory should my terminal be in when I run commands?**
+  **Any directory works.** Just pass the target repo/project path (or `.` if you already `cd`'d into that repo):
 
-Why? The tutor is strictly opt-in and human-controlled:
-- Normal coding agents never see or load the tutor.
-- The tutor can **never** edit your code, run shell commands, or switch modes.
-- You write code and run tests in your editor/terminal; the tutor teaches, quizzes, and reviews only what you explicitly share.
+| Where your terminal is | Command to run (with `tutor` alias) | Without alias |
+|---|---|---|
+| **Anywhere** (e.g. `~`) | `tutor enroll learn-repo ~/Projects/my-app`<br>`tutor start ~/Projects/my-app --provider claude-cli` | `python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py start ~/Projects/my-app --provider claude-cli` |
+| **Inside the target repo** (`cd ~/Projects/my-app`) | `tutor enroll learn-repo .`<br>`tutor start . --provider claude-cli` | `python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py start . --provider claude-cli` |
+| **Inside tutor chat (`You>`)** | `:read src/app.py`, `:diff S1`, `:evidence`, `:graph`, `:revise`, `:quit` | Same `:commands` inside `You>` |
 
-### Optional 1-time shortcut (makes every command short)
+---
 
-Add this line to your `~/.zshrc` (and run `source ~/.zshrc`):
+## 1. One-Time Terminal Setup (Recommended)
+
+Add this alias to your `~/.zshrc` (then run `source ~/.zshrc`) so you can type `tutor` from any folder instead of the long Python path:
 
 ```sh
 alias tutor='python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py'
@@ -27,7 +35,7 @@ alias tutor='python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/
 export AGENT_KIT_LEARNING_DIR="$HOME/my-learning-state"
 ```
 
-*(Must be outside every project repo. All examples below use `tutor`, or you can type `python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py` directly.)*
+*(Must be outside every project repo. All examples below use `tutor`.)*
 
 ---
 
