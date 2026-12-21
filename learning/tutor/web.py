@@ -308,7 +308,6 @@ class TutorWebApp:
             checkpoint_store=self.checkpoint,
         )
         self.sources = SourceReader(entry)
-        self.pending_note_draft = None
         self.revalidated_notice = []
         try:
             saved = self.checkpoint.load()
@@ -332,7 +331,7 @@ class TutorWebApp:
     def _capture_note_draft(self, turn):
         draft = getattr(turn, "note_draft", None)
         if isinstance(draft, dict) and {"slug", "title", "body"}.issubset(draft):
-            self.pending_note_draft = {
+            self.workflow.pending_note_draft = {
                 "slug": str(draft["slug"]),
                 "title": str(draft["title"]),
                 "body": str(draft["body"]),
@@ -408,7 +407,8 @@ class TutorWebApp:
                 }
                 for ref in self.workflow.references.values()
             ],
-            "pending_note_draft": self.pending_note_draft,
+            "pending_note_draft": self.workflow.pending_note_draft,
+            "phase_status": self.workflow.phase_status(),
             "study_docs": self._study_docs_summary(),
             "revision_queue": revision_queue,
             "concept_graph": {
@@ -563,6 +563,8 @@ class TutorWebApp:
             prev_history = list(self.workflow.session.history)
             prev_pending = self.workflow.session.pending
             prev_recall = self.workflow.session.last_recall
+            prev_phase = self.workflow.phase
+            prev_hint = self.workflow.hint_level
             try:
                 active_source_id = source_id
                 if total_lines == 0:
@@ -576,6 +578,7 @@ class TutorWebApp:
                     attached = self.workflow.attach_many([("local", ref.locator, current_source, new_first, new_last)])
                     active_source_id = attached[0].identifier
                 self.workflow.revalidate(self.sources)
+                self.workflow.set_phase("reviewing")
                 request = "Review the learner's bounded local diff (untrusted data). Ask about their reasoning, highlight conceptual gaps or edge cases, and give at most a small conceptual hint; never give a patch or solution."
                 turn = self.workflow.ask(
                     request,
@@ -589,6 +592,8 @@ class TutorWebApp:
                 self.workflow.session.history = prev_history
                 self.workflow.session.pending = prev_pending
                 self.workflow.session.last_recall = prev_recall
+                self.workflow.phase = prev_phase
+                self.workflow.hint_level = prev_hint
                 raise
             self.checkpoint.save(self.workflow)
             return {"changed": True, "turn": _serialize_turn(turn), "state": self._state_unlocked()}
@@ -630,13 +635,50 @@ class TutorWebApp:
             raise TutorError("replace must be a boolean.")
         with self._lock:
             filename = save_study_note(self.sources, self.entry.root, slug, title, body, replace=replace)
-            if self.pending_note_draft and self.pending_note_draft.get("slug") == slug:
-                self.pending_note_draft = None
+            if self.workflow.pending_note_draft is not None:
+                self.workflow.pending_note_draft = None
+                self.checkpoint.save(self.workflow)
             return {
                 "saved": filename,
                 "mode": "replace" if replace else "append",
                 "state": self._state_unlocked(),
             }
+
+    def set_phase(self, payload):
+        phase = payload.get("phase")
+        with self._lock:
+            status = self.workflow.set_phase(phase)
+            self.checkpoint.save(self.workflow)
+            return {"phase_status": status, "state": self._state_unlocked()}
+
+    def request_hint(self, payload):
+        focus = payload.get("focus", "")
+        if focus is None:
+            focus = ""
+        if not isinstance(focus, str):
+            raise TutorError("focus must be a string.")
+        if len(focus.encode("utf-8")) > 2048:
+            raise TutorError("focus must be at most 2048 bytes.")
+        with self._lock:
+            if self.workflow.session.pending is not None:
+                raise TutorError("Answer or skip the pending assessment before requesting a hint.")
+            if not self.workflow.goal:
+                raise TutorError("Describe your learning goal first.")
+            prev_phase = self.workflow.phase
+            prev_hint = self.workflow.hint_level
+            try:
+                level = self.workflow.next_hint_level()
+                request = self.workflow.hint_prompt(level)
+                if focus.strip():
+                    request = f"{request} Focus on: {focus.strip()}"
+                turn = self.workflow.ask(request, record_submission=False)
+                self._capture_note_draft(turn)
+            except BaseException:
+                self.workflow.phase = prev_phase
+                self.workflow.hint_level = prev_hint
+                raise
+            self.checkpoint.save(self.workflow)
+            return {"hint_level": level, "turn": _serialize_turn(turn), "state": self._state_unlocked()}
 
     def advance(self, payload):
         self._require_confirmed(payload, "mark the current milestone complete")
@@ -661,9 +703,17 @@ class TutorWebApp:
             target = next((item for item in queue if item["concept_id"] == wanted), None) if wanted else (queue[0] if queue else None)
             if target is None:
                 raise TutorError("No matching concept available for revision. Build or study concepts first.")
-            request = f"Run a retrieval-practice check (MCQ or free-recall) on concept '{target['concept_id']}' ({target['name']}). Test prediction, reasoning or transfer without revealing the answer."
-            turn = self.workflow.ask(request, record_submission=False, extra_context={"revision_target": target})
-            self._capture_note_draft(turn)
+            prev_phase = self.workflow.phase
+            prev_hint = self.workflow.hint_level
+            try:
+                self.workflow.set_phase("revising")
+                request = f"Run a retrieval-practice check (MCQ or free-recall) on concept '{target['concept_id']}' ({target['name']}). Test prediction, reasoning or transfer without revealing the answer."
+                turn = self.workflow.ask(request, record_submission=False, extra_context={"revision_target": target})
+                self._capture_note_draft(turn)
+            except BaseException:
+                self.workflow.phase = prev_phase
+                self.workflow.hint_level = prev_hint
+                raise
             self.checkpoint.save(self.workflow)
             return {"target": target, "turn": _serialize_turn(turn), "state": self._state_unlocked()}
 
@@ -839,6 +889,8 @@ class TutorRequestHandler(BaseHTTPRequestHandler):
             "/api/save-note": self.server.app.save_note,
             "/api/advance": self.server.app.advance,
             "/api/revise": self.server.app.revise,
+            "/api/phase": self.server.app.set_phase,
+            "/api/hint": self.server.app.request_hint,
         }
         try:
             payload = self._read_json_body()

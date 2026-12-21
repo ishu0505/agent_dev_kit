@@ -633,6 +633,107 @@ class WebUIServerTests(unittest.TestCase):
         self.assertNotEqual(non_tty.returncode, 0)
         self.assertIn("interactive terminal", non_tty.stderr.lower())
 
+    def test_phase_api_hint_ladder_and_web_ui_ux_overhaul(self):
+        responses = [
+            json.dumps({
+                "kind": "plan",
+                "text": "Plan created.",
+                "milestones": ["Sub-goal 1", "Sub-goal 2"],
+            }),
+            json.dumps({"kind": "hint", "text": "L1 invariant hint."}),
+            json.dumps({"kind": "hint", "text": "L2 API name hint."}),
+            json.dumps({"kind": "hint", "text": "L3 plain-English pseudocode outline."}),
+            json.dumps({
+                "kind": "explain",
+                "text": "Drafted note.",
+                "note_draft": {"slug": "02-subgoal", "title": "Subgoal Note", "body": "One clear sentence."},
+            }),
+        ]
+        server, _ = self._start_server(responses)
+
+        # Initial state has phase_status = planning
+        status, _, state = self._api(server, "GET", "/api/state")
+        self.assertEqual(status, 200)
+        self.assertIn("phase_status", state)
+        self.assertEqual(state["phase_status"]["phase"], "planning")
+
+        # Set goal + milestones -> learning
+        status, _, res = self._api(server, "POST", "/api/chat", {"message": "Build server"})
+        self.assertEqual(status, 200)
+        self.assertEqual(res["state"]["phase_status"]["phase"], "learning")
+
+        # POST /api/phase valid + invalid
+        status, _, res = self._api(server, "POST", "/api/phase", {"phase": "coding"})
+        self.assertEqual(status, 200)
+        self.assertEqual(res["phase_status"]["phase"], "coding")
+
+        for bad_phase in ("bogus", "checking", "", 123, None):
+            status, _, _ = self._api(server, "POST", "/api/phase", {"phase": bad_phase})
+            self.assertEqual(status, 400)
+
+        # POST /api/hint steps L1 -> L2 -> L3
+        for expected_level in (1, 2, 3):
+            status, _, res = self._api(server, "POST", "/api/hint", {"focus": "header"})
+            self.assertEqual(status, 200)
+            self.assertEqual(res["hint_level"], expected_level)
+            self.assertEqual(res["state"]["phase_status"]["hint_level"], expected_level)
+
+        # Invalid focus type or oversized focus rejected
+        status, _, _ = self._api(server, "POST", "/api/hint", {"focus": ["not-a-str"]})
+        self.assertEqual(status, 400)
+        status, _, _ = self._api(server, "POST", "/api/hint", {"focus": "x" * 2049})
+        self.assertEqual(status, 400)
+
+        # Note draft moves phase to consolidating; /api/save-note clears pending_note_draft cleanly
+        status, _, res = self._api(server, "POST", "/api/chat", {"message": "Draft a note"})
+        self.assertEqual(status, 200)
+        self.assertEqual(res["state"]["phase_status"]["phase"], "consolidating")
+        self.assertIsNotNone(res["state"]["pending_note_draft"])
+
+        status, _, res = self._api(
+            server,
+            "POST",
+            "/api/save-note",
+            {"slug": "02-subgoal", "title": "Subgoal Note", "body": "One clear sentence.", "confirmed": True},
+        )
+        self.assertEqual(status, 200)
+        self.assertIsNone(res["state"]["pending_note_draft"])
+        self.assertNotEqual(res["state"]["phase_status"]["phase"], "consolidating")
+
+        # learn-repo rejects POST /api/phase {"phase": "coding"}
+        repo2 = Path(self.tmp.name) / "existing-repo"
+        repo2.mkdir()
+        entry_repo = self.registry.enroll(repo2, "learn-repo")
+        prov_repo = ScriptedProvider([])
+        server_repo = create_web_server(entry_repo, prov_repo, self.registry)
+        thread_repo = threading.Thread(target=server_repo.serve_forever, daemon=True)
+        thread_repo.start()
+        self._servers.append((server_repo, thread_repo))
+
+        status, _, state_repo = self._api(server_repo, "GET", "/api/state")
+        self.assertEqual(status, 200)
+        self.assertNotIn("coding", state_repo["phase_status"]["available_phases"])
+        status, _, _ = self._api(server_repo, "POST", "/api/phase", {"phase": "coding"})
+        self.assertEqual(status, 400)
+
+        # Verify web_ui.html contains all UX overhaul components and zero external CDNs
+        ui_html = (Path(__file__).resolve().parents[1] / "tutor" / "web_ui.html").read_text(encoding="utf-8")
+        for marker in (
+            'id="phaseStepper"',
+            'id="quickActions"',
+            "handleColonCommand",
+            "focus-mode",
+            "Tutor is thinking...",
+            'id="shortcutsModal"',
+            'id="toastContainer"',
+            'id="splitHandle"',
+            "const escaped = escapeHtml(rawText);",
+        ):
+            self.assertIn(marker, ui_html)
+        self.assertNotIn("https://cdn", ui_html)
+        self.assertNotIn("unpkg.com", ui_html)
+        self.assertNotIn("cdnjs.cloudflare.com", ui_html)
+
 
 if __name__ == "__main__":
     unittest.main()

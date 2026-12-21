@@ -12,6 +12,32 @@ from .session import MAX_HISTORY_BYTES, MAX_TURN_BYTES, Turn, TutorSession, _val
 
 MAX_MILESTONES = 24
 MAX_GOAL = 4096
+MAX_HINT_LEVEL = 3
+PAIR_BUILD_MODES = ("pair-build", "learn")
+PHASES = ("planning", "learning", "checking", "coding", "reviewing", "consolidating", "revising")
+PHASE_DESCRIPTIONS = {
+    "planning": "Set your goal and break it into small sub-goals",
+    "learning": "Predict and explain one concept tied to the active sub-goal",
+    "checking": "Test understanding with MCQ or free recall before moving on",
+    "coding": "Write code in your editor; use Diff or Hint when needed",
+    "reviewing": "Inspect your diff or captured test output and explain why it works",
+    "consolidating": "Save a concise study_docs note and advance the sub-goal",
+    "revising": "Cold retrieval practice on a due concept",
+}
+HINT_PROMPTS = {
+    1: (
+        "Give me a Level 1 hint for my current sub-goal: point to the key invariant, "
+        "concept, or line area and ask one guiding question without naming the API or giving code."
+    ),
+    2: (
+        "Give me a Level 2 hint for my current sub-goal: name the specific concept, "
+        "data structure, or API to look up and explain why it fits, without writing code or a patch."
+    ),
+    3: (
+        "Give me a Level 3 hint because I am stuck: provide a short plain-English pseudocode "
+        "outline of the steps only. Never write copy-pasteable solution code or a patch."
+    ),
+}
 
 
 class Workflow:
@@ -32,6 +58,106 @@ class Workflow:
         self.references = {}
         self.next_reference = 1
         self.pending_note_draft = None
+        self.phase = None
+        self.hint_level = 0
+
+    def _is_pair_build(self):
+        return self.session.enrollment.mode in PAIR_BUILD_MODES
+
+    def _available_phases(self):
+        if self._is_pair_build():
+            return ["learning", "coding", "reviewing", "consolidating"]
+        return ["learning", "reviewing", "consolidating"]
+
+    def _is_valid_phase_for_mode(self, phase_name):
+        if phase_name not in PHASES:
+            return False
+        if phase_name == "coding" and not self._is_pair_build():
+            return False
+        return True
+
+    def phase_status(self):
+        """Derive the canonical pedagogical phase, active sub-goal, and next action."""
+        if self.session.pending is not None or self.session.last_recall is not None:
+            phase = "checking"
+        elif self.pending_note_draft is not None:
+            phase = "consolidating"
+        elif not self.goal or not self.milestones:
+            phase = "planning"
+        elif self.phase is not None and self._is_valid_phase_for_mode(self.phase):
+            phase = self.phase
+        else:
+            phase = "learning"
+
+        subgoal_total = len(self.milestones)
+        subgoal_index = min(self.completed + 1, subgoal_total) if subgoal_total else 0
+        subgoal_text = self.milestones[self.completed] if self.completed < subgoal_total else ""
+        next_action = self._next_action_for_phase(phase)
+        return {
+            "phase": phase,
+            "label": phase.upper(),
+            "description": PHASE_DESCRIPTIONS[phase],
+            "subgoal_index": subgoal_index,
+            "subgoal_total": subgoal_total,
+            "subgoal_text": subgoal_text,
+            "hint_level": self.hint_level,
+            "next_action": next_action,
+            "available_phases": self._available_phases(),
+        }
+
+    def _next_action_for_phase(self, phase):
+        if phase == "planning":
+            return "Describe your goal, or run :load-brief / :bootstrap"
+        if phase == "checking":
+            if self.session.pending is not None:
+                return "Reply with a choice number (or :skip)"
+            return "Explain the concept in your own words"
+        if phase == "coding":
+            local_refs = [ref for ref in self.references.values() if ref.kind == "local"]
+            if local_refs:
+                latest = local_refs[-1]
+                return f"Edit {latest.locator}, then run :diff {latest.identifier} or :hint"
+            return "Write code in your editor, then :read PATH, :diff S#, or :hint"
+        if phase == "reviewing":
+            return "Explain why your change works, or ask for a quick check"
+        if phase == "consolidating":
+            if self.pending_note_draft is not None:
+                return "Run :save-note to save the draft, then :advance"
+            return "Run :note TOPIC to draft a study note, or :advance"
+        if phase == "revising":
+            return "Answer the retrieval check from memory"
+        if self._is_pair_build():
+            return "Ask to predict or explain, switch to :phase coding, or request a check"
+        return "Ask to predict or explain, run :compare DOC CODE, or request a check"
+
+    def set_phase(self, phase_name):
+        """Set an explicit pedagogical phase after validating it for the active mode."""
+        if not isinstance(phase_name, str) or not phase_name.strip():
+            raise TutorError("Choose a phase: " + ", ".join(self._available_phases()) + ".")
+        normalized = phase_name.strip().lower()
+        if normalized == "coding" and not self._is_pair_build():
+            raise TutorError("The coding phase is only available in pair-build mode.")
+        if normalized == "checking":
+            raise TutorError("The checking phase is automatic during MCQ or free-recall assessments.")
+        if normalized not in PHASES:
+            raise TutorError(f"Unknown phase '{normalized}'. Choose from: {', '.join(self._available_phases())}.")
+        if normalized != "coding":
+            self.hint_level = 0
+        self.phase = normalized
+        return self.phase_status()
+
+    def next_hint_level(self):
+        """Advance the 3-rung hint ladder (0->1->2->3, capped at 3) and enter coding in pair-build."""
+        self.hint_level = min(self.hint_level + 1, MAX_HINT_LEVEL)
+        if self._is_pair_build():
+            self.phase = "coding"
+        return self.hint_level
+
+    def hint_prompt(self, level):
+        """Return the exact host prompt for hint rung 1, 2, or 3."""
+        if type(level) is not int or level not in HINT_PROMPTS:
+            raise TutorError("Hint level must be 1, 2, or 3.")
+        return HINT_PROMPTS[level]
 
     def load_memory(self, reader=None):
         """Load persisted evidence and personal concept graph, checking local freshness."""
@@ -54,6 +180,7 @@ class Workflow:
             "remaining_tasks": self.milestones[self.completed:],
             "sources": [reference.context() for reference in self.references.values()],
             "required_citations": list(required_sources),
+            "phase_status": self.phase_status(),
         }
         if self.evidence_store is not None or self.graph_store is not None:
             data["learning_memory"] = memory_summary(self.events, self.stale_event_ids, self.graph)
@@ -113,6 +240,7 @@ class Workflow:
         prev_goal = self.goal
         prev_milestones = list(self.milestones)
         prev_note_draft = self.pending_note_draft
+        prev_phase = self.phase
         history, pending, last_recall, last_submission = (
             self.session.history,
             self.session.pending,
@@ -136,6 +264,8 @@ class Workflow:
                 )
                 raise TutorError("The proposed curriculum is too long. Ask for fewer remaining milestones.")
             self.milestones = proposed
+            if self.phase == "planning":
+                self.phase = None
         self.goal = goal
         if turn.note_draft is not None:
             self.pending_note_draft = dict(turn.note_draft)
@@ -145,6 +275,7 @@ class Workflow:
             self.goal = prev_goal
             self.milestones = prev_milestones
             self.pending_note_draft = prev_note_draft
+            self.phase = prev_phase
             self.session.history, self.session.pending, self.session.last_recall, self.session.last_submission = (
                 history, pending, last_recall, last_submission,
             )
@@ -170,6 +301,8 @@ class Workflow:
             saved = self.evidence_store.append(event)
             self.events.append(saved)
         self.completed += 1
+        self.phase = None
+        self.hint_level = 0
 
     def record_confidence(self, confidence):
         """Attach optional self-reported confidence (0-100) to the latest evidence event."""
@@ -269,13 +402,18 @@ class Workflow:
             }
         if self.pending_note_draft is not None:
             data["pending_note_draft"] = dict(self.pending_note_draft)
+        if self.phase is not None:
+            data["phase"] = self.phase
+        if self.hint_level > 0:
+            data["hint_level"] = self.hint_level
         return data
 
     def restore(self, data):
         """Restore validated local workflow state without using it as instructions."""
         try:
             required = {"goal", "milestones", "completed", "references", "next_reference", "history", "pending"}
-            if not isinstance(data, dict) or not required.issubset(data) or not set(data).issubset(required | {"last_recall", "pending_note_draft"}):
+            optional = {"last_recall", "pending_note_draft", "phase", "hint_level"}
+            if not isinstance(data, dict) or not required.issubset(data) or not set(data).issubset(required | optional):
                 raise ValueError("Invalid checkpoint")
             goal = data["goal"]
             if not isinstance(goal, str) or len(goal.encode("utf-8")) > MAX_GOAL:
@@ -284,6 +422,13 @@ class Workflow:
             completed = data["completed"]
             if not isinstance(plan, list) or len(plan) > MAX_MILESTONES or type(completed) is not int or not 0 <= completed <= len(plan):
                 raise ValueError("Invalid curriculum")
+            raw_phase = data.get("phase")
+            if raw_phase is not None:
+                if not isinstance(raw_phase, str) or raw_phase == "checking" or not self._is_valid_phase_for_mode(raw_phase):
+                    raise ValueError("Invalid phase")
+            raw_hint = data.get("hint_level", 0)
+            if type(raw_hint) is not int or not 0 <= raw_hint <= MAX_HINT_LEVEL:
+                raise ValueError("Invalid hint_level")
             self.goal = goal
             self.milestones = [_validate_text(item) for item in plan]
             if any(len(item.encode("utf-8")) > 512 for item in self.milestones):
@@ -293,6 +438,8 @@ class Workflow:
             self._restore_history(data["history"], data["pending"], data.get("last_recall"))
             raw_draft = data.get("pending_note_draft")
             self.pending_note_draft = validate_note_draft(raw_draft) if raw_draft is not None else None
+            self.phase = raw_phase
+            self.hint_level = raw_hint
         except (KeyError, TypeError, ValueError, UnicodeError) as error:
             raise TutorError("The learning checkpoint is invalid. Inspect it before resuming.") from error
 
