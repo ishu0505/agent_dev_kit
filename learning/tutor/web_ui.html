@@ -18,18 +18,19 @@
   --ok: #10b981;
   --warn: #f59e0b;
   --danger: #ef4444;
+  --purple: #a78bfa;
   --radius: 10px;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14px; line-height: 1.5; }
 body { display: flex; flex-direction: column; overflow: hidden; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; background: #0c4a6e; color: #7dd3fc; border: 1px solid #0369a1; }
-.repo-path { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw; }
+.repo-path { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
 .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.topbar-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-button { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 12px; font-size: 13px; cursor: pointer; transition: background 0.12s ease; }
+.topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+button { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 6px 12px; font-size: 13px; cursor: pointer; transition: background 0.12s ease, border-color 0.12s ease; }
 button:hover:not(:disabled) { background: var(--surface-2); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.primary { background: var(--accent-strong); border-color: var(--accent); color: #fff; font-weight: 600; }
@@ -37,32 +38,76 @@ button.primary:hover:not(:disabled) { background: #0369a1; }
 button.danger { background: #7f1d1d; border-color: #b91c1c; color: #fecaca; }
 button.danger:hover:not(:disabled) { background: #991b1b; }
 button.small { padding: 4px 8px; font-size: 12px; }
-.workspace { display: grid; grid-template-columns: minmax(340px, 1.15fr) minmax(320px, 0.85fr); flex: 1; min-height: 0; }
-.pane { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.chat-pane { border-right: 1px solid var(--border); background: var(--bg); }
-.right-pane { background: var(--panel); }
+button.active-toggle { border-color: var(--accent); color: var(--accent); background: #0c4a6e44; }
+
+/* Pinned Phase Stepper + Sub-goal Progress Strip */
+.phase-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 16px; background: #0f172a; border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap; }
+.phase-stepper { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.phase-pill { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; }
+.phase-pill.passive { cursor: default; opacity: 0.78; }
+.phase-pill.active { background: #0c4a6e; border-color: var(--accent); color: #e0f2fe; box-shadow: 0 0 0 1px #38bdf844; }
+.phase-pill.active.phase-coding { background: #78350f; border-color: var(--warn); color: #fef3c7; }
+.phase-pill.active.phase-checking { background: #065f46; border-color: var(--ok); color: #d1fae5; }
+.phase-pill.active.phase-consolidating { background: #064e3b; border-color: var(--ok); color: #a7f3d0; }
+.phase-pill.active.phase-planning, .phase-pill.active.phase-revising { background: #3b0764; border-color: var(--purple); color: #ede9fe; }
+.subgoal-wrap { display: flex; align-items: center; gap: 10px; min-width: 200px; flex: 1; justify-content: flex-end; }
+.subgoal-label { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+.progress-track { width: 96px; height: 6px; border-radius: 999px; background: var(--surface); overflow: hidden; flex-shrink: 0; }
+.progress-fill { height: 100%; background: var(--ok); width: 0%; transition: width 0.25s ease; }
+
 .banner { padding: 8px 14px; font-size: 13px; border-bottom: 1px solid var(--border); display: none; }
 .banner.error { background: #450a0a; color: #fecaca; display: block; }
 .banner.info { background: #172554; color: #bfdbfe; display: block; }
+
+/* Draggable Split Pane + Focus Mode */
+.workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.pane { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.chat-pane { background: var(--bg); width: 58%; min-width: 300px; flex-shrink: 0; }
+.split-handle { width: 6px; background: var(--border); cursor: col-resize; flex-shrink: 0; transition: background 0.12s ease; }
+.split-handle:hover, .split-handle.dragging { background: var(--accent); }
+.right-pane { background: var(--panel); flex: 1; min-width: 260px; }
+.workspace.focus-mode .chat-pane { width: 100% !important; }
+.workspace.focus-mode .split-handle, .workspace.focus-mode .right-pane { display: none; }
+
 .messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.msg { padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--border); max-width: 92%; word-wrap: break-word; }
-.msg.user { align-self: flex-end; background: #172554; border-color: #1d4ed8; }
-.msg.assistant { align-self: flex-start; background: var(--panel); border-color: var(--border); }
-.msg-role { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+.msg { padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--border); max-width: 92%; word-wrap: break-word; border-left-width: 3px; }
+.msg.user { align-self: flex-end; background: #172554; border-color: #1d4ed8; border-left-color: #60a5fa; }
+.msg.assistant { align-self: flex-start; background: var(--panel); border-color: var(--border); border-left-color: var(--accent); }
+.msg.assistant.kind-explain { border-left-color: #38bdf8; }
+.msg.assistant.kind-mcq, .msg.assistant.kind-recall { border-left-color: #10b981; }
+.msg.assistant.kind-hint { border-left-color: #f59e0b; }
+.msg.assistant.kind-feedback { border-left-color: #22d3ee; }
+.msg.assistant.kind-plan { border-left-color: #a78bfa; }
+.msg.system-help { align-self: stretch; max-width: 100%; background: #0f172a; border-color: var(--border); border-left-color: var(--purple); }
+.msg-role { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.msg-kind-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--text); }
 .msg-body p { margin: 0 0 8px 0; }
 .msg-body p:last-child { margin-bottom: 0; }
 .msg-body ul { margin: 4px 0 8px 18px; padding: 0; }
 .msg-body code { background: #0f172a; padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #7dd3fc; }
+.cite-chip { display: inline-block; padding: 0 5px; margin: 0 1px; border-radius: 4px; background: #0c4a6e; color: #7dd3fc; border: 1px solid #0369a1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; cursor: pointer; vertical-align: baseline; }
+.cite-chip:hover { background: #0369a1; color: #fff; }
+
+/* Thinking Indicator Bubble */
+.msg.thinking { align-self: flex-start; background: #0f172a; border-color: var(--accent-strong); border-left-color: var(--accent); display: flex; align-items: center; gap: 10px; color: #bae6fd; font-size: 13px; }
+.pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.1s infinite ease-in-out; }
+@keyframes pulse { 0%, 100% { opacity: 0.3; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.15); } }
+
 .mcq-box { margin: 0 16px 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--accent-strong); border-radius: var(--radius); display: none; }
 .mcq-box.active { display: block; }
 .mcq-choices { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
 .mcq-choice { text-align: left; padding: 8px 10px; background: var(--panel); }
 .mcq-choice.selected { border-color: var(--accent); background: #0c4a6e; }
 .mcq-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
-.composer { padding: 12px 16px; border-top: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
-.composer textarea { width: 100%; min-height: 92px; max-height: 240px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: inherit; font-size: 14px; line-height: 1.45; }
+
+/* Phase-Aware Quick-Action Bar */
+.quick-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 16px 0; background: var(--panel); border-top: 1px solid var(--border); flex-shrink: 0; }
+.quick-actions-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-right: 4px; }
+
+.composer { padding: 8px 16px 12px; background: var(--panel); flex-shrink: 0; }
+.composer textarea { width: 100%; min-height: 84px; max-height: 240px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: inherit; font-size: 14px; line-height: 1.45; }
 .composer textarea:focus { outline: none; border-color: var(--accent); }
-.composer-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.composer-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
 .hint { font-size: 12px; color: var(--muted); }
 .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--bg); padding: 0 8px; gap: 4px; flex-shrink: 0; }
 .tab-btn { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 10px 12px; color: var(--muted); font-weight: 600; }
@@ -89,26 +134,61 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
 .status-pill.gap { background: #7f1d1d; color: #fecaca; }
 .status-pill.stale { background: #78350f; color: #fde68a; }
 .status-pill.unassessed { background: #334155; color: #cbd5e1; }
-@media (max-width: 860px) { .workspace { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } .chat-pane { border-right: none; border-bottom: 1px solid var(--border); } }
+
+/* Toast Notifications */
+.toast-container { position: fixed; top: 58px; right: 16px; z-index: 900; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.toast { pointer-events: auto; padding: 9px 14px; border-radius: 8px; font-size: 13px; background: var(--surface); border: 1px solid var(--border); color: var(--text); box-shadow: 0 8px 24px #00000066; animation: toastIn 0.18s ease; max-width: 360px; }
+.toast.ok { border-color: var(--ok); background: #064e3b; color: #d1fae5; }
+.toast.error { border-color: var(--danger); background: #450a0a; color: #fecaca; }
+@keyframes toastIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+
+/* Keyboard Shortcuts Modal */
+.modal-backdrop { position: fixed; inset: 0; background: #00000088; z-index: 1000; display: none; align-items: center; justify-content: center; padding: 16px; }
+.modal-backdrop.open { display: flex; }
+.modal-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; width: 100%; max-width: 480px; padding: 16px 18px; box-shadow: 0 16px 40px #00000099; }
+.modal-card h3 { margin: 0 0 10px; font-size: 15px; }
+.shortcut-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--surface); font-size: 13px; }
+.shortcut-row:last-child { border-bottom: none; }
+kbd { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #bae6fd; }
+
+@media (max-width: 860px) {
+  .workspace { flex-direction: column; }
+  .chat-pane { width: 100% !important; height: 55%; }
+  .split-handle { display: none; }
+  .right-pane { height: 45%; }
+}
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-left">
-    <span id="modeBadge" class="badge">LEARN</span>
+    <span id="modeBadge" class="badge">PAIR-BUILD</span>
     <span id="repoPath" class="repo-path">Loading...</span>
     <span id="providerMeta" class="meta"></span>
   </div>
   <div class="topbar-right">
     <span id="usageMeta" class="meta">Tokens: 0 in / 0 out</span>
+    <button id="focusBtn" class="small" type="button" title="Toggle Focus Mode (Cmd/Ctrl+\)">Focus Mode</button>
+    <button id="shortcutsBtn" class="small" type="button" title="Keyboard shortcuts (?)">?</button>
     <button id="quitBtn" class="danger small" type="button">Quit</button>
   </div>
 </header>
 
-<div id="statusBanner" class="banner" role="alert"></div>
+<section id="phaseBar" class="phase-bar" aria-label="Pedagogical phase stepper">
+  <div id="phaseStepper" class="phase-stepper"></div>
+  <div class="subgoal-wrap">
+    <span id="subgoalLabel" class="subgoal-label">No sub-goals yet</span>
+    <div class="progress-track" title="Sub-goal progress">
+      <div id="subgoalProgressFill" class="progress-fill"></div>
+    </div>
+  </div>
+</section>
 
-<main class="workspace">
-  <section class="pane chat-pane">
+<div id="statusBanner" class="banner" role="alert"></div>
+<div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+<main id="workspace" class="workspace">
+  <section id="chatPane" class="pane chat-pane">
     <div id="messages" class="messages"></div>
 
     <div id="mcqBox" class="mcq-box">
@@ -128,16 +208,20 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
       </div>
     </div>
 
+    <div id="quickActions" class="quick-actions"></div>
+
     <div class="composer">
-      <textarea id="chatInput" placeholder="Describe your goal, answer a question, or paste a problem statement... (Enter = newline, Cmd/Ctrl+Enter = send)"></textarea>
+      <textarea id="chatInput" placeholder="Describe your goal, answer a question, or type :help, :phase coding, :hint, :diff S1... (Cmd/Ctrl+Enter = send)"></textarea>
       <div class="composer-footer">
-        <span class="hint">Cmd+Enter or Ctrl+Enter to send · Enter inserts newline</span>
+        <span class="hint">Cmd/Ctrl+Enter send · Cmd/Ctrl+K focus · Cmd/Ctrl+\ Focus Mode · ? shortcuts · :help commands</span>
         <button id="sendBtn" class="primary" type="button">Send</button>
       </div>
     </div>
   </section>
 
-  <section class="pane right-pane">
+  <div id="splitHandle" class="split-handle" title="Drag to resize panes (double-click to reset)"></div>
+
+  <section id="rightPane" class="pane right-pane">
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="roadmap" type="button">Roadmap</button>
       <button class="tab-btn" data-tab="studydocs" type="button">Study Docs</button>
@@ -237,6 +321,26 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
   </section>
 </main>
 
+<div id="shortcutsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+  <div class="modal-card">
+    <div class="row" style="border-bottom:none; padding-top:0;">
+      <h3 id="shortcutsTitle" style="margin:0;">Keyboard Shortcuts &amp; Commands</h3>
+      <button id="closeShortcutsBtn" class="small" type="button">Close</button>
+    </div>
+    <div class="shortcut-row"><span>Send message or colon command</span><kbd>Cmd/Ctrl + Enter</kbd></div>
+    <div class="shortcut-row"><span>Focus chat composer</span><kbd>Cmd/Ctrl + K</kbd></div>
+    <div class="shortcut-row"><span>Toggle Focus Mode (hide right pane)</span><kbd>Cmd/Ctrl + \</kbd></div>
+    <div class="shortcut-row"><span>Pick MCQ choice (when not typing)</span><kbd>1 – 5</kbd></div>
+    <div class="shortcut-row"><span>Open or close this cheatsheet</span><kbd>?</kbd></div>
+    <div class="shortcut-row"><span>Reset split-pane width</span><span>Double-click divider</span></div>
+    <div style="margin-top:10px;" class="hint">
+      Chat colon commands: <code>:load-brief</code>, <code>:read PATH [F:L]</code>, <code>:url URL [F:L]</code>,
+      <code>:diff S1</code>, <code>:note TOPIC</code>, <code>:save-note [--replace]</code>,
+      <code>:phase NAME</code>, <code>:hint</code>, <code>:advance</code>, <code>:help</code>.
+    </div>
+  </div>
+</div>
+
 <script>
 (function() {
   "use strict";
@@ -249,14 +353,26 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
   let currentState = null;
   let selectedChoice = null;
   let busy = false;
+  let thinkingTimer = null;
+  let thinkingEl = null;
+  const turnKindByHistoryIndex = {};
 
   const els = {
     modeBadge: document.getElementById("modeBadge"),
     repoPath: document.getElementById("repoPath"),
     providerMeta: document.getElementById("providerMeta"),
     usageMeta: document.getElementById("usageMeta"),
+    focusBtn: document.getElementById("focusBtn"),
+    shortcutsBtn: document.getElementById("shortcutsBtn"),
     quitBtn: document.getElementById("quitBtn"),
+    phaseStepper: document.getElementById("phaseStepper"),
+    subgoalLabel: document.getElementById("subgoalLabel"),
+    subgoalProgressFill: document.getElementById("subgoalProgressFill"),
     statusBanner: document.getElementById("statusBanner"),
+    toastContainer: document.getElementById("toastContainer"),
+    workspace: document.getElementById("workspace"),
+    chatPane: document.getElementById("chatPane"),
+    splitHandle: document.getElementById("splitHandle"),
     messages: document.getElementById("messages"),
     mcqBox: document.getElementById("mcqBox"),
     mcqQuestion: document.getElementById("mcqQuestion"),
@@ -266,6 +382,7 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     confVal: document.getElementById("confVal"),
     mcqSubmitBtn: document.getElementById("mcqSubmitBtn"),
     mcqSkipBtn: document.getElementById("mcqSkipBtn"),
+    quickActions: document.getElementById("quickActions"),
     chatInput: document.getElementById("chatInput"),
     sendBtn: document.getElementById("sendBtn"),
     goalText: document.getElementById("goalText"),
@@ -294,6 +411,8 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     briefUrlList: document.getElementById("briefUrlList"),
     revisionList: document.getElementById("revisionList"),
     conceptList: document.getElementById("conceptList"),
+    shortcutsModal: document.getElementById("shortcutsModal"),
+    closeShortcutsBtn: document.getElementById("closeShortcutsBtn"),
   };
 
   function escapeHtml(text) {
@@ -308,7 +427,8 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
   function formatInline(escaped) {
     return escaped
       .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\[(S\d+:\d+)\]/g, '<button type="button" class="cite-chip" data-cite="$1">[$1]</button>');
   }
 
   function renderSafeMarkdown(rawText) {
@@ -356,6 +476,16 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     return html || "<p></p>";
   }
 
+  function showToast(kind, message) {
+    const toast = document.createElement("div");
+    toast.className = "toast " + (kind || "");
+    toast.textContent = message;
+    els.toastContainer.appendChild(toast);
+    window.setTimeout(function() {
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }, 3200);
+  }
+
   function showBanner(kind, message) {
     els.statusBanner.className = "banner " + kind;
     els.statusBanner.textContent = message;
@@ -364,6 +494,53 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
   function clearBanner() {
     els.statusBanner.className = "banner";
     els.statusBanner.textContent = "";
+  }
+
+  function switchTab(tabName) {
+    document.querySelectorAll(".tab-btn").forEach(function(b) {
+      b.classList.toggle("active", b.dataset.tab === tabName);
+    });
+    document.querySelectorAll(".tab-panel").forEach(function(p) {
+      p.classList.toggle("active", p.id === "tab-" + tabName);
+    });
+  }
+
+  function setFocusMode(enabled) {
+    els.workspace.classList.toggle("focus-mode", enabled);
+    els.focusBtn.classList.toggle("active-toggle", enabled);
+    els.focusBtn.textContent = enabled ? "Exit Focus" : "Focus Mode";
+  }
+
+  function showThinking(label) {
+    hideThinking();
+    const startMs = Date.now();
+    const div = document.createElement("div");
+    div.className = "msg thinking";
+    const dot = document.createElement("span");
+    dot.className = "pulse-dot";
+    const textSpan = document.createElement("span");
+    const prefix = label || "Tutor is thinking...";
+    textSpan.textContent = prefix + " (0s)";
+    div.appendChild(dot);
+    div.appendChild(textSpan);
+    els.messages.appendChild(div);
+    els.messages.scrollTop = els.messages.scrollHeight;
+    thinkingEl = div;
+    thinkingTimer = window.setInterval(function() {
+      const secs = Math.floor((Date.now() - startMs) / 1000);
+      textSpan.textContent = prefix + " (" + secs + "s)";
+    }, 500);
+  }
+
+  function hideThinking() {
+    if (thinkingTimer !== null) {
+      window.clearInterval(thinkingTimer);
+      thinkingTimer = null;
+    }
+    if (thinkingEl && thinkingEl.parentNode) {
+      thinkingEl.parentNode.removeChild(thinkingEl);
+    }
+    thinkingEl = null;
   }
 
   function setBusy(flag) {
@@ -376,6 +553,9 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     els.loadBriefBtn.disabled = flag;
     els.saveNoteBtn.disabled = flag;
     els.advanceBtn.disabled = flag || !canAdvance(currentState);
+    els.quickActions.querySelectorAll("button").forEach(function(btn) {
+      btn.disabled = flag;
+    });
   }
 
   function canAdvance(state) {
@@ -406,17 +586,23 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     return Number.isInteger(val) && val >= 1 ? val : null;
   }
 
-  function renderState(state) {
+  function renderState(state, latestTurn) {
     currentState = state;
-    els.modeBadge.textContent = String(state.mode || "learn").toUpperCase();
+    if (latestTurn && latestTurn.kind && Array.isArray(state.history) && state.history.length > 0) {
+      turnKindByHistoryIndex[state.history.length - 1] = latestTurn.kind;
+    }
+    const modeLabel = (state.mode === "pair-build" || state.mode === "learn") ? "PAIR-BUILD" : String(state.mode || "learn").toUpperCase();
+    els.modeBadge.textContent = modeLabel;
     els.repoPath.textContent = state.folder || "";
     els.repoPath.title = state.folder || "";
     els.providerMeta.textContent = "Provider: " + (state.provider || "");
     const u = state.usage || {};
     els.usageMeta.textContent = "Tokens: " + (u.input_tokens || 0) + " in / " + (u.output_tokens || 0) + " out (" + (u.calls || 0) + " calls)";
 
+    renderPhaseStepper(state);
     renderMessages(state.history || []);
     renderMcq(state.pending_mcq);
+    renderQuickActions(state);
     renderRoadmap(state);
     renderStudyDocs(state);
     renderSources(state);
@@ -424,29 +610,226 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     setBusy(false);
   }
 
+  function renderPhaseStepper(state) {
+    const ps = state.phase_status || {
+      phase: "planning",
+      label: "PLANNING",
+      subgoal_index: 0,
+      subgoal_total: 0,
+      subgoal_text: "",
+      hint_level: 0,
+      available_phases: ["learning", "reviewing", "consolidating"],
+    };
+    const available = new Set(ps.available_phases || []);
+    const steps = [
+      { key: "planning", label: "Planning" },
+      { key: "learning", label: "Learning" },
+      { key: "checking", label: "Checking" },
+    ];
+    if (available.has("coding")) {
+      steps.push({ key: "coding", label: "Coding" });
+    }
+    steps.push({ key: "reviewing", label: "Reviewing" });
+    steps.push({ key: "consolidating", label: "Consolidating" });
+    if (ps.phase === "revising") {
+      steps.push({ key: "revising", label: "Revising" });
+    }
+
+    els.phaseStepper.innerHTML = "";
+    steps.forEach(function(step) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isActive = ps.phase === step.key;
+      const isClickable = available.has(step.key);
+      btn.className = "phase-pill" + (isActive ? (" active phase-" + step.key) : "") + (isClickable ? "" : " passive");
+      btn.textContent = step.label;
+      btn.dataset.phase = step.key;
+      if (isClickable) {
+        btn.title = "Switch to " + step.label + " phase";
+        btn.addEventListener("click", function() { handleSetPhase(step.key); });
+      } else {
+        btn.title = step.label + " phase (automatic)";
+      }
+      els.phaseStepper.appendChild(btn);
+    });
+
+    if (ps.subgoal_total > 0) {
+      const text = ps.subgoal_text ? ("Sub-goal " + ps.subgoal_index + "/" + ps.subgoal_total + ": " + ps.subgoal_text) : ("Sub-goals " + ps.subgoal_total + "/" + ps.subgoal_total + " done");
+      els.subgoalLabel.textContent = text;
+      els.subgoalLabel.title = text;
+      const pct = Math.round(((state.completed || 0) / ps.subgoal_total) * 100);
+      els.subgoalProgressFill.style.width = pct + "%";
+    } else {
+      els.subgoalLabel.textContent = "No sub-goals yet";
+      els.subgoalLabel.title = "";
+      els.subgoalProgressFill.style.width = "0%";
+    }
+  }
+
+  function renderQuickActions(state) {
+    els.quickActions.innerHTML = "";
+    const ps = state.phase_status || { phase: "planning", hint_level: 0, available_phases: [] };
+    const phase = ps.phase;
+    const isPairBuild = (ps.available_phases || []).indexOf("coding") !== -1;
+    const localRefs = (state.references || []).filter(function(r) { return r.kind === "local"; });
+    const latestLocal = localRefs.length > 0 ? localRefs[localRefs.length - 1] : null;
+    const hasBrief = Boolean(state.study_docs && state.study_docs.has_brief);
+
+    const label = document.createElement("span");
+    label.className = "quick-actions-label";
+    label.textContent = ps.label || "ACTIONS";
+    els.quickActions.appendChild(label);
+
+    function addBtn(text, cls, onClick) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "small " + (cls || "");
+      btn.textContent = text;
+      btn.disabled = busy;
+      btn.addEventListener("click", onClick);
+      els.quickActions.appendChild(btn);
+    }
+
+    if (phase === "planning") {
+      if (hasBrief) {
+        addBtn("Load Brief", "primary", handleLoadBrief);
+      }
+      addBtn("Attach File", "", function() {
+        setFocusMode(false);
+        switchTab("sources");
+        els.attachFilePath.focus();
+      });
+    } else if (phase === "learning") {
+      if (isPairBuild) {
+        addBtn("Start Coding", "primary", function() { handleSetPhase("coding"); });
+      }
+      addBtn("Quick Check (MCQ)", "", function() {
+        sendChatText("Give me one quick multiple-choice check on the concept we just discussed.");
+      });
+    } else if (phase === "checking") {
+      if (state.pending_mcq) {
+        addBtn("Skip MCQ", "", handleMcqSkip);
+      } else {
+        const cue = document.createElement("span");
+        cue.className = "hint";
+        cue.textContent = "Explain your reasoning in your own words below.";
+        els.quickActions.appendChild(cue);
+      }
+    } else if (phase === "coding") {
+      if (latestLocal) {
+        addBtn("Diff " + latestLocal.locator, "primary", function() { handleDiff(latestLocal); });
+      } else {
+        addBtn("Attach Code File", "primary", function() {
+          setFocusMode(false);
+          switchTab("sources");
+          els.attachFilePath.focus();
+        });
+      }
+      const nextHint = Math.min((ps.hint_level || 0) + 1, 3);
+      addBtn("Hint (L" + nextHint + ")", "", function() { handleHint(""); });
+      addBtn("Draft Note", "", function() {
+        const topic = window.prompt("Topic slug or name for study_docs note:");
+        if (topic && topic.trim()) handleDraftNote(topic.trim());
+      });
+    } else if (phase === "reviewing") {
+      addBtn("Quick Check", "", function() {
+        sendChatText("Give me a quick retrieval check on why my change works.");
+      });
+      addBtn("Draft Note", "", function() {
+        const topic = window.prompt("Topic slug or name for study_docs note:");
+        if (topic && topic.trim()) handleDraftNote(topic.trim());
+      });
+      if (canAdvance(state)) {
+        addBtn("Advance Sub-Goal", "primary", handleAdvance);
+      }
+    } else if (phase === "consolidating") {
+      if (state.pending_note_draft) {
+        addBtn("Approve & Save Note", "primary", function() {
+          setFocusMode(false);
+          switchTab("studydocs");
+          els.saveNoteBtn.focus();
+        });
+      }
+      if (canAdvance(state)) {
+        addBtn("Advance Sub-Goal", state.pending_note_draft ? "" : "primary", handleAdvance);
+      }
+    } else if (phase === "revising") {
+      addBtn("Back to Learning", "", function() { handleSetPhase("learning"); });
+    }
+  }
+
   function renderMessages(history) {
     els.messages.innerHTML = "";
     if (history.length === 0) {
       const empty = document.createElement("div");
       empty.className = "hint";
-      empty.textContent = "Start by describing what you want to learn or build. Use Study Docs to load 00-brief.agentk.md if present.";
+      empty.textContent = "Start by describing what you want to learn or build, or type :load-brief / :help.";
       els.messages.appendChild(empty);
       return;
     }
     for (let i = 0; i < history.length; i++) {
       const item = history[i];
+      const kind = turnKindByHistoryIndex[i] || "";
       const card = document.createElement("div");
-      card.className = "msg " + (item.role === "user" ? "user" : "assistant");
+      card.className = "msg " + (item.role === "user" ? "user" : ("assistant" + (kind ? (" kind-" + kind) : "")));
       const role = document.createElement("div");
       role.className = "msg-role";
-      role.textContent = item.role === "user" ? "You" : "Tutor";
+      const roleName = document.createElement("span");
+      roleName.textContent = item.role === "user" ? "You" : "Tutor";
+      role.appendChild(roleName);
+      if (item.role !== "user" && kind) {
+        const tag = document.createElement("span");
+        tag.className = "msg-kind-tag";
+        tag.textContent = kind.toUpperCase();
+        role.appendChild(tag);
+      }
       const body = document.createElement("div");
       body.className = "msg-body";
       body.innerHTML = renderSafeMarkdown(item.content || "");
+      body.querySelectorAll(".cite-chip").forEach(function(chip) {
+        chip.addEventListener("click", function() {
+          setFocusMode(false);
+          switchTab("sources");
+          showToast("ok", "Jumped to Sources for " + chip.dataset.cite);
+        });
+      });
       card.appendChild(role);
       card.appendChild(body);
       els.messages.appendChild(card);
     }
+    els.messages.scrollTop = els.messages.scrollHeight;
+  }
+
+  function appendInlineHelpCard() {
+    const card = document.createElement("div");
+    card.className = "msg system-help";
+    const role = document.createElement("div");
+    role.className = "msg-role";
+    role.textContent = "Web Chat Commands (:help)";
+    const body = document.createElement("div");
+    body.className = "msg-body";
+    const items = [
+      ":load-brief — Attach study_docs/00-brief.agentk.md (confirms)",
+      ":read PATH [FIRST:LAST] — Attach a local file or line range (confirms)",
+      ":url HTTPS_URL [FIRST:LAST] — Attach a public web/RFC snapshot (confirms)",
+      ":diff SOURCE_ID — Send bounded local diff of attached source (confirms)",
+      ":note TOPIC — Ask tutor to draft a concise study_docs note",
+      ":save-note [--replace] — Save pending note draft to study_docs/ (confirms)",
+      ":phase NAME — Switch phase (learning | coding | reviewing | consolidating)",
+      ":hint [FOCUS] — Step up 3-rung hint ladder (L1 -> L2 -> L3)",
+      ":advance — Mark current sub-goal milestone completed (confirms)",
+      ":help — Show this command list",
+    ];
+    const ul = document.createElement("ul");
+    items.forEach(function(text) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      ul.appendChild(li);
+    });
+    body.appendChild(ul);
+    card.appendChild(role);
+    card.appendChild(body);
+    els.messages.appendChild(card);
     els.messages.scrollTop = els.messages.scrollHeight;
   }
 
@@ -466,14 +849,20 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
       btn.className = "mcq-choice";
       btn.textContent = (idx + 1) + ". " + choiceText;
       btn.addEventListener("click", function() {
-        selectedChoice = idx + 1;
-        const siblings = els.mcqChoices.querySelectorAll(".mcq-choice");
-        siblings.forEach(function(el) { el.classList.remove("selected"); });
-        btn.classList.add("selected");
-        els.mcqSubmitBtn.disabled = busy;
+        selectMcqChoice(idx + 1);
       });
       els.mcqChoices.appendChild(btn);
     });
+  }
+
+  function selectMcqChoice(choiceNum) {
+    const buttons = els.mcqChoices.querySelectorAll(".mcq-choice");
+    if (choiceNum < 1 || choiceNum > buttons.length) return;
+    selectedChoice = choiceNum;
+    buttons.forEach(function(el, i) {
+      el.classList.toggle("selected", i + 1 === choiceNum);
+    });
+    els.mcqSubmitBtn.disabled = busy;
   }
 
   function renderRoadmap(state) {
@@ -651,15 +1040,20 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     }
   }
 
-  async function runAction(fn) {
+  async function runAction(fn, thinkingLabel) {
     if (busy) return;
     clearBanner();
     setBusy(true);
+    if (thinkingLabel) showThinking(thinkingLabel);
     try {
       await fn();
     } catch (err) {
-      showBanner("error", err.message || String(err));
+      const msg = err.message || String(err);
+      showBanner("error", msg);
+      showToast("error", msg);
       setBusy(false);
+    } finally {
+      hideThinking();
     }
   }
 
@@ -672,15 +1066,178 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     });
   }
 
+  function splitShellTokens(str) {
+    const tokens = [];
+    let current = "";
+    let quote = null;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (quote) {
+        if (ch === quote) {
+          quote = null;
+        } else {
+          current += ch;
+        }
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (/\s/.test(ch)) {
+        if (current) {
+          tokens.push(current);
+          current = "";
+        }
+      } else {
+        current += ch;
+      }
+    }
+    if (quote) throw new Error("Unclosed quote in command.");
+    if (current) tokens.push(current);
+    return tokens;
+  }
+
+  function parseLineRangeToken(token) {
+    if (!token) return [1, null];
+    const parts = token.split(":");
+    if (parts.length !== 2 || !/^\d+$/.test(parts[0]) || !/^\d+$/.test(parts[1])) {
+      throw new Error("Line range must be FIRST:LAST (for example 1:80).");
+    }
+    const first = parseInt(parts[0], 10);
+    const last = parseInt(parts[1], 10);
+    if (first < 1 || last < first) {
+      throw new Error("Line range must satisfy 1 <= FIRST <= LAST.");
+    }
+    return [first, last];
+  }
+
+  async function handleColonCommand(raw) {
+    const trimmed = raw.trim();
+    const spaceIdx = trimmed.indexOf(" ");
+    const cmd = (spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx)).toLowerCase();
+    const rest = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1).trim();
+
+    if (cmd === ":help") {
+      els.chatInput.value = "";
+      appendInlineHelpCard();
+      return;
+    }
+    if (cmd === ":load-brief") {
+      if (rest) throw new Error("Use :load-brief with no arguments.");
+      els.chatInput.value = "";
+      await handleLoadBrief();
+      return;
+    }
+    if (cmd === ":read") {
+      const tokens = splitShellTokens(rest);
+      if (tokens.length < 1 || tokens.length > 2) throw new Error("Use :read PATH [FIRST:LAST].");
+      const bounds = parseLineRangeToken(tokens[1]);
+      els.chatInput.value = "";
+      await handleAttachFileDirect(tokens[0], bounds[0], bounds[1]);
+      return;
+    }
+    if (cmd === ":url") {
+      const tokens = splitShellTokens(rest);
+      if (tokens.length < 1 || tokens.length > 2) throw new Error("Use :url HTTPS_URL [FIRST:LAST].");
+      const bounds = parseLineRangeToken(tokens[1]);
+      els.chatInput.value = "";
+      await handleAttachUrl(tokens[0], bounds[0], bounds[1]);
+      return;
+    }
+    if (cmd === ":skip") {
+      if (rest) throw new Error("Use :skip with no arguments.");
+      if (!currentState || !currentState.pending_mcq) throw new Error("No pending MCQ to skip.");
+      els.chatInput.value = "";
+      await handleMcqSkip();
+      return;
+    }
+    if (cmd === ":diff") {
+      if (!rest) throw new Error("Use :diff SOURCE_ID (for example :diff S1).");
+      const ref = (currentState && currentState.references || []).find(function(r) { return r.id === rest; });
+      if (!ref) throw new Error("Unknown source ID '" + rest + "'. Check the Sources tab.");
+      if (ref.kind !== "local") throw new Error("Only local file sources can be diffed.");
+      els.chatInput.value = "";
+      await handleDiff(ref);
+      return;
+    }
+    if (cmd === ":note") {
+      if (!rest) throw new Error("Use :note TOPIC (for example :note resp-parser).");
+      els.chatInput.value = "";
+      await handleDraftNote(rest);
+      return;
+    }
+    if (cmd === ":save-note") {
+      if (rest !== "" && rest !== "--replace") throw new Error("Use :save-note or :save-note --replace.");
+      const draft = currentState && currentState.pending_note_draft;
+      if (!draft) throw new Error("No pending note draft. Run :note TOPIC first.");
+      els.chatInput.value = "";
+      await handleSaveNoteDirect(draft.slug, draft.title, draft.body, rest === "--replace");
+      return;
+    }
+    if (cmd === ":phase") {
+      if (!rest) throw new Error("Use :phase learning|coding|reviewing|consolidating.");
+      els.chatInput.value = "";
+      await handleSetPhase(rest);
+      return;
+    }
+    if (cmd === ":hint") {
+      els.chatInput.value = "";
+      await handleHint(rest);
+      return;
+    }
+    if (cmd === ":advance") {
+      if (rest) throw new Error("Use :advance with no arguments.");
+      els.chatInput.value = "";
+      await handleAdvance();
+      return;
+    }
+    throw new Error("Unknown command '" + cmd + "'. Type :help to see supported Web chat commands.");
+  }
+
+  async function sendChatText(message) {
+    await runAction(async function() {
+      const data = await api("POST", "/api/chat", { message: message });
+      if (data.message) showBanner("info", data.message);
+      renderState(data.state, data.turn);
+    }, "Tutor is thinking...");
+  }
+
   async function handleSend() {
     const message = els.chatInput.value;
     if (!message.trim()) return;
+    if (message.trim().startsWith(":")) {
+      try {
+        await handleColonCommand(message);
+      } catch (err) {
+        const msg = err.message || String(err);
+        showBanner("error", msg);
+        showToast("error", msg);
+      }
+      return;
+    }
+    els.chatInput.value = "";
+    await sendChatText(message);
+  }
+
+  async function handleSetPhase(phaseName) {
     await runAction(async function() {
-      const data = await api("POST", "/api/chat", { message: message });
-      els.chatInput.value = "";
-      if (data.message) showBanner("info", data.message);
+      const data = await api("POST", "/api/phase", { phase: phaseName });
+      showToast("ok", "Switched phase to " + data.phase_status.label);
       renderState(data.state);
     });
+  }
+
+  async function handleHint(focus) {
+    await runAction(async function() {
+      const data = await api("POST", "/api/hint", { focus: focus || "" });
+      showToast("ok", "Hint Level " + data.hint_level + " delivered");
+      renderState(data.state, data.turn);
+    }, "Preparing hint...");
+  }
+
+  async function handleDraftNote(topic) {
+    const request = "Draft a concise study_docs note for '" + topic + "' based on what I have demonstrated so far. " +
+      "Include a note_draft object (slug, title, body) in adk-kit writing style: 1-sentence definition, " +
+      "active voice, short sentences (<=20-25 words), 1 tiny concrete example using inline backticks " +
+      "(no code fences), and key gotchas.";
+    await sendChatText(request);
   }
 
   async function handleMcqSubmit() {
@@ -691,32 +1248,41 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     }
     await runAction(async function() {
       const data = await api("POST", "/api/chat", payload);
-      renderState(data.state);
-    });
+      renderState(data.state, data.turn);
+    }, "Checking answer...");
   }
 
   async function handleMcqSkip() {
     await runAction(async function() {
       const data = await api("POST", "/api/chat", { skip: true });
-      renderState(data.state);
-    });
+      renderState(data.state, data.turn);
+    }, "Skipping MCQ...");
   }
 
-  async function handleAttachFile() {
-    const path = els.attachFilePath.value.trim();
+  async function handleAttachFileDirect(path, firstLine, lastLine) {
     if (!path) return;
     if (!window.confirm("Read and send local file '" + path + "' to the tutor provider?")) return;
     const payload = {
       path: path,
-      first_line: parseOptionalInt(els.attachFileFirst) || 1,
-      last_line: parseOptionalInt(els.attachFileLast),
+      first_line: firstLine || 1,
+      last_line: lastLine || null,
       confirmed: true,
     };
     await runAction(async function() {
       const data = await api("POST", "/api/attach-file", payload);
       els.attachFilePath.value = "";
-      renderState(data.state);
-    });
+      showToast("ok", "Attached " + path);
+      renderState(data.state, data.turn);
+    }, "Reading attached file...");
+  }
+
+  async function handleAttachFile() {
+    const path = els.attachFilePath.value.trim();
+    await handleAttachFileDirect(
+      path,
+      parseOptionalInt(els.attachFileFirst) || 1,
+      parseOptionalInt(els.attachFileLast)
+    );
   }
 
   async function handleAttachUrl(url, firstLine, lastLine) {
@@ -731,13 +1297,15 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     await runAction(async function() {
       const data = await api("POST", "/api/attach-url", payload);
       els.attachUrlInput.value = "";
-      renderState(data.state);
-    });
+      showToast("ok", "Attached URL snapshot");
+      renderState(data.state, data.turn);
+    }, "Fetching URL snapshot...");
   }
 
   async function handleDrop(sourceId) {
     await runAction(async function() {
       const data = await api("POST", "/api/drop-source", { source_id: sourceId });
+      showToast("ok", "Dropped " + sourceId);
       renderState(data.state);
     });
   }
@@ -746,24 +1314,21 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     if (!window.confirm("Send bounded local diff of '" + ref.locator + "' to the tutor provider?")) return;
     await runAction(async function() {
       const data = await api("POST", "/api/diff", { source_id: ref.id, confirmed: true });
-      if (data.message) showBanner("info", data.message);
-      renderState(data.state);
-    });
+      if (data.message) showToast("ok", data.message);
+      renderState(data.state, data.turn);
+    }, "Reviewing local diff...");
   }
 
   async function handleLoadBrief() {
     if (!window.confirm("Attach study_docs/00-brief.agentk.md and send it to the tutor to synthesize a roadmap?")) return;
     await runAction(async function() {
       const data = await api("POST", "/api/load-brief", { confirmed: true });
-      renderState(data.state);
-    });
+      showToast("ok", "Loaded 00-brief.agentk.md");
+      renderState(data.state, data.turn);
+    }, "Loading project brief...");
   }
 
-  async function handleSaveNote() {
-    const slug = els.noteSlug.value.trim();
-    const title = els.noteTitle.value.trim();
-    const body = els.noteBody.value.trim();
-    const replace = els.noteReplace.checked;
+  async function handleSaveNoteDirect(slug, title, body, replace) {
     const modeLabel = replace ? "REPLACE" : "APPEND to";
     if (!window.confirm(modeLabel + " study_docs/" + slug + ".agentk.md?")) return;
     await runAction(async function() {
@@ -774,16 +1339,28 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
         replace: replace,
         confirmed: true,
       });
-      showBanner("info", "Saved study_docs/" + data.saved + " (" + data.mode + ").");
+      showToast("ok", "Saved study_docs/" + data.saved + " (" + data.mode + ")");
+      els.noteSlug.value = "";
+      els.noteTitle.value = "";
       els.noteBody.value = "";
       renderState(data.state);
     });
+  }
+
+  async function handleSaveNote() {
+    await handleSaveNoteDirect(
+      els.noteSlug.value.trim(),
+      els.noteTitle.value.trim(),
+      els.noteBody.value.trim(),
+      els.noteReplace.checked
+    );
   }
 
   async function handleAdvance() {
     if (!window.confirm("Record the current milestone as completed (not proof of mastery)?")) return;
     await runAction(async function() {
       const data = await api("POST", "/api/advance", { confirmed: true });
+      showToast("ok", "Advanced to next sub-goal");
       renderState(data.state);
     });
   }
@@ -791,8 +1368,8 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
   async function handleRevise(conceptId) {
     await runAction(async function() {
       const data = await api("POST", "/api/revise", { concept_id: conceptId });
-      renderState(data.state);
-    });
+      renderState(data.state, data.turn);
+    }, "Preparing revision check...");
   }
 
   async function handleQuit() {
@@ -806,13 +1383,86 @@ pre.doc-view { background: var(--bg); border: 1px solid var(--border); border-ra
     }
   }
 
-  document.querySelectorAll(".tab-btn").forEach(function(btn) {
-    btn.addEventListener("click", function() {
-      document.querySelectorAll(".tab-btn").forEach(function(b) { b.classList.remove("active"); });
-      document.querySelectorAll(".tab-panel").forEach(function(p) { p.classList.remove("active"); });
-      btn.classList.add("active");
-      document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+  /* Draggable Split Pane */
+  (function initSplitPane() {
+    try {
+      const savedPct = parseFloat(window.localStorage.getItem("tutor_split_pct") || "");
+      if (savedPct >= 30 && savedPct <= 78) {
+        els.chatPane.style.width = savedPct + "%";
+      }
+    } catch (_e) {}
+
+    let dragging = false;
+    els.splitHandle.addEventListener("mousedown", function(ev) {
+      ev.preventDefault();
+      dragging = true;
+      els.splitHandle.classList.add("dragging");
     });
+    window.addEventListener("mousemove", function(ev) {
+      if (!dragging) return;
+      const rect = els.workspace.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = Math.min(78, Math.max(30, ((ev.clientX - rect.left) / rect.width) * 100));
+      els.chatPane.style.width = pct.toFixed(1) + "%";
+      try { window.localStorage.setItem("tutor_split_pct", pct.toFixed(1)); } catch (_e) {}
+    });
+    window.addEventListener("mouseup", function() {
+      if (!dragging) return;
+      dragging = false;
+      els.splitHandle.classList.remove("dragging");
+    });
+    els.splitHandle.addEventListener("dblclick", function() {
+      els.chatPane.style.width = "58%";
+      try { window.localStorage.removeItem("tutor_split_pct"); } catch (_e) {}
+      showToast("ok", "Reset split pane width");
+    });
+  })();
+
+  /* Tabs, Focus Mode, Shortcuts Modal & Keyboard Listeners */
+  document.querySelectorAll(".tab-btn").forEach(function(btn) {
+    btn.addEventListener("click", function() { switchTab(btn.dataset.tab); });
+  });
+  els.focusBtn.addEventListener("click", function() {
+    setFocusMode(!els.workspace.classList.contains("focus-mode"));
+  });
+  function toggleShortcutsModal(forceOpen) {
+    const open = forceOpen !== undefined ? forceOpen : !els.shortcutsModal.classList.contains("open");
+    els.shortcutsModal.classList.toggle("open", open);
+  }
+  els.shortcutsBtn.addEventListener("click", function() { toggleShortcutsModal(); });
+  els.closeShortcutsBtn.addEventListener("click", function() { toggleShortcutsModal(false); });
+  els.shortcutsModal.addEventListener("click", function(ev) {
+    if (ev.target === els.shortcutsModal) toggleShortcutsModal(false);
+  });
+
+  document.addEventListener("keydown", function(ev) {
+    const tag = (ev.target && ev.target.tagName || "").toLowerCase();
+    const isTyping = tag === "input" || tag === "textarea" || tag === "select";
+
+    if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
+      ev.preventDefault();
+      els.chatInput.focus();
+      return;
+    }
+    if ((ev.metaKey || ev.ctrlKey) && ev.key === "\\") {
+      ev.preventDefault();
+      setFocusMode(!els.workspace.classList.contains("focus-mode"));
+      return;
+    }
+    if (ev.key === "Escape" && els.shortcutsModal.classList.contains("open")) {
+      ev.preventDefault();
+      toggleShortcutsModal(false);
+      return;
+    }
+    if (!isTyping && ev.key === "?") {
+      ev.preventDefault();
+      toggleShortcutsModal();
+      return;
+    }
+    if (!isTyping && currentState && currentState.pending_mcq && /^[1-5]$/.test(ev.key)) {
+      ev.preventDefault();
+      selectMcqChoice(parseInt(ev.key, 10));
+    }
   });
 
   els.confSlider.addEventListener("input", function() {

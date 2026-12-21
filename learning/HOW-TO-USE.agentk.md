@@ -152,7 +152,15 @@ If a tutor session is already running, it stays pinned to its original mode unti
 Both add-ons live exclusively under `learning/` and are never installed by `install.sh`:
 
 - **Opt-in `/tutor-prep` and `/tutor-sift` agent skills (PR 2):** Install into your global agent skill directories with `python3 -B learning/install-skills.py` to research a topic into `study_docs/00-brief.agentk.md` (`/tutor-prep`) or distill long transcripts/notes into clean `study_docs/*.agentk.md` files (`/tutor-sift`).
-- **Local Web UI (PR 3):** Launch a localhost-only browser interface alongside your editor with `python3 -B learning/web.py . --provider claude-cli` for comfortable multi-line replies, one-click `:save-note`, and rendered study docs.
+- **Local Web UI:** Launch a localhost-only browser interface alongside your editor with `python3 -B learning/web.py . --provider claude-cli`. Includes a pinned 7-phase stepper + sub-goal progress bar, phase-aware quick actions (1-click Diff, Hint L1→L3, Approve & Save Note), draggable split pane, Focus Mode (`Cmd/Ctrl+\`), colon commands right in chat (`:load-brief`, `:read`, `:url`, `:diff`, `:note`, `:save-note`, `:phase`, `:hint`, `:advance`, `:help`), clickable `[S#:#]` citation chips, and `?` keyboard shortcuts.
+
+### The 7-Phase Learning Loop (Terminal & Web UI)
+
+Every sub-goal follows a host-tracked PRIMM loop (`Planning -> Learning -> Checking -> Coding [pair-build only] -> Reviewing -> Consolidating`, plus `Revising` for due concepts):
+
+- Switch phases anytime with `:phase learning|coding|reviewing|consolidating` (or click a phase pill in the Web UI).
+- Step up the 3-rung hint ladder during coding with `:hint` (`L1` invariant/line nudge -> `L2` concept/API name -> `L3` plain-English pseudocode outline only when stuck).
+- Running `:diff` or `:review` enters `Reviewing`; running `:revise` enters `Revising`; advancing a sub-goal (`:advance`) resets the next sub-goal to `Learning` with `hint_level = 0`.
 
 ---
 
@@ -170,7 +178,9 @@ Both add-ons live exclusively under `learning/` and are never installed by `inst
 | `:read PATH [FIRST:LAST]` | Share a local file (or line range) after confirming `YES` |
 | `:url HTTPS_URL [FIRST:LAST]` | Share a clean-text snapshot of a public web/RFC/GitHub page |
 | `:compare DOC CODE` | Compare a doc against real code with required citations |
-| `:diff S1` | Send bounded diff of your edits to attached source `S1` |
+| `:phase NAME` | Switch pedagogical phase (`learning`, `coding` [pair-build only], `reviewing`, `consolidating`) |
+| `:hint [FOCUS]` | Step up the 3-rung hint ladder (`L1` invariant -> `L2` API -> `L3` plain-English pseudocode) |
+| `:diff S1` | Send bounded diff of your edits to attached source `S1` (enters `reviewing`) |
 | `:observations` / `:review [ID]` | View / share terminal logs you captured via `tutor capture` |
 | `:status` | Show goal, milestones, attached sources, and pending MCQ |
 | `:evidence` | Show your recorded assessments, gaps, and stale-source flags |

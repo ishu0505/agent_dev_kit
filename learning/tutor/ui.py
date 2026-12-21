@@ -3,10 +3,37 @@
 import os
 import sys
 import textwrap
+import threading
+import time
 
 from .session import terminal_text
 
 RULE = "─" * 64
+SPINNER_FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+PHASE_STEPS_PAIR_BUILD = (
+    ("planning", "PLAN"),
+    ("learning", "LEARN"),
+    ("checking", "CHECK"),
+    ("coding", "CODE"),
+    ("reviewing", "REVIEW"),
+    ("consolidating", "NOTE"),
+)
+PHASE_STEPS_LEARN_REPO = (
+    ("planning", "PLAN"),
+    ("learning", "LEARN"),
+    ("checking", "CHECK"),
+    ("reviewing", "REVIEW"),
+    ("consolidating", "NOTE"),
+)
+PHASE_COLORS = {
+    "planning": "1;35",
+    "learning": "1;34",
+    "checking": "1;32",
+    "coding": "1;33",
+    "reviewing": "1;36",
+    "consolidating": "1;32",
+    "revising": "1;35",
+}
 KIND_LABELS = {
     "probe": ("PROBE", "Understanding your starting point", "36"),
     "plan": ("PLAN", "Proposed learning roadmap", "35"),
@@ -58,7 +85,94 @@ def render_banner(entry, provider_name):
     return "\n".join(lines)
 
 
-def render_turn(turn):
+def render_phase_strip(workflow):
+    """Render a compact single-line phase stepper, active sub-goal, and source count."""
+    status = workflow.phase_status()
+    active_phase = status["phase"]
+    steps = list(PHASE_STEPS_PAIR_BUILD if "coding" in status["available_phases"] else PHASE_STEPS_LEARN_REPO)
+    if active_phase == "revising":
+        steps.append(("revising", "REVISE"))
+    rendered_steps = []
+    for key, short_label in steps:
+        if key == active_phase:
+            color = PHASE_COLORS.get(key, "1;36")
+            rendered_steps.append(_style(f"[{short_label}]", color))
+        else:
+            rendered_steps.append(_style(short_label, "2"))
+    stepper = " · ".join(rendered_steps)
+
+    total = status["subgoal_total"]
+    if total > 0:
+        raw_text = terminal_text(status["subgoal_text"]).strip()
+        if raw_text:
+            short_text = raw_text if len(raw_text) <= 44 else raw_text[:41] + "..."
+            subgoal_part = f"Sub-goal {status['subgoal_index']}/{total}: {short_text}"
+        else:
+            subgoal_part = f"Sub-goals {total}/{total} done"
+    else:
+        subgoal_part = "No sub-goals yet"
+
+    ref_count = len(workflow.references)
+    sources_part = "1 source" if ref_count == 1 else f"{ref_count} sources"
+    return f"{stepper}  |  {subgoal_part}  |  {sources_part}"
+
+
+class ThinkingSpinner:
+    """Transient Braille spinner on stderr for interactive TTY waits."""
+
+    def __init__(self, provider_name, stream=None, interval=0.12):
+        self._provider_name = terminal_text(str(provider_name))
+        self._stream = sys.stderr if stream is None else stream
+        self._interval = interval
+        self._stop = threading.Event()
+        self._thread = None
+        self._active = False
+        self._last_len = 0
+
+    def _can_spin(self):
+        return bool(hasattr(self._stream, "isatty") and self._stream.isatty() and not os.environ.get("NO_COLOR"))
+
+    def _run(self):
+        start = time.monotonic()
+        index = 0
+        while not self._stop.is_set():
+            elapsed = int(time.monotonic() - start)
+            frame = SPINNER_FRAMES[index % len(SPINNER_FRAMES)]
+            line = f"\r{frame} Thinking via {self._provider_name} ({elapsed}s)..."
+            self._last_len = max(self._last_len, len(line))
+            try:
+                self._stream.write(line)
+                self._stream.flush()
+            except OSError:
+                return
+            index += 1
+            self._stop.wait(self._interval)
+
+    def __enter__(self):
+        self._active = self._can_spin()
+        if self._active:
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._active:
+            self._stop.set()
+            if self._thread is not None:
+                self._thread.join(timeout=1.0)
+                self._thread = None
+            clear_width = max(self._last_len, 40)
+            try:
+                self._stream.write("\r" + (" " * clear_width) + "\r")
+                self._stream.flush()
+            except OSError:
+                pass
+            self._active = False
+        return False
+
+
+def render_turn(turn, phase_status=None):
     """Format a tutor turn with clear section headers, readable wrapping, and next-step cue."""
     tag, subtitle, color = KIND_LABELS.get(turn.kind, (turn.kind.upper(), "", "36"))
     header = _style(f"[{tag}] {subtitle}", f"1;{color}")
@@ -85,6 +199,8 @@ def render_turn(turn):
         cue = "Next -> Reply with a choice number (e.g. 2 or 2 80% for confidence), or :skip"
     elif turn.kind == "recall":
         cue = "Next -> Answer in your own words (optional: :confidence 0-100 after)"
+    elif isinstance(phase_status, dict) and phase_status.get("next_action"):
+        cue = f"Next -> {terminal_text(str(phase_status['next_action']))}"
     else:
         cue = "Next -> Reply normally, or :read PATH | :diff S1 | :status | :help"
     lines.append(_style(cue, "2"))
@@ -93,15 +209,17 @@ def render_turn(turn):
 
 
 def render_prompt(workflow):
-    """Render a 2-word colored state badge for the interactive You> prompt."""
-    if not workflow.goal:
-        badge, color = "SETUP MODE", "1;33"
-    elif workflow.session.pending is not None:
-        badge, color = "MCQ CHECK", "1;32"
-    elif workflow.session.last_recall is not None:
-        badge, color = "FREE RECALL", "1;32"
+    """Render a phase-aware colored badge for the interactive You> prompt."""
+    status = workflow.phase_status()
+    phase = status["phase"]
+    color = PHASE_COLORS.get(phase, "1;36")
+    if phase == "checking":
+        check_kind = "MCQ" if workflow.session.pending is not None else "RECALL"
+        badge = f"CHECKING · {check_kind}"
+    elif status["subgoal_total"] > 0 and phase != "planning":
+        badge = f"{status['label']} · {status['subgoal_index']}/{status['subgoal_total']}"
     else:
-        badge, color = "STUDY MODE", "1;36"
+        badge = status["label"]
     return f"\n{_style(f'[{badge}]', color)} You> "
 
 
@@ -134,6 +252,8 @@ def render_help():
         "    :note TOPIC               Ask tutor to draft a concise adk-kit study note for TOPIC",
         "    :save-note [--replace]    Preview and save pending note draft to study_docs/<slug>.agentk.md (confirms YES)",
         "  Code & Terminal Feedback:",
+        "    :phase NAME               Switch pedagogical phase (learning|coding|reviewing|consolidating)",
+        "    :hint [FOCUS]             Step up the 3-rung hint ladder (L1 invariant -> L2 API -> L3 pseudocode)",
         "    :diff SOURCE_ID           Share bounded diff of your edits to a source",
         "    :observations             List terminal logs captured via `tutor capture`",
         "    :review [OBS_ID]          Share a captured log for conceptual feedback",

@@ -14,3 +14,4 @@ step.
 | [D-002](docs/decisions/D-002-zero-copy-pod-add-linked-workspaces.agentk.md) | Default local workspace repo mounting (`pod-add` / `workspace.sh add`) to zero-copy `REPOS` path links instead of git worktrees or copies | accepted | 2026-11-30 |
 | [D-003](docs/decisions/D-003-opt-in-learning-module.agentk.md) | Add an isolated opt-in learning module with locked tutor sessions | accepted | 2026-12-20 |
 | [D-004](docs/decisions/D-004-pair-build-study-docs-and-local-web-ui.agentk.md) | Rename `learn` to `pair-build` (keeping `learn` alias), add beside-mode `study_docs/` notes, opt-in `/tutor-prep` and `/tutor-sift` skills, and a local Web UI | accepted | 2026-12-21 |
+| [D-005](docs/decisions/D-005-pedagogical-phases-and-ux-overhaul.agentk.md) | Add host-owned 7-phase pedagogical state machine (`Workflow.phase_status()`) with 3-rung hint ladder and terminal/local Web UX overhaul | accepted | 2026-12-21 |
