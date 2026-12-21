@@ -290,14 +290,16 @@ def load_brief(repo_root):
 
 
 def extract_brief_urls(text):
-    """Extract deduplicated HTTPS URLs from a '## Reference URLs' section in a brief."""
+    """Extract deduplicated HTTPS URLs from '## Reference URLs', or whole brief if absent."""
     if not isinstance(text, str):
         return []
+    has_section = False
     in_section = False
     found = []
     for raw_line in text.splitlines():
         stripped = raw_line.strip()
         if re.match(r"^##\s+Reference\s+URLs\s*$", stripped, re.IGNORECASE):
+            has_section = True
             in_section = True
             continue
         if in_section and stripped.startswith("## "):
@@ -305,6 +307,11 @@ def extract_brief_urls(text):
         if not in_section:
             continue
         for match in URL_RE.findall(stripped):
+            cleaned = match.rstrip(".,;:!?")
+            if cleaned:
+                found.append(cleaned)
+    if not has_section:
+        for match in URL_RE.findall(text):
             cleaned = match.rstrip(".,;:!?")
             if cleaned:
                 found.append(cleaned)
