@@ -95,7 +95,7 @@ class Workflow:
         self.events.append(saved)
         self.last_event_id = saved["event_id"]
 
-    def ask(self, text, required_sources=(), record_submission=True, extra_context=None):
+    def ask(self, text, required_sources=(), record_submission=True, extra_context=None, any_of_sources=()):
         """Adapt only the remaining curriculum after a validated tutor response."""
         goal = self.goal
         if not goal:
@@ -116,7 +116,7 @@ class Workflow:
             self.session.last_recall,
             self.session.last_submission,
         )
-        turn = self.session.ask(text, context, self.references, required_sources)
+        turn = self.session.ask(text, context, self.references, required_sources, any_of_sources=any_of_sources)
         if self.graph_store is not None and turn.chains:
             known = set(self.graph.get("concepts", {})) | {c["id"] for c in turn.concepts}
             for chain in turn.chains:

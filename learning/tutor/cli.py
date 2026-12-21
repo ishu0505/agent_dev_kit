@@ -260,7 +260,7 @@ def _handle_bootstrap(workflow, sources, provider, checkpoint):
         request = "Synthesize the repository's architecture and key components from the attached docs (citing relevant source IDs), propose a structured learning plan (milestones), and name which real code files we should validate next with :compare or :read."
     else:
         request = "Review the attached starter/project files (citing relevant source IDs), ask what external specs/RFCs or notes I want to add via :url or :read, check my prior knowledge, and propose a build roadmap."
-    turn = workflow.ask(request, (), record_submission=False)
+    turn = workflow.ask(request, (), record_submission=False, any_of_sources=identifiers)
     checkpoint.save(workflow)
     print(render_turn(turn))
 
