@@ -14,6 +14,7 @@ Paste this into an agent working in the agent-dev-kit repo (a normal development
 
 | File | Purpose |
 |---|---|
+| [How to use](HOW-TO-USE.agentk.md) | Step-by-step user guide for `learn`, `learn-repo`, switching models/modes and commands |
 | [Design](DESIGN.agentk.md) | User-approved direction, mode contracts, security boundary, teaching behavior and open questions |
 | [ADR D-003](../docs/decisions/D-003-opt-in-learning-module.agentk.md) | Durable record of the accepted decision and rationale |
 | [Plan](PLAN.agentk.md) | Reviewable PR sequence, dependencies and acceptance criteria |

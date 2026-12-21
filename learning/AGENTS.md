@@ -27,6 +27,7 @@ Optional human-operated tutor. Normal kit installation, hooks, skills and worksp
 | `WORKFLOWS.agentk.md` | Project and repository workflows, source citations, checkpoint scope |
 | `RUNTIME.agentk.md` | User commands, security scope, provider usage and verification |
 | `START-HERE.agentk.md` | Task handoff and planning links |
+| `HOW-TO-USE.agentk.md` | Step-by-step user guide for `learn`, `learn-repo`, models and commands |
 | `PROGRESS.agentk.md` | Current PR status and evidence |
 | `probe-codex-sandbox.sh` | PR 1 subprocess feasibility fixture |
 | `test-probe-codex-sandbox.sh` | Regression for inherited Git context |
