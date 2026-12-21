@@ -24,6 +24,7 @@ from .references import MAX_DOWNLOAD, fetch_public_text
 from .revision import build_revision_queue, collect_cross_project_mastery
 from .session import terminal_text
 from .sources import SourceReader
+from .ui import render_banner, render_help, render_prompt, render_turn
 from .visualize import render_concept_mermaid, write_concept_html
 from .workflow import Workflow
 
@@ -46,9 +47,10 @@ def arguments(argv):
         sub = commands.add_parser(command)
         sub.add_argument("mode", choices=MODES)
         sub.add_argument("folder")
-    for command in ("status", "evidence"):
+    for command in ("status", "evidence", "reset"):
         sub = commands.add_parser(command)
         sub.add_argument("folder")
+    commands.add_parser("list")
     unenroll = commands.add_parser("unenroll")
     unenroll.add_argument("folder")
     unenroll.add_argument("--purge", action="store_true", help="Also delete saved checkpoints and learning evidence for this folder.")
@@ -82,7 +84,7 @@ def arguments(argv):
 
 
 def confirm(prompt):
-    if input(prompt + " Type YES to confirm: ") != "YES":
+    if input(prompt + " Type YES to confirm: ").strip().upper() != "YES":
         raise TutorError("Cancelled by the human. No requested action was taken.")
 
 
@@ -135,7 +137,7 @@ def attach_sources(command, arguments, workflow, sources, provider, checkpoint):
         request = "Explain how the newly selected source relates to my goal. Cite the selected source ID and ask a learning question; do not solve the exercise."
     turn = workflow.ask(request, identifiers, record_submission=False)
     checkpoint.save(workflow)
-    print("Tutor> " + turn.display())
+    print(render_turn(turn))
 
 
 def show_progress(workflow):
@@ -238,7 +240,7 @@ def _handle_review(parameters, workflow, obs_store, provider, checkpoint):
     )
     obs_store.mark_consumed(target["obs_id"])
     checkpoint.save(workflow)
-    print("Tutor> " + turn.display())
+    print(render_turn(turn))
 
 
 def _handle_diff(parameters, workflow, sources, provider, checkpoint):
@@ -297,7 +299,7 @@ def _handle_diff(parameters, workflow, sources, provider, checkpoint):
         workflow.session.last_recall = prev_recall
         raise
     checkpoint.save(workflow)
-    print("Tutor> " + turn.display())
+    print(render_turn(turn))
 
 
 def _handle_revise(parameters, workflow, registry, sources, checkpoint):
@@ -317,7 +319,7 @@ def _handle_revise(parameters, workflow, registry, sources, checkpoint):
         extra_context={"revision_target": target},
     )
     checkpoint.save(workflow)
-    print("Tutor> " + turn.display())
+    print(render_turn(turn))
 
 
 def chat(entry, provider, registry):
@@ -336,8 +338,7 @@ def chat(entry, provider, registry):
             if changed:
                 checkpoint.save(workflow)
                 print("Changed local sources removed; reattach before relying on earlier findings: " + terminal_text(", ".join(changed)))
-        print(f"{entry.mode} | {terminal_text(str(entry.root))} | tool-free tutor")
-        print("Describe your goal. :read PATH [FIRST:LAST], :url HTTPS_URL [FIRST:LAST], :compare DOC CODE, :status, :evidence, :graph [QUERY], :confidence 0-100, :observations, :review [OBS_ID], :diff SOURCE_ID, :revise [CONCEPT_ID], :visualize [QUERY], :usage, :advance, :drop SOURCE_ID, :skip, :quit.")
+        print(render_banner(entry, provider.name))
         if saved is not None:
             print("Resumed saved learning workflow.")
             show_progress(workflow)
@@ -345,12 +346,15 @@ def chat(entry, provider, registry):
             print(f"Note: {len(workflow.stale_event_ids)} earlier evidence event(s) reference changed local files. Run :evidence to review.")
         while True:
             try:
-                text = input("You> ")
+                text = input(render_prompt(workflow))
             except EOFError:
                 return
             stripped = text.strip()
             if stripped == ":quit":
                 return
+            if stripped == ":help":
+                print(render_help())
+                continue
             try:
                 command, _, parameters = stripped.partition(" ")
                 if command == ":diff":
@@ -400,7 +404,7 @@ def chat(entry, provider, registry):
                 else:
                     turn = workflow.ask(text)
                     checkpoint.save(workflow)
-                    print("Tutor> " + turn.display())
+                    print(render_turn(turn))
             except (CheckpointError, EvidenceError, GraphError, ObservationError):
                 raise
             except TutorError as error:
@@ -419,6 +423,21 @@ def run(argv=None):
         confirm(f"Set {args.mode} enrollment for {terminal_text(args.folder)}?")
         entry = registry.enroll(args.folder, args.mode, replace=args.command == "mode")
         print(f"Enrolled {terminal_text(str(entry.root))} in {entry.mode}. Use the managed tutor launcher.")
+    elif args.command == "list":
+        entries = registry.list_all()
+        if not entries:
+            print("No folders are currently enrolled.")
+        else:
+            print("Enrolled learning folders:")
+            for item in entries:
+                missing = "" if item.root.is_dir() else " [missing on disk]"
+                print(f"- [{item.mode}] {terminal_text(str(item.root))}{missing}")
+    elif args.command == "reset":
+        entry = registry.lookup_exact(args.folder)
+        confirm(f"Reset saved checkpoints, evidence and observations for {terminal_text(str(entry.root))} (keeps enrollment and personal concept graph)?")
+        old_entry, _ = registry.rotate_identifier(args.folder)
+        removed = delete_enrollment_data(registry, old_entry)
+        print(f"Reset complete ({removed} saved file(s) deleted). Start a fresh session anytime.")
     elif args.command == "unenroll":
         confirm(f"Remove learning enrollment for {terminal_text(args.folder)}?")
         if args.purge:
@@ -486,7 +505,12 @@ def run(argv=None):
             show_evidence(events, stale)
         else:
             provider = TextProvider(args.provider, args.model)
-            billing = "your Claude Code CLI subscription (tool-free isolated temp dir)" if args.provider == "claude-cli" else f"{args.provider} API (provider billing applies)"
+            provider_labels = {
+                "claude-cli": "your Claude Code CLI subscription (zero-tool isolated temp dir)",
+                "codex-cli": "your ChatGPT Plus / Codex CLI subscription (read-only sandbox in isolated temp dir)",
+                "agy-cli": "your Google AI Pro / Antigravity CLI subscription (sandboxed isolated temp dir)",
+            }
+            billing = provider_labels.get(args.provider, f"{args.provider} API (provider billing applies)")
             confirm(f"Start {entry.mode} using {billing}; saved conversation and approved excerpts will be sent to this provider and saved locally for resume?")
             chat(entry, provider, registry)
     return 0

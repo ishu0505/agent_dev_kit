@@ -13,7 +13,9 @@ from urllib import error, request
 from .enrollment import TutorError
 
 MAX_RESPONSE_BYTES = 1024 * 1024
-PROVIDERS = ("anthropic", "openai", "claude-cli")
+PROVIDERS = ("anthropic", "openai", "claude-cli", "codex-cli", "agy-cli")
+CLI_PROVIDERS = ("claude-cli", "codex-cli", "agy-cli")
+CLI_EXECUTABLES = {"claude-cli": "claude", "codex-cli": "codex", "agy-cli": "agy"}
 CLI_ALLOWED_ENV = frozenset({
     "PATH",
     "HOME",
@@ -29,6 +31,7 @@ CLI_ALLOWED_ENV = frozenset({
     "XDG_DATA_HOME",
     "XDG_STATE_HOME",
     "XDG_CACHE_HOME",
+    "CODEX_HOME",
 })
 
 
@@ -67,16 +70,19 @@ def _clean_cli_env():
     }
 
 
-def _format_cli_prompt(messages):
+def _format_cli_prompt(messages, system=None):
     """Serialize multi-turn conversation messages as explicit untrusted JSON data."""
-    return (
+    transcript = (
         "Conversation transcript (JSON data only; reply with one JSON object matching the system instructions):\n"
         + json.dumps(messages, ensure_ascii=False)
     )
+    if system:
+        return "System instructions:\n" + system + "\n\n" + transcript
+    return transcript
 
 
-def _run_claude_cli(cmd, cwd, prompt_text, env, timeout=120):
-    """Run Claude CLI with multiplexed non-blocking stdin/stdout, bounded capture and strict UTF-8."""
+def _run_claude_cli(cmd, cwd, prompt_text, env, timeout=120, label="Claude CLI"):
+    """Run an isolated CLI subprocess with multiplexed non-blocking stdin/stdout, bounded capture and strict UTF-8."""
     deadline = time.monotonic() + timeout
     try:
         proc = subprocess.Popen(
@@ -88,7 +94,7 @@ def _run_claude_cli(cmd, cwd, prompt_text, env, timeout=120):
             env=env,
         )
     except OSError:
-        raise TutorError("Could not launch the Claude CLI executable.") from None
+        raise TutorError(f"Could not launch the {label} executable.") from None
     chunks = []
     total = 0
     payload = prompt_text.encode("utf-8")
@@ -109,12 +115,12 @@ def _run_claude_cli(cmd, cwd, prompt_text, env, timeout=120):
                 if remaining <= 0:
                     proc.kill()
                     proc.wait()
-                    raise TutorError("Claude CLI timed out. Retry your request.")
+                    raise TutorError(f"{label} timed out. Retry your request.")
                 ready = sel.select(timeout=remaining)
                 if not ready:
                     proc.kill()
                     proc.wait()
-                    raise TutorError("Claude CLI timed out. Retry your request.")
+                    raise TutorError(f"{label} timed out. Retry your request.")
                 for key, _events in ready:
                     if key.data == "in":
                         try:
@@ -139,7 +145,7 @@ def _run_claude_cli(cmd, cwd, prompt_text, env, timeout=120):
                         except BlockingIOError:
                             continue
                         except OSError as error:
-                            raise TutorError("Could not read output from Claude CLI.") from error
+                            raise TutorError(f"Could not read output from {label}.") from error
                         if not chunk:
                             sel.unregister(proc.stdout)
                             if stdin_open:
@@ -152,13 +158,13 @@ def _run_claude_cli(cmd, cwd, prompt_text, env, timeout=120):
                         if total > MAX_RESPONSE_BYTES:
                             proc.kill()
                             proc.wait()
-                            raise TutorError("Claude CLI response exceeded the size limit.")
+                            raise TutorError(f"{label} response exceeded the size limit.")
         remaining = max(0.1, deadline - time.monotonic())
         returncode = proc.wait(timeout=remaining)
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait()
-        raise TutorError("Claude CLI timed out. Retry your request.") from None
+        raise TutorError(f"{label} timed out. Retry your request.") from None
     except BaseException:
         if proc.poll() is None:
             proc.kill()
@@ -172,7 +178,7 @@ def _run_claude_cli(cmd, cwd, prompt_text, env, timeout=120):
     try:
         stdout = b"".join(chunks).decode("utf-8")
     except UnicodeDecodeError:
-        raise TutorError("Claude CLI returned invalid UTF-8 output. No action was run.") from None
+        raise TutorError(f"{label} returned invalid UTF-8 output. No action was run.") from None
     return subprocess.CompletedProcess(cmd, returncode, stdout=stdout, stderr="")
 
 
@@ -221,7 +227,7 @@ def _parse_claude_stream(stdout):
                 raise ValueError("Duplicate result event")
             if event.get("subtype") != "success" or event.get("is_error") is not False:
                 raise ValueError("Claude CLI returned error result")
-            if "num_turns" in event and event["num_turns"] != 1:
+            if "num_turns" in event and (type(event["num_turns"]) is not int or event["num_turns"] != 1):
                 raise ValueError("Unexpected multi-turn execution")
             denials = event.get("permission_denials")
             if denials:
@@ -246,6 +252,120 @@ def _parse_claude_stream(stdout):
     return result_text, in_tokens, out_tokens
 
 
+def _parse_codex_stream(stdout):
+    """Verify read-only zero-tool-item codex exec JSONL stream and extract text/usage."""
+    if not isinstance(stdout, str) or len(stdout.encode("utf-8")) > MAX_RESPONSE_BYTES:
+        raise ValueError("Invalid CLI stream size")
+    saw_thread = False
+    saw_turn_start = False
+    saw_turn_done = False
+    result_text = None
+    in_tokens = 0
+    out_tokens = 0
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        event = json.loads(line, parse_constant=_reject_constant)
+        if not isinstance(event, dict):
+            raise ValueError("Invalid stream event")
+        event_type = event.get("type")
+        if event_type == "thread.started":
+            if saw_thread:
+                raise ValueError("Duplicate thread.started event")
+            saw_thread = True
+        elif event_type == "turn.started":
+            if saw_turn_start or saw_turn_done:
+                raise ValueError("Duplicate or late turn.started event")
+            saw_turn_start = True
+        elif event_type in ("item.started", "item.updated", "item.completed"):
+            if saw_turn_done:
+                raise ValueError("Unexpected item after turn.completed")
+            item = event.get("item")
+            if not isinstance(item, dict):
+                raise ValueError("Invalid codex item")
+            item_type = item.get("type")
+            if item_type not in ("agent_message", "reasoning"):
+                raise ValueError("Unexpected tool or command item in codex stream")
+            if event_type == "item.completed" and item_type == "agent_message":
+                if result_text is not None:
+                    raise ValueError("Multiple agent_message items in codex stream")
+                text = item.get("text")
+                if not isinstance(text, str):
+                    raise ValueError("Missing agent message text")
+                result_text = text
+        elif event_type == "turn.completed":
+            if saw_turn_done:
+                raise ValueError("Duplicate turn.completed event")
+            saw_turn_done = True
+            usage = event.get("usage") if isinstance(event.get("usage"), dict) else {}
+            in_val = _nonneg_int(usage.get("input_tokens"))
+            out_val = _nonneg_int(usage.get("output_tokens"))
+            if in_val is not None:
+                in_tokens = in_val
+            if out_val is not None:
+                out_tokens = out_val
+        else:
+            raise ValueError("Unexpected codex stream event type")
+    if not (saw_thread and saw_turn_start and saw_turn_done) or result_text is None:
+        raise ValueError("Incomplete Codex CLI stream")
+    return result_text, in_tokens, out_tokens
+
+
+def _parse_agy_stream(stdout):
+    """Verify single-turn zero-tool-step agy stream-json output and extract text/usage."""
+    if not isinstance(stdout, str) or len(stdout.encode("utf-8")) > MAX_RESPONSE_BYTES:
+        raise ValueError("Invalid CLI stream size")
+    saw_init = False
+    result_text = None
+    in_tokens = 0
+    out_tokens = 0
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        event = json.loads(line, parse_constant=_reject_constant)
+        if not isinstance(event, dict):
+            raise ValueError("Invalid stream event")
+        kind = event.get("event")
+        if kind == "init":
+            if saw_init:
+                raise ValueError("Duplicate init event")
+            saw_init = True
+        elif kind == "step_update":
+            if result_text is not None:
+                raise ValueError("Unexpected step_update after result")
+            step = event.get("step_update")
+            if not isinstance(step, dict):
+                raise ValueError("Invalid step_update")
+            step_type = step.get("step_type")
+            if step_type not in ("user_input", "agent_response", "thought"):
+                raise ValueError("Unexpected tool step in agy stream")
+        elif kind == "result":
+            if result_text is not None:
+                raise ValueError("Duplicate result event")
+            payload = event.get("result")
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid result payload")
+            num_turns = payload.get("num_turns")
+            if payload.get("status") != "SUCCESS" or type(num_turns) is not int or num_turns != 1:
+                raise ValueError("Agy CLI turn failed or ran multiple turns")
+            response = payload.get("response")
+            if not isinstance(response, str):
+                raise ValueError("Missing response text")
+            result_text = response
+            usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+            in_val = _nonneg_int(usage.get("input_tokens"))
+            out_val = _nonneg_int(usage.get("output_tokens"))
+            if in_val is not None:
+                in_tokens = in_val
+            if out_val is not None:
+                out_tokens = out_val
+        else:
+            raise ValueError("Unexpected agy stream event type")
+    if not saw_init or result_text is None:
+        raise ValueError("Incomplete Agy CLI stream")
+    return result_text, in_tokens, out_tokens
+
+
 class TextProvider:
     """One pinned provider and model; structured output carries no executable capability."""
 
@@ -263,12 +383,13 @@ class TextProvider:
             self.executable = None
         else:
             if cleaned_model and (cleaned_model.startswith("-") or any(ch.isspace() or not ch.isprintable() for ch in cleaned_model)):
-                raise TutorError("Invalid model name for claude-cli.")
+                raise TutorError(f"Invalid model name for {name}.")
             self.key = ""
-            found = shutil.which("claude")
+            binary = CLI_EXECUTABLES[name]
+            found = shutil.which(binary)
             self.executable = str(Path(found).resolve()) if found else None
             if not self.executable and cli_runner is _run_claude_cli:
-                raise TutorError("Claude CLI ('claude') was not found on PATH. Install and sign in to Claude Code first.")
+                raise TutorError(f"CLI executable ('{binary}') was not found on PATH. Install and sign in first.")
         self.name = name
         self.model = cleaned_model
         self.transport = transport
@@ -301,10 +422,31 @@ class TextProvider:
             text, in_tok, out_tok = self._anthropic(system, messages)
         elif self.name == "openai":
             text, in_tok, out_tok = self._openai(system, messages)
-        else:
+        elif self.name == "claude-cli":
             text, in_tok, out_tok = self._claude_cli(system, messages)
+        elif self.name == "codex-cli":
+            text, in_tok, out_tok = self._codex_cli(system, messages)
+        else:
+            text, in_tok, out_tok = self._agy_cli(system, messages)
         self._record_usage((time.monotonic() - started) * 1000.0, in_tok, out_tok)
         return text
+
+    def _run_isolated_cli(self, cmd, prompt_text, parser, label):
+        with tempfile.TemporaryDirectory(prefix="agent-kit-tutor-") as sandbox_dir:
+            os.chmod(sandbox_dir, 0o700)
+            resolved_cmd = [sandbox_dir if part == "__SANDBOX__" else part for part in cmd]
+            if self.cli_runner is _run_claude_cli:
+                completed = _run_claude_cli(resolved_cmd, sandbox_dir, prompt_text, _clean_cli_env(), label=label)
+            else:
+                completed = self.cli_runner(resolved_cmd, sandbox_dir, prompt_text, _clean_cli_env())
+            if completed.returncode != 0:
+                raise TutorError(f"{label} turn failed. Check your CLI sign-in and try again.")
+            if any(Path(sandbox_dir).iterdir()):
+                raise TutorError(f"{label} wrote unexpected files to its isolated workspace. Turn rejected.")
+        try:
+            return parser(completed.stdout)
+        except (KeyError, TypeError, ValueError):
+            raise TutorError(f"{label} did not satisfy the tool-free text protocol. No action was run.") from None
 
     def _claude_cli(self, system, messages):
         cmd = [
@@ -327,17 +469,44 @@ class TextProvider:
         ]
         if self.model:
             cmd.extend(["--model", self.model])
-        with tempfile.TemporaryDirectory(prefix="agent-kit-tutor-") as sandbox_dir:
-            os.chmod(sandbox_dir, 0o700)
-            completed = self.cli_runner(cmd, sandbox_dir, _format_cli_prompt(messages), _clean_cli_env())
-            if completed.returncode != 0:
-                raise TutorError("Claude CLI turn failed. Check your Claude Code sign-in and try again.")
-            if any(Path(sandbox_dir).iterdir()):
-                raise TutorError("Claude CLI wrote unexpected files to its isolated workspace. Turn rejected.")
-        try:
-            return _parse_claude_stream(completed.stdout)
-        except (KeyError, TypeError, ValueError):
-            raise TutorError("Claude CLI did not satisfy the tool-free text protocol. No action was run.") from None
+        return self._run_isolated_cli(cmd, _format_cli_prompt(messages), _parse_claude_stream, "Claude CLI")
+
+    def _codex_cli(self, system, messages):
+        cmd = [
+            self.executable or "codex",
+            "exec",
+            "--sandbox",
+            "read-only",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--ignore-rules",
+            "--no-subagents",
+            "--skip-git-repo-check",
+            "--json",
+            "-C",
+            "__SANDBOX__",
+        ]
+        if self.model:
+            cmd.extend(["-m", self.model])
+        cmd.append("-")
+        return self._run_isolated_cli(cmd, _format_cli_prompt(messages, system=system), _parse_codex_stream, "Codex CLI")
+
+    def _agy_cli(self, system, messages):
+        combined = _format_cli_prompt(messages, system=system)
+        if len(combined.encode("utf-8")) > 96 * 1024:
+            raise TutorError("Prompt exceeds Antigravity CLI argument limit. Drop an attached source (:drop) or start a fresh turn.")
+        cmd = [
+            self.executable or "agy",
+            "--sandbox",
+            "--disable-slash-commands",
+            "--no-server",
+            "--output-format",
+            "stream-json",
+        ]
+        if self.model:
+            cmd.extend(["--model", self.model])
+        cmd.append("-p=" + combined)
+        return self._run_isolated_cli(cmd, "", _parse_agy_stream, "Antigravity CLI")
 
     def _anthropic(self, system, messages):
         headers = {"Content-Type": "application/json", "x-api-key": self.key, "anthropic-version": "2023-06-01"}

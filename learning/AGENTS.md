@@ -17,9 +17,10 @@ Optional human-operated tutor. Normal kit installation, hooks, skills and worksp
 | `tutor/visualize.py` | Safe read-only Mermaid and standalone HTML concept visualizations |
 | `tutor/data_ops.py` | Opt-in redacted JSON export and explicit enrollment/orphan/graph deletion |
 | `tutor/storage.py` | Bounded private JSON state with atomic replacement and strict JSON parsing |
-| `tutor/provider.py` | Fixed-endpoint model APIs, no tools, session-local token/latency accounting |
+| `tutor/provider.py` | Fixed-endpoint APIs and isolated CLI adapters (`claude-cli`, `codex-cli`, `agy-cli`) |
+| `tutor/ui.py` | Clean terminal banners, wrapped turn cards, next-step cues and `:help` |
 | `tutor/session.py` | Adaptive prompt, validated teaching/assessment responses and private MCQ key |
-| `tutor/cli.py` | Human enrollment, mode, start, `--state-dir`, evidence/graph/capture/revise/visualize/export/delete |
+| `tutor/cli.py` | Human enrollment, list, reset, mode, start, `--state-dir`, evidence/graph/capture/revise/visualize/export/delete |
 | `tests/` | Offline capability, admission, workflow, evidence/graph, feedback/revision and trace tests |
 | `VERIFY.agentk.md` | Bounded admission, checkpoint, evidence, concept-graph and observation verification |
 | `FEEDBACK.agentk.md` | Human-triggered feedback adapters, revision practice, safe visuals and usage |
