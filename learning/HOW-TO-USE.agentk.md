@@ -4,30 +4,36 @@ A simple step-by-step guide to starting, using, and switching modes/models in th
 
 ---
 
-## 1. Where do you trigger it?
+## 0. Quick Answers (Before You Start)
 
-**Always run it from your own normal terminal** (Ghostty, iTerm, Terminal.app, VS Code terminal) — **NOT** inside a Claude Code, Codex, or Antigravity agent chat.
+- **Do I need to install or upgrade `agent-dev-kit` in my other repos to use this?**
+  **No.** You do **not** need to run `install.sh` or `upgrade.sh` in any other repo. The tutor lives only inside `/Users/ishu/Projects/pers_random/agent_dev_kit/learning/` and works on **any** folder on your machine (whether or not that repo uses `agent-dev-kit`). Normal kit installs and upgrades never copy or load `learning/` into your other repos.
+- **Do I run this inside an agent session (`claude`, `codex`, `agy`) or via `!`?**
+  **No — always run it in your own normal terminal** (Ghostty, iTerm, Terminal.app, VS Code terminal). By design (ADR D-003), normal agent sessions have zero tutor skills, cannot switch modes, and `!` shell escapes are non-interactive (rejected by `learn.py`).
+  - **Best workflow:** Open a **second terminal tab or split pane** (`Cmd+T` or `Cmd+D` in Ghostty) and run `tutor start . --provider claude-cli` there, side-by-side with your normal coding agent.
+  - *(If you just want a quick quiz inside a normal coding chat without read-only isolation, use the existing `/force-learn` or `/force-learn-deep` skills.)*
+- **Can I just `cd` into the repo I want and run `tutor` there?**
+  **Yes!** `cd` into any repo and pass `.` as the folder (or run from anywhere and pass the full path):
 
-Why? The tutor is strictly opt-in and human-controlled:
-- Normal coding agents never see or load the tutor.
-- The tutor can **never** edit your code, run shell commands, or switch modes.
-- You write code and run tests in your editor/terminal; the tutor teaches, quizzes, and reviews only what you explicitly share.
+| Where your terminal is | Command to run (with `tutor` alias) | Without alias |
+|---|---|---|
+| **Inside the target repo** (`cd ~/Projects/my-app`) | `tutor enroll learn-repo .`<br>`tutor start . --provider claude-cli` | `python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py start . --provider claude-cli` |
+| **Anywhere** (e.g. `~`) | `tutor enroll learn-repo ~/Projects/my-app`<br>`tutor start ~/Projects/my-app --provider claude-cli` | `python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py start ~/Projects/my-app --provider claude-cli` |
+| **Inside tutor chat (`You>`)** | `:read src/app.py`, `:diff S1`, `:evidence`, `:graph`, `:revise`, `:quit` | Same `:commands` inside `You>` |
 
-### Optional 1-time shortcut (makes every command short)
+---
 
-Add this line to your `~/.zshrc` (and run `source ~/.zshrc`):
+## 1. One-Time Terminal Setup (Recommended)
+
+Run these 3 lines in your terminal so you can type `tutor` from any folder and keep your centralized mastery store in one place (change `/Users/ishu/adk_learn_harness` to any path outside your repos, or omit that line to use `~/.local/state/agent-kit-learning`):
 
 ```sh
-alias tutor='python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py'
+echo 'export AGENT_KIT_LEARNING_DIR="/Users/ishu/adk_learn_harness"' >> ~/.zshrc
+echo "alias tutor='python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py'" >> ~/.zshrc
+source ~/.zshrc
 ```
 
-*(Optional)* If you want your centralized mastery & concept graph stored in a custom folder instead of the default `~/.local/state/agent-kit-learning/`, also add:
-
-```sh
-export AGENT_KIT_LEARNING_DIR="$HOME/my-learning-state"
-```
-
-*(Must be outside every project repo. All examples below use `tutor`, or you can type `python3 -B /Users/ishu/Projects/pers_random/agent_dev_kit/learning/learn.py` directly.)*
+*(Note: Keep your code repos outside `$AGENT_KIT_LEARNING_DIR`. All examples below use `tutor`.)*
 
 ---
 
@@ -105,33 +111,17 @@ Type `YES` to confirm.
 
 ---
 
-## 5. How to switch models and providers
+## 5. How to switch models and providers (Claude Code, Codex, Antigravity, APIs)
 
 You choose the provider and model **each time you run `tutor start`** (you can switch freely between sessions; your saved checkpoints, evidence, and personal concept graph stay intact!).
 
-### Option A — Claude Code subscription (recommended, no API key)
-```sh
-# Uses your default Claude Code subscription model:
-tutor start /path/to/folder --provider claude-cli
-
-# Or pick a specific Claude model on your subscription:
-tutor start /path/to/folder --provider claude-cli --model claude-sonnet-4-20250514
-tutor start /path/to/folder --provider claude-cli --model claude-opus-4-20250514
-```
-
-### Option B — Direct Anthropic API (uses `ANTHROPIC_API_KEY`, billed per token)
-```sh
-export ANTHROPIC_API_KEY="sk-ant-..."
-tutor start /path/to/folder --provider anthropic --model claude-sonnet-4-20250514
-```
-
-### Option C — Direct OpenAI API (uses `OPENAI_API_KEY`, billed per token)
-```sh
-export OPENAI_API_KEY="sk-..."
-tutor start /path/to/folder --provider openai --model gpt-4.1
-```
-
-*Note: Codex CLI and Antigravity CLI are currently not supported as `--provider` adapters because they do not yet expose a verifiable zero-tool print mode.*
+| Provider / Subscription | Status | Command (from inside the repo, or replace `.` with `/path/to/repo`) |
+|---|---|---|
+| **Claude Code CLI subscription** | **Supported** (recommended, no API key) | `tutor start . --provider claude-cli`<br>*(specific model: `tutor start . --provider claude-cli --model claude-sonnet-4-20250514`)* |
+| **Anthropic API** (`ANTHROPIC_API_KEY`) | **Supported** (billed per token) | `export ANTHROPIC_API_KEY="sk-ant-..."`<br>`tutor start . --provider anthropic --model claude-sonnet-4-20250514` |
+| **OpenAI API** (`OPENAI_API_KEY`) | **Supported** (billed per token) | `export OPENAI_API_KEY="sk-..."`<br>`tutor start . --provider openai --model gpt-4.1` |
+| **ChatGPT Plus / Codex CLI subscription** (`codex`) | **Not supported yet** | Codex CLI does not yet expose a verifiable zero-tool print mode (`--tools ''`), so it fails closed. Use OpenAI API (`--provider openai`) for OpenAI models today. |
+| **Antigravity CLI subscription** (`agy`) | **Not supported yet** | Antigravity CLI does not yet expose a verifiable zero-tool print mode, so it fails closed until verified. |
 
 ---
 
