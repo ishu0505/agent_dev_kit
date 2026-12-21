@@ -46,7 +46,7 @@ def render_banner(entry, provider_name):
         _style(RULE, "2"),
         f"{title}  {terminal_text(str(entry.root))}",
         _style(f"Provider: {provider_name} | Read-only tool-free tutor", "2"),
-        _style("Type your goal or reply normally. Type :help for commands, :quit to save & exit.", "2"),
+        _style("Type your goal or reply normally. Run :bootstrap to preload key docs, :help for commands, :quit to exit.", "2"),
         _style(RULE, "2"),
     ]
     return "\n".join(lines)
@@ -95,6 +95,18 @@ def render_prompt(workflow):
     return f"\n{_style(f'[{badge}]', color)} You> "
 
 
+def render_last_message(text):
+    """Render the last saved tutor message on session resume so context is never lost."""
+    return "\n".join([
+        "",
+        _style(RULE, "2"),
+        _style("[RESUMED] Last tutor message", "1;36"),
+        "",
+        _wrap_block(text),
+        _style(RULE, "2"),
+    ])
+
+
 def render_help():
     """Render grouped, scannable in-chat commands."""
     return "\n".join([
@@ -102,6 +114,7 @@ def render_help():
         _style(RULE, "2"),
         _style("Tutor Commands", "1;36"),
         "  Sources:",
+        "    :bootstrap                Preload key maps/learning_docs (learn-repo) or starter specs (learn)",
         "    :read PATH [FIRST:LAST]   Share a local file or line range (confirms YES)",
         "    :url HTTPS_URL [F:L]      Share a public web/RFC/GitHub page snapshot",
         "    :compare DOC CODE         Compare a doc against real code with citations",

@@ -224,6 +224,89 @@ class CodexAndAgyProviderTests(unittest.TestCase):
             with self.assertRaises(TutorError):
                 Registry(not_a_dir).list_all()
 
+    def test_bootstrap_discovery_learn_repo_learn_and_resume_last_message(self):
+        from tutor.sources import SourceReader, discover_bootstrap_files
+        from tutor.ui import render_last_message
+        from tutor.workflow import Workflow
+
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder).resolve()
+            repo = base / "sample-repo"
+            repo.mkdir()
+            (repo / "AGENTS.md").write_text("# Map\n| src/ | code |\n", encoding="utf-8")
+            (repo / "DECISIONS.agentk.md").write_text("# Decisions\nD-001\n", encoding="utf-8")
+            ld = repo / "learning_docs"
+            ld.mkdir()
+            (ld / "overview.agentk.md").write_text("# Overview\nQuota manager.\n", encoding="utf-8")
+            arch = ld / "architecture"
+            arch.mkdir()
+            (arch / "review.agentk.md").write_text("# Arch\nQueue.\n", encoding="utf-8")
+            orca = ld / "orca"
+            orca.mkdir()
+            (orca / "index.html").write_text("<html>orca</html>", encoding="utf-8")
+            # Symlinked doc must be skipped safely.
+            outside = base / "secret.md"
+            outside.write_text("SECRET", encoding="utf-8")
+            (ld / "leak.md").symlink_to(outside)
+
+            reg = Registry(base / "state")
+            entry = reg.enroll(repo, "learn-repo")
+            with SourceReader(entry) as sr:
+                selected, notes = discover_bootstrap_files(sr, "learn-repo")
+                rels = [item[0] for item in selected]
+                self.assertIn("AGENTS.md", rels)
+                self.assertIn("DECISIONS.agentk.md", rels)
+                self.assertIn("learning_docs/overview.agentk.md", rels)
+                self.assertIn("learning_docs/architecture/review.agentk.md", rels)
+                self.assertNotIn("learning_docs/leak.md", rels)
+                self.assertTrue(any("orca/index.html" in n for n in notes))
+
+                # End-to-end _handle_bootstrap sets default goal and attaches discovered docs.
+                class FakeProv:
+                    name = "fake"
+
+                    def reply(self, _s, _m):
+                        cites = [{"source": f"S{i}", "line": 1} for i in range(1, len(selected) + 1)]
+                        return json.dumps({
+                            "kind": "plan",
+                            "text": "Synthesized architecture from maps and learning docs.",
+                            "milestones": ["Verify quota code against overview"],
+                            "citations": cites,
+                        })
+
+                cp = CheckpointStore(reg, entry)
+                cp.load()
+                wf = Workflow(entry, FakeProv(), checkpoint_store=cp)
+                with mock.patch("builtins.input", side_effect=["yes"]):
+                    cli._handle_bootstrap(wf, sr, wf.session.provider, cp)
+                self.assertTrue(wf.goal.startswith("Master the architecture"))
+                self.assertEqual(len(wf.references), len(selected))
+                self.assertEqual(len(wf.milestones), 1)
+                self.assertIn("[RESUMED] Last tutor message", render_last_message("Earlier question?"))
+
+            # PR 8 interrogate regressions: whitespace-only doc, \u2028 line sep, short-line JSON budget, subset citation.
+            repo2 = base / "edge-repo"
+            repo2.mkdir()
+            (repo2 / "AGENTS.md").write_text("# Agents\u2028Same line\n" + ("a\n" * 2600), encoding="utf-8")
+            (repo2 / "README.md").write_text("   \n", encoding="utf-8")
+            (repo2 / "DECISIONS.agentk.md").write_text("D-1\n" + ("b\n" * 2600), encoding="utf-8")
+            e2 = reg.enroll(repo2, "learn-repo")
+            cp2 = CheckpointStore(reg, e2)
+            cp2.load()
+
+            class SubsetCiteProv:
+                name = "fake"
+
+                def reply(self, _s, _m):
+                    return json.dumps({"kind": "plan", "text": "Plan from S1.", "milestones": ["M1"], "citations": [{"source": "S1", "line": 1}]})
+
+            wf2 = Workflow(e2, SubsetCiteProv(), checkpoint_store=cp2)
+            with SourceReader(e2) as sr2:
+                with mock.patch("builtins.input", side_effect=["yes"]):
+                    cli._handle_bootstrap(wf2, sr2, wf2.session.provider, cp2)
+                self.assertGreaterEqual(len(wf2.references), 1)
+                self.assertNotIn("README.md", [r.locator for r in wf2.references.values()])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -100,12 +100,11 @@ tutor start /path/to/your-repo --provider claude-cli
 Type `YES` to confirm.
 
 ### Step 3 — Study real code and verify docs
-1. **State your goal:**
-   `Understand how the worker retry loop and failure recovery work in this repo.`
-2. **Share maps, docs, or code selectively:**
-   - `:read AGENTS.md`
-   - `:read src/worker.py 1:80`
-   - `:compare learning_docs/worker.agentk.md src/worker.py` — forces the tutor to cite both files and point out where docs are stale vs. real code!
+1. **Preload your repo's maps & learning docs in one step:**
+   - Type `:bootstrap` and confirm `yes` — this automatically finds `AGENTS.md`, `DECISIONS.agentk.md`, `learning_docs/*.agentk.md`, and `learning_docs/architecture/*.agentk.md` (and alerts you if an Orca visual exists), attaches them within budget, and builds a roadmap naming which real code files to verify next!
+2. **Validate docs against real code as you go:**
+   - `:compare learning_docs/worker.agentk.md src/worker.py` — forces the tutor to cite both files and point out where docs are stale vs. real code.
+   - `:read src/worker.py 1:80` — inspect specific code ranges.
 3. **Test yourself:** answer MCQs and free-recall questions. If `src/worker.py` changes later, the tutor automatically flags older evidence on that file as `stale` so you know to re-verify.
 4. **Your normal dev workflow is untouched:** open another terminal and run `claude`, `codex`, or `agy` as usual — they never see tutor state.
 
@@ -149,6 +148,7 @@ If a tutor session is already running, it stays pinned to its original mode unti
 
 | Command | What it does |
 |---|---|
+| `:bootstrap` | Preload key `AGENTS.md`/`learning_docs/` (learn-repo) or starter specs (learn) in one `yes` |
 | `:read PATH [FIRST:LAST]` | Share a local file (or line range) after confirming `YES` |
 | `:url HTTPS_URL [FIRST:LAST]` | Share a public web/RFC/GitHub page snapshot |
 | `:compare DOC CODE` | Compare a doc against real code with required citations |
