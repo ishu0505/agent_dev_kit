@@ -610,6 +610,22 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     setBusy(false);
   }
 
+  function renderSubgoalProgress(state, ps) {
+    if (ps.subgoal_total <= 0) {
+      els.subgoalLabel.textContent = "No sub-goals yet";
+      els.subgoalLabel.title = "";
+      els.subgoalProgressFill.style.width = "0%";
+      return;
+    }
+    const text = ps.subgoal_text
+      ? ("Sub-goal " + ps.subgoal_index + "/" + ps.subgoal_total + ": " + ps.subgoal_text)
+      : ("Sub-goals " + ps.subgoal_total + "/" + ps.subgoal_total + " done");
+    els.subgoalLabel.textContent = text;
+    els.subgoalLabel.title = text;
+    const pct = Math.round(((state.completed || 0) / ps.subgoal_total) * 100);
+    els.subgoalProgressFill.style.width = pct + "%";
+  }
+
   function renderPhaseStepper(state) {
     const ps = state.phase_status || {
       phase: "planning",
@@ -626,14 +642,9 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
       { key: "learning", label: "Learning" },
       { key: "checking", label: "Checking" },
     ];
-    if (available.has("coding")) {
-      steps.push({ key: "coding", label: "Coding" });
-    }
-    steps.push({ key: "reviewing", label: "Reviewing" });
-    steps.push({ key: "consolidating", label: "Consolidating" });
-    if (ps.phase === "revising") {
-      steps.push({ key: "revising", label: "Revising" });
-    }
+    if (available.has("coding")) steps.push({ key: "coding", label: "Coding" });
+    steps.push({ key: "reviewing", label: "Reviewing" }, { key: "consolidating", label: "Consolidating" });
+    if (ps.phase === "revising") steps.push({ key: "revising", label: "Revising" });
 
     els.phaseStepper.innerHTML = "";
     steps.forEach(function(step) {
@@ -644,118 +655,87 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
       btn.className = "phase-pill" + (isActive ? (" active phase-" + step.key) : "") + (isClickable ? "" : " passive");
       btn.textContent = step.label;
       btn.dataset.phase = step.key;
-      if (isClickable) {
-        btn.title = "Switch to " + step.label + " phase";
-        btn.addEventListener("click", function() { handleSetPhase(step.key); });
-      } else {
-        btn.title = step.label + " phase (automatic)";
-      }
+      btn.title = isClickable ? ("Switch to " + step.label + " phase") : (step.label + " phase (automatic)");
+      if (isClickable) btn.addEventListener("click", function() { handleSetPhase(step.key); });
       els.phaseStepper.appendChild(btn);
     });
-
-    if (ps.subgoal_total > 0) {
-      const text = ps.subgoal_text ? ("Sub-goal " + ps.subgoal_index + "/" + ps.subgoal_total + ": " + ps.subgoal_text) : ("Sub-goals " + ps.subgoal_total + "/" + ps.subgoal_total + " done");
-      els.subgoalLabel.textContent = text;
-      els.subgoalLabel.title = text;
-      const pct = Math.round(((state.completed || 0) / ps.subgoal_total) * 100);
-      els.subgoalProgressFill.style.width = pct + "%";
-    } else {
-      els.subgoalLabel.textContent = "No sub-goals yet";
-      els.subgoalLabel.title = "";
-      els.subgoalProgressFill.style.width = "0%";
-    }
+    renderSubgoalProgress(state, ps);
   }
 
-  function renderQuickActions(state) {
-    els.quickActions.innerHTML = "";
-    const ps = state.phase_status || { phase: "planning", hint_level: 0, available_phases: [] };
+  function openSourcesToAttach() {
+    setFocusMode(false);
+    switchTab("sources");
+    els.attachFilePath.focus();
+  }
+
+  function promptDraftNote() {
+    const topic = window.prompt("Topic slug or name for study_docs note:");
+    if (topic && topic.trim()) handleDraftNote(topic.trim());
+  }
+
+  function buildQuickActionSpecs(state, ps) {
     const phase = ps.phase;
     const isPairBuild = (ps.available_phases || []).indexOf("coding") !== -1;
     const localRefs = (state.references || []).filter(function(r) { return r.kind === "local"; });
     const latestLocal = localRefs.length > 0 ? localRefs[localRefs.length - 1] : null;
     const hasBrief = Boolean(state.study_docs && state.study_docs.has_brief);
+    const buttons = [];
 
+    if (phase === "planning") {
+      if (hasBrief) buttons.push({ text: "Load Brief", cls: "primary", onClick: handleLoadBrief });
+      buttons.push({ text: "Attach File", cls: "", onClick: openSourcesToAttach });
+    } else if (phase === "learning") {
+      if (isPairBuild) buttons.push({ text: "Start Coding", cls: "primary", onClick: function() { handleSetPhase("coding"); } });
+      buttons.push({ text: "Quick Check (MCQ)", cls: "", onClick: function() { sendChatText("Give me one quick multiple-choice check on the concept we just discussed."); } });
+    } else if (phase === "checking") {
+      if (state.pending_mcq) buttons.push({ text: "Skip MCQ", cls: "", onClick: handleMcqSkip });
+    } else if (phase === "coding") {
+      buttons.push(latestLocal
+        ? { text: "Diff " + latestLocal.locator, cls: "primary", onClick: function() { handleDiff(latestLocal); } }
+        : { text: "Attach Code File", cls: "primary", onClick: openSourcesToAttach });
+      const nextHint = Math.min((ps.hint_level || 0) + 1, 3);
+      buttons.push({ text: "Hint (L" + nextHint + ")", cls: "", onClick: function() { handleHint(""); } });
+      buttons.push({ text: "Draft Note", cls: "", onClick: promptDraftNote });
+    } else if (phase === "reviewing") {
+      buttons.push({ text: "Quick Check", cls: "", onClick: function() { sendChatText("Give me a quick retrieval check on why my change works."); } });
+      buttons.push({ text: "Draft Note", cls: "", onClick: promptDraftNote });
+      if (canAdvance(state)) buttons.push({ text: "Advance Sub-Goal", cls: "primary", onClick: handleAdvance });
+    } else if (phase === "consolidating") {
+      if (state.pending_note_draft) {
+        buttons.push({ text: "Approve & Save Note", cls: "primary", onClick: function() { setFocusMode(false); switchTab("studydocs"); els.saveNoteBtn.focus(); } });
+      }
+      if (canAdvance(state)) buttons.push({ text: "Advance Sub-Goal", cls: state.pending_note_draft ? "" : "primary", onClick: handleAdvance });
+    } else if (phase === "revising") {
+      buttons.push({ text: "Back to Learning", cls: "", onClick: function() { handleSetPhase("learning"); } });
+    }
+    return buttons;
+  }
+
+  function renderQuickActions(state) {
+    els.quickActions.innerHTML = "";
+    const ps = state.phase_status || { phase: "planning", hint_level: 0, available_phases: [] };
     const label = document.createElement("span");
     label.className = "quick-actions-label";
     label.textContent = ps.label || "ACTIONS";
     els.quickActions.appendChild(label);
 
-    function addBtn(text, cls, onClick) {
+    const buttons = buildQuickActionSpecs(state, ps);
+    if (buttons.length === 0 && ps.phase === "checking") {
+      const cue = document.createElement("span");
+      cue.className = "hint";
+      cue.textContent = "Explain your reasoning in your own words below.";
+      els.quickActions.appendChild(cue);
+      return;
+    }
+    buttons.forEach(function(spec) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "small " + (cls || "");
-      btn.textContent = text;
+      btn.className = "small " + (spec.cls || "");
+      btn.textContent = spec.text;
       btn.disabled = busy;
-      btn.addEventListener("click", onClick);
+      btn.addEventListener("click", spec.onClick);
       els.quickActions.appendChild(btn);
-    }
-
-    if (phase === "planning") {
-      if (hasBrief) {
-        addBtn("Load Brief", "primary", handleLoadBrief);
-      }
-      addBtn("Attach File", "", function() {
-        setFocusMode(false);
-        switchTab("sources");
-        els.attachFilePath.focus();
-      });
-    } else if (phase === "learning") {
-      if (isPairBuild) {
-        addBtn("Start Coding", "primary", function() { handleSetPhase("coding"); });
-      }
-      addBtn("Quick Check (MCQ)", "", function() {
-        sendChatText("Give me one quick multiple-choice check on the concept we just discussed.");
-      });
-    } else if (phase === "checking") {
-      if (state.pending_mcq) {
-        addBtn("Skip MCQ", "", handleMcqSkip);
-      } else {
-        const cue = document.createElement("span");
-        cue.className = "hint";
-        cue.textContent = "Explain your reasoning in your own words below.";
-        els.quickActions.appendChild(cue);
-      }
-    } else if (phase === "coding") {
-      if (latestLocal) {
-        addBtn("Diff " + latestLocal.locator, "primary", function() { handleDiff(latestLocal); });
-      } else {
-        addBtn("Attach Code File", "primary", function() {
-          setFocusMode(false);
-          switchTab("sources");
-          els.attachFilePath.focus();
-        });
-      }
-      const nextHint = Math.min((ps.hint_level || 0) + 1, 3);
-      addBtn("Hint (L" + nextHint + ")", "", function() { handleHint(""); });
-      addBtn("Draft Note", "", function() {
-        const topic = window.prompt("Topic slug or name for study_docs note:");
-        if (topic && topic.trim()) handleDraftNote(topic.trim());
-      });
-    } else if (phase === "reviewing") {
-      addBtn("Quick Check", "", function() {
-        sendChatText("Give me a quick retrieval check on why my change works.");
-      });
-      addBtn("Draft Note", "", function() {
-        const topic = window.prompt("Topic slug or name for study_docs note:");
-        if (topic && topic.trim()) handleDraftNote(topic.trim());
-      });
-      if (canAdvance(state)) {
-        addBtn("Advance Sub-Goal", "primary", handleAdvance);
-      }
-    } else if (phase === "consolidating") {
-      if (state.pending_note_draft) {
-        addBtn("Approve & Save Note", "primary", function() {
-          setFocusMode(false);
-          switchTab("studydocs");
-          els.saveNoteBtn.focus();
-        });
-      }
-      if (canAdvance(state)) {
-        addBtn("Advance Sub-Goal", state.pending_note_draft ? "" : "primary", handleAdvance);
-      }
-    } else if (phase === "revising") {
-      addBtn("Back to Learning", "", function() { handleSetPhase("learning"); });
-    }
+    });
   }
 
   function renderMessages(history) {
@@ -1108,87 +1088,68 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     return [first, last];
   }
 
+  const COLON_COMMANDS = {
+    ":help": async function() { appendInlineHelpCard(); },
+    ":load-brief": async function(rest) {
+      if (rest) throw new Error("Use :load-brief with no arguments.");
+      await handleLoadBrief();
+    },
+    ":read": async function(rest) {
+      const tokens = splitShellTokens(rest);
+      if (tokens.length < 1 || tokens.length > 2) throw new Error("Use :read PATH [FIRST:LAST].");
+      const bounds = parseLineRangeToken(tokens[1]);
+      await handleAttachFileDirect(tokens[0], bounds[0], bounds[1]);
+    },
+    ":url": async function(rest) {
+      const tokens = splitShellTokens(rest);
+      if (tokens.length < 1 || tokens.length > 2) throw new Error("Use :url HTTPS_URL [FIRST:LAST].");
+      const bounds = parseLineRangeToken(tokens[1]);
+      await handleAttachUrl(tokens[0], bounds[0], bounds[1]);
+    },
+    ":skip": async function(rest) {
+      if (rest) throw new Error("Use :skip with no arguments.");
+      if (!currentState || !currentState.pending_mcq) throw new Error("No pending MCQ to skip.");
+      await handleMcqSkip();
+    },
+    ":diff": async function(rest) {
+      if (!rest) throw new Error("Use :diff SOURCE_ID (for example :diff S1).");
+      const ref = (currentState && currentState.references || []).find(function(r) { return r.id === rest; });
+      if (!ref) throw new Error("Unknown source ID '" + rest + "'. Check the Sources tab.");
+      if (ref.kind !== "local") throw new Error("Only local file sources can be diffed.");
+      await handleDiff(ref);
+    },
+    ":note": async function(rest) {
+      if (!rest) throw new Error("Use :note TOPIC (for example :note resp-parser).");
+      await handleDraftNote(rest);
+    },
+    ":save-note": async function(rest) {
+      if (rest !== "" && rest !== "--replace") throw new Error("Use :save-note or :save-note --replace.");
+      const draft = currentState && currentState.pending_note_draft;
+      if (!draft) throw new Error("No pending note draft. Run :note TOPIC first.");
+      await handleSaveNoteDirect(draft.slug, draft.title, draft.body, rest === "--replace");
+    },
+    ":phase": async function(rest) {
+      if (!rest) throw new Error("Use :phase learning|coding|reviewing|consolidating.");
+      await handleSetPhase(rest);
+    },
+    ":hint": async function(rest) { await handleHint(rest); },
+    ":advance": async function(rest) {
+      if (rest) throw new Error("Use :advance with no arguments.");
+      await handleAdvance();
+    },
+  };
+
   async function handleColonCommand(raw) {
     const trimmed = raw.trim();
     const spaceIdx = trimmed.indexOf(" ");
     const cmd = (spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx)).toLowerCase();
     const rest = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1).trim();
-
-    if (cmd === ":help") {
-      els.chatInput.value = "";
-      appendInlineHelpCard();
-      return;
+    const handler = COLON_COMMANDS[cmd];
+    if (!handler) {
+      throw new Error("Unknown command '" + cmd + "'. Type :help to see supported Web chat commands.");
     }
-    if (cmd === ":load-brief") {
-      if (rest) throw new Error("Use :load-brief with no arguments.");
-      els.chatInput.value = "";
-      await handleLoadBrief();
-      return;
-    }
-    if (cmd === ":read") {
-      const tokens = splitShellTokens(rest);
-      if (tokens.length < 1 || tokens.length > 2) throw new Error("Use :read PATH [FIRST:LAST].");
-      const bounds = parseLineRangeToken(tokens[1]);
-      els.chatInput.value = "";
-      await handleAttachFileDirect(tokens[0], bounds[0], bounds[1]);
-      return;
-    }
-    if (cmd === ":url") {
-      const tokens = splitShellTokens(rest);
-      if (tokens.length < 1 || tokens.length > 2) throw new Error("Use :url HTTPS_URL [FIRST:LAST].");
-      const bounds = parseLineRangeToken(tokens[1]);
-      els.chatInput.value = "";
-      await handleAttachUrl(tokens[0], bounds[0], bounds[1]);
-      return;
-    }
-    if (cmd === ":skip") {
-      if (rest) throw new Error("Use :skip with no arguments.");
-      if (!currentState || !currentState.pending_mcq) throw new Error("No pending MCQ to skip.");
-      els.chatInput.value = "";
-      await handleMcqSkip();
-      return;
-    }
-    if (cmd === ":diff") {
-      if (!rest) throw new Error("Use :diff SOURCE_ID (for example :diff S1).");
-      const ref = (currentState && currentState.references || []).find(function(r) { return r.id === rest; });
-      if (!ref) throw new Error("Unknown source ID '" + rest + "'. Check the Sources tab.");
-      if (ref.kind !== "local") throw new Error("Only local file sources can be diffed.");
-      els.chatInput.value = "";
-      await handleDiff(ref);
-      return;
-    }
-    if (cmd === ":note") {
-      if (!rest) throw new Error("Use :note TOPIC (for example :note resp-parser).");
-      els.chatInput.value = "";
-      await handleDraftNote(rest);
-      return;
-    }
-    if (cmd === ":save-note") {
-      if (rest !== "" && rest !== "--replace") throw new Error("Use :save-note or :save-note --replace.");
-      const draft = currentState && currentState.pending_note_draft;
-      if (!draft) throw new Error("No pending note draft. Run :note TOPIC first.");
-      els.chatInput.value = "";
-      await handleSaveNoteDirect(draft.slug, draft.title, draft.body, rest === "--replace");
-      return;
-    }
-    if (cmd === ":phase") {
-      if (!rest) throw new Error("Use :phase learning|coding|reviewing|consolidating.");
-      els.chatInput.value = "";
-      await handleSetPhase(rest);
-      return;
-    }
-    if (cmd === ":hint") {
-      els.chatInput.value = "";
-      await handleHint(rest);
-      return;
-    }
-    if (cmd === ":advance") {
-      if (rest) throw new Error("Use :advance with no arguments.");
-      els.chatInput.value = "";
-      await handleAdvance();
-      return;
-    }
-    throw new Error("Unknown command '" + cmd + "'. Type :help to see supported Web chat commands.");
+    els.chatInput.value = "";
+    await handler(rest);
   }
 
   async function sendChatText(message) {

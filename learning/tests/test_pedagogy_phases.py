@@ -175,9 +175,10 @@ class PedagogyPhaseStateMachineTests(unittest.TestCase):
         self.assertIsNone(wf3.phase)
         self.assertEqual(wf3.hint_level, 0)
 
-        # Corrupt phase or hint_level values rejected
+        # Corrupt phase or hint_level values rejected (including auto-only 'checking')
         bad_payloads = [
             {**legacy, "phase": "bogus"},
+            {**legacy, "phase": "checking"},
             {**legacy, "phase": 42},
             {**legacy, "hint_level": -1},
             {**legacy, "hint_level": 4},

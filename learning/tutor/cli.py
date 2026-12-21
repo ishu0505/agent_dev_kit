@@ -114,6 +114,13 @@ def _ask_with_spinner(workflow, provider, *args, **kwargs):
         return workflow.ask(*args, **kwargs)
 
 
+def _sync_phase_strip(workflow, last_phase):
+    current_phase = workflow.phase_status()["phase"]
+    if current_phase != last_phase:
+        print(render_phase_strip(workflow))
+    return current_phase
+
+
 def attach_sources(command, arguments, workflow, sources, provider, checkpoint):
     """Read only explicit human selections and ground the next tutor turn in them."""
     if not workflow.goal or workflow.session.pending is not None:
@@ -585,10 +592,7 @@ def chat(entry, provider, registry):
                 command, _, parameters = stripped.partition(" ")
                 if command == ":diff":
                     _handle_diff(parameters, workflow, sources, provider, checkpoint)
-                    current_phase = workflow.phase_status()["phase"]
-                    if current_phase != last_phase:
-                        print(render_phase_strip(workflow))
-                        last_phase = current_phase
+                    last_phase = _sync_phase_strip(workflow, last_phase)
                     continue
                 had_open_turn = bool(workflow.session.history) or workflow.session.pending is not None
                 changed = workflow.revalidate(sources)
@@ -661,10 +665,7 @@ def chat(entry, provider, registry):
                     turn = _ask_with_spinner(workflow, provider, text)
                     checkpoint.save(workflow)
                     print(render_turn(turn, workflow.phase_status()))
-                current_phase = workflow.phase_status()["phase"]
-                if current_phase != last_phase:
-                    print(render_phase_strip(workflow))
-                    last_phase = current_phase
+                last_phase = _sync_phase_strip(workflow, last_phase)
             except (CheckpointError, EvidenceError, GraphError, ObservationError):
                 raise
             except TutorError as error:

@@ -240,6 +240,7 @@ class Workflow:
         prev_goal = self.goal
         prev_milestones = list(self.milestones)
         prev_note_draft = self.pending_note_draft
+        prev_phase = self.phase
         history, pending, last_recall, last_submission = (
             self.session.history,
             self.session.pending,
@@ -263,6 +264,8 @@ class Workflow:
                 )
                 raise TutorError("The proposed curriculum is too long. Ask for fewer remaining milestones.")
             self.milestones = proposed
+            if self.phase == "planning":
+                self.phase = None
         self.goal = goal
         if turn.note_draft is not None:
             self.pending_note_draft = dict(turn.note_draft)
@@ -272,6 +275,7 @@ class Workflow:
             self.goal = prev_goal
             self.milestones = prev_milestones
             self.pending_note_draft = prev_note_draft
+            self.phase = prev_phase
             self.session.history, self.session.pending, self.session.last_recall, self.session.last_submission = (
                 history, pending, last_recall, last_submission,
             )
@@ -420,7 +424,7 @@ class Workflow:
                 raise ValueError("Invalid curriculum")
             raw_phase = data.get("phase")
             if raw_phase is not None:
-                if not isinstance(raw_phase, str) or not self._is_valid_phase_for_mode(raw_phase):
+                if not isinstance(raw_phase, str) or raw_phase == "checking" or not self._is_valid_phase_for_mode(raw_phase):
                     raise ValueError("Invalid phase")
             raw_hint = data.get("hint_level", 0)
             if type(raw_hint) is not int or not 0 <= raw_hint <= MAX_HINT_LEVEL:
