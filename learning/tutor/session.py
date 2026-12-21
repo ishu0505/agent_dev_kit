@@ -89,7 +89,9 @@ class Turn:
 
 
 def validate_citations(data, references):
-    citations = data.get("citations", [])
+    citations = data.get("citations")
+    if citations is None:
+        citations = []
     if not isinstance(citations, list) or len(citations) > 24:
         raise ValueError("Invalid citations")
     checked = []
@@ -112,21 +114,30 @@ def _validate_evidence_payload(data):
         return (), (), ""
     if not isinstance(raw, dict) or not set(raw).issubset({"concept_ids", "misconceptions", "note"}):
         raise ValueError("Invalid evidence fields")
-    raw_ids = raw.get("concept_ids", [])
+    raw_ids = raw.get("concept_ids")
+    if raw_ids is None:
+        raw_ids = []
     if not isinstance(raw_ids, list) or len(raw_ids) > MAX_CONCEPT_LINKS:
         raise ValueError("Invalid evidence concept_ids")
     concept_ids = tuple(dict.fromkeys(validate_concept_id(item) for item in raw_ids))
-    raw_misc = raw.get("misconceptions", [])
+    raw_misc = raw.get("misconceptions")
+    if raw_misc is None:
+        raw_misc = []
     if not isinstance(raw_misc, list) or len(raw_misc) > MAX_MISCONCEPTIONS:
         raise ValueError("Invalid evidence misconceptions")
     misconceptions = tuple(clean_short_text(item, 256) for item in raw_misc)
-    note = clean_short_text(raw.get("note", ""), 1024, allow_empty=True)
+    raw_note = raw.get("note")
+    note = clean_short_text("" if raw_note is None else raw_note, 1024, allow_empty=True)
     return concept_ids, misconceptions, note
 
 
 def _validate_graph_proposals(data):
-    raw_concepts = data.get("concepts", [])
-    raw_chains = data.get("chains", [])
+    raw_concepts = data.get("concepts")
+    raw_chains = data.get("chains")
+    if raw_concepts is None:
+        raw_concepts = []
+    if raw_chains is None:
+        raw_chains = []
     if not isinstance(raw_concepts, list) or len(raw_concepts) > MAX_PROPOSED_CONCEPTS:
         raise ValueError("Invalid concept proposals")
     if not isinstance(raw_chains, list) or len(raw_chains) > MAX_PROPOSED_CHAINS:
@@ -158,7 +169,34 @@ def _unwrap_outer_json_fence(raw):
     return inner if inner.startswith("{") and inner.endswith("}") else raw
 
 
+def _extract_json_object(raw):
+    """Parse one top-level JSON object, tolerating a single fence or brief preamble."""
+    unwrapped = _unwrap_outer_json_fence(raw)
+    try:
+        return json.loads(unwrapped)
+    except json.JSONDecodeError:
+        pass
+    start = unwrapped.find("{")
+    if start == -1:
+        raise ValueError("Malformed JSON")
+    preamble = unwrapped[:start]
+    if any(marker in preamble for marker in ("~~~", "diff --git", "*** Begin Patch")):
+        raise ValueError("Malformed JSON")
+    if preamble.count("```") > 1:
+        raise ValueError("Malformed JSON")
+    try:
+        parsed, end = json.JSONDecoder().raw_decode(unwrapped, start)
+    except json.JSONDecodeError:
+        raise ValueError("Malformed JSON") from None
+    trailing = unwrapped[end:].strip()
+    if not isinstance(parsed, dict) or trailing not in ("", "```"):
+        raise ValueError("Malformed JSON")
+    return parsed
+
+
 SAFE_PROTOCOL_REASONS = frozenset({
+    "Malformed JSON",
+    "Missing milestones in plan",
     "Invalid response size",
     "Unknown response kind",
     "Invalid response text",
@@ -205,7 +243,7 @@ def parse_turn(raw, references=None, required_sources=(), structured_plan=False,
     try:
         if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_TURN_BYTES:
             raise ValueError("Invalid response size")
-        data = json.loads(_unwrap_outer_json_fence(raw))
+        data = _extract_json_object(raw)
         if not isinstance(data, dict) or data.get("kind") not in KINDS:
             raise ValueError("Unknown response kind")
         text = _validate_text(data["text"])
@@ -222,6 +260,8 @@ def parse_turn(raw, references=None, required_sources=(), structured_plan=False,
         if data["kind"] != "mcq":
             milestones = ()
             if data["kind"] == "plan" and (structured_plan or "milestones" in data):
+                if "milestones" not in data:
+                    raise ValueError("Missing milestones in plan")
                 raw_plan = data["milestones"]
                 if not isinstance(raw_plan, list) or not 1 <= len(raw_plan) <= 12:
                     raise ValueError("Invalid curriculum")
