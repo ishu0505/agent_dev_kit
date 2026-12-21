@@ -88,7 +88,7 @@ class Turn:
 
 def validate_citations(data, references):
     citations = data.get("citations", [])
-    if not isinstance(citations, list) or len(citations) > 12:
+    if not isinstance(citations, list) or len(citations) > 24:
         raise ValueError("Invalid citations")
     checked = []
     for citation in citations:
@@ -149,6 +149,32 @@ def _unwrap_outer_json_fence(raw):
     return inner if inner.startswith("{") and inner.endswith("}") else raw
 
 
+SAFE_PROTOCOL_REASONS = frozenset({
+    "Invalid response size",
+    "Unknown response kind",
+    "Invalid response text",
+    "Implementation-style code block",
+    "Response contains no visible text",
+    "Invalid citations",
+    "Invalid citation",
+    "Unknown source",
+    "Citation line outside the selected excerpt",
+    "Missing required source citation",
+    "Invalid curriculum",
+    "Milestone too long",
+    "Unexpected fields",
+    "Unexpected assessment fields",
+    "Invalid choices",
+    "Invalid answer index",
+    "Duplicate choices",
+    "Invalid evidence fields",
+    "Invalid evidence concept_ids",
+    "Invalid evidence misconceptions",
+    "Invalid concept proposals",
+    "Invalid chain proposals",
+})
+
+
 def parse_turn(raw, references=None, required_sources=(), structured_plan=False):
     """Validate tutor text, assessment keys, source citations, milestones and optional evidence/graph metadata."""
     try:
@@ -201,8 +227,9 @@ def parse_turn(raw, references=None, required_sources=(), structured_plan=False)
             concepts=concepts, chains=chains, concept_ids=concept_ids,
             misconceptions=misconceptions, assessment_note=note,
         )
-    except (KeyError, TypeError, ValueError, UnicodeError):
-        raise TutorError("Tutor response did not match the safe text or source-citation protocol. Restate your question and try again.") from None
+    except (KeyError, TypeError, ValueError, UnicodeError) as error:
+        reason = str(error) if str(error) in SAFE_PROTOCOL_REASONS else "Invalid JSON or schema"
+        raise TutorError(f"Tutor response did not match the safe text or source-citation protocol ({reason}). Restate your question and try again.") from None
 
 
 def _parse_mcq_input(text, choice_count):
