@@ -52,7 +52,12 @@ def _raw_http(port, method, path, headers=None, body=None):
         hdrs = dict(headers or {})
         if body is not None and isinstance(body, str):
             body = body.encode("utf-8")
-        conn.request(method, path, body=body, headers=hdrs)
+        try:
+            conn.request(method, path, body=body, headers=hdrs)
+        except (BrokenPipeError, ConnectionResetError):
+            # Server may reply 413 and close before the client finishes sending an oversized body.
+            if body is None:
+                raise
         resp = conn.getresponse()
         raw = resp.read()
         return resp.status, dict(resp.getheaders()), raw
