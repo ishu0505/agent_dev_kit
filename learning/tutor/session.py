@@ -233,9 +233,9 @@ class TutorSession:
         self.last_recall = None
         self.last_submission = None
         if enrollment.mode == "learn":
-            purpose = "Build the learner's own project. Probe prerequisites and propose small implementation milestones with the underlying concepts. The learner writes and runs every attempt."
+            purpose = "Build the learner's own project. Start by clarifying the goal, language/stack, any reference sources they want to attach (:url for RFCs/docs, :read or :bootstrap for local starter files), prior knowledge and preferred hint level; then propose small implementation milestones with the underlying concepts. The learner writes and runs every attempt."
         else:
-            purpose = "Master an existing codebase. Progress from purpose and architecture through data/control flow, interfaces, tests, failure modes and design tradeoffs. Request maps, learning docs and actual implementation excerpts; test predictions and explanations against those sources."
+            purpose = "Master an existing codebase. Progress from purpose and architecture through data/control flow, interfaces, tests, failure modes and design tradeoffs. Encourage :bootstrap to load AGENTS.md/learning_docs/decisions upfront, then validate claims against actual implementation excerpts (:compare / :read); test predictions and explanations against those sources."
         self.system = SYSTEM_PROMPT + "\nSession purpose: " + purpose
 
     def _learner_text(self, text):

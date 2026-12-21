@@ -1,6 +1,7 @@
 """Human-operated enrollment and terminal chat entry points."""
 
 import argparse
+import json
 import os
 import shlex
 import sys
@@ -20,11 +21,11 @@ from .observer import (
     read_observation_file,
 )
 from .provider import PROVIDERS, TextProvider
-from .references import MAX_DOWNLOAD, fetch_public_text
+from .references import MAX_CONTEXT, MAX_DOWNLOAD, MAX_SOURCES, fetch_public_text
 from .revision import build_revision_queue, collect_cross_project_mastery
 from .session import terminal_text
-from .sources import SourceReader
-from .ui import render_banner, render_help, render_prompt, render_turn
+from .sources import SourceReader, discover_bootstrap_files
+from .ui import render_banner, render_help, render_last_message, render_prompt, render_turn
 from .visualize import render_concept_mermaid, write_concept_html
 from .workflow import Workflow
 
@@ -218,6 +219,52 @@ def show_revision_queue(items):
         print(f"{idx}. {item['concept_id']} ({terminal_text(item['name'])}) [{item['status']}] — {item['reason']}")
 
 
+def _handle_bootstrap(workflow, sources, provider, checkpoint):
+    """Discover key repo docs or starter files locally and attach them after one YES confirmation."""
+    if workflow.session.pending is not None:
+        raise TutorError("Answer or skip the pending assessment before running :bootstrap.")
+    remaining_slots = MAX_SOURCES - len(workflow.references)
+    current_json = len(json.dumps([r.context() for r in workflow.references.values()], ensure_ascii=False).encode("utf-8"))
+    remaining_budget = max(0, MAX_CONTEXT - current_json - 1024)
+    selected, notes = discover_bootstrap_files(
+        sources,
+        workflow.session.enrollment.mode,
+        max_files=min(6, remaining_slots),
+        budget_bytes=remaining_budget,
+    )
+    for note in notes:
+        print(terminal_text(note))
+    if not selected:
+        raise TutorError("No standard docs or starter files can be preloaded right now. Use :read PATH, :drop SOURCE_ID, or :url HTTPS_URL.")
+    print("Discovered files to preload:")
+    for rel, _content, first_line, last_line in selected:
+        print(f"  - {terminal_text(rel)} (lines {first_line}-{last_line})")
+    confirm(f"Attach these {len(selected)} file(s) and send to {provider.name} to ground the learning plan?")
+    prev_goal = workflow.goal
+    try:
+        if not workflow.goal:
+            if workflow.session.enrollment.mode == "learn-repo":
+                workflow.goal = f"Master the architecture, features and code of {workflow.session.enrollment.root.name}."
+            else:
+                workflow.goal = f"Build and master the project in {workflow.session.enrollment.root.name}."
+        selections = [("local", rel, content, first_line, last_line) for rel, content, first_line, last_line in selected]
+        attached = workflow.attach_many(selections)
+    except BaseException:
+        workflow.goal = prev_goal
+        raise
+    checkpoint.save(workflow)
+    for reference in attached:
+        print(f"Attached [{reference.identifier}] {terminal_text(reference.locator)} lines {reference.first_line}-{reference.last_line}.")
+    identifiers = tuple(reference.identifier for reference in attached)
+    if workflow.session.enrollment.mode == "learn-repo":
+        request = "Synthesize the repository's architecture and key components from the attached docs (citing source IDs), propose a structured learning plan (milestones), and name which real code files we should validate next with :compare or :read."
+    else:
+        request = "Review the attached starter/project files (citing source IDs), ask what external specs/RFCs or notes I want to add via :url or :read, check my prior knowledge, and propose a build roadmap."
+    turn = workflow.ask(request, identifiers[:1], record_submission=False)
+    checkpoint.save(workflow)
+    print(render_turn(turn))
+
+
 def _handle_review(parameters, workflow, obs_store, provider, checkpoint):
     if workflow.session.pending is not None:
         raise TutorError("Answer or skip the pending assessment before reviewing an observation.")
@@ -342,6 +389,10 @@ def chat(entry, provider, registry):
         if saved is not None:
             print("Resumed saved learning workflow.")
             show_progress(workflow)
+            if workflow.session.pending is None and workflow.session.history:
+                last_assistant = next((m["content"] for m in reversed(workflow.session.history) if m["role"] == "assistant"), None)
+                if last_assistant:
+                    print(render_last_message(last_assistant))
         if workflow.stale_event_ids:
             print(f"Note: {len(workflow.stale_event_ids)} earlier evidence event(s) reference changed local files. Run :evidence to review.")
         while True:
@@ -370,6 +421,8 @@ def chat(entry, provider, registry):
                         continue
                 if command in (":read", ":url", ":compare"):
                     attach_sources(command, parameters, workflow, sources, provider, checkpoint)
+                elif stripped == ":bootstrap":
+                    _handle_bootstrap(workflow, sources, provider, checkpoint)
                 elif stripped == ":status":
                     show_progress(workflow)
                 elif stripped == ":evidence":
