@@ -307,6 +307,27 @@ class CodexAndAgyProviderTests(unittest.TestCase):
                 self.assertGreaterEqual(len(wf2.references), 1)
                 self.assertNotIn("README.md", [r.locator for r in wf2.references.values()])
 
+            # PR 47 interrogate regressions: bootstrap rejects 0 citations, allows citing only S2, and surfaces nested safe reasons.
+            from tutor.session import parse_turn
+            with self.assertRaises(TutorError) as ctx_id:
+                parse_turn(json.dumps({"kind": "explain", "text": "Hi", "evidence": {"concept_ids": ["Bad_Upper"]}}))
+            self.assertIn("Invalid concept identifier", str(ctx_id.exception))
+
+            class ZeroCiteProv:
+                name = "fake"
+
+                def reply(self, _s, _m):
+                    return json.dumps({"kind": "plan", "text": "Hallucinated.", "milestones": ["Fake"]})
+
+            cp_zero = CheckpointStore(reg, e2)
+            cp_zero.load()
+            wf_zero = Workflow(e2, ZeroCiteProv(), checkpoint_store=cp_zero)
+            with SourceReader(e2) as sr2:
+                with mock.patch("builtins.input", side_effect=["yes"]):
+                    with self.assertRaises(TutorError) as ctx_zero:
+                        cli._handle_bootstrap(wf_zero, sr2, wf_zero.session.provider, cp_zero)
+                self.assertIn("Missing required source citation", str(ctx_zero.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
