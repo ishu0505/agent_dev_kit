@@ -7,11 +7,17 @@ import shlex
 import sys
 from pathlib import Path
 
+try:
+    import readline
+except ImportError:
+    readline = None
+
 from .checkpoint import CheckpointError, CheckpointStore
 from .data_ops import delete_concept_graph, delete_enrollment_data, delete_orphaned_data, export_learning_data
 from .enrollment import MODES, Registry, TutorError
 from .evidence import EvidenceError, EvidenceStore, check_freshness, derive_mastery
 from .graph import ConceptGraphStore, GraphError, search_graph
+from .notes import BRIEF_FILENAME, STUDY_DOCS_DIR, extract_brief_urls, load_brief, save_study_note
 from .observer import (
     OBSERVATION_KINDS,
     ObservationError,
@@ -23,7 +29,7 @@ from .observer import (
 from .provider import PROVIDERS, TextProvider
 from .references import MAX_CONTEXT, MAX_DOWNLOAD, MAX_SOURCES, fetch_public_text
 from .revision import build_revision_queue, collect_cross_project_mastery
-from .session import terminal_text
+from .session import MAX_INPUT_BYTES, terminal_text
 from .sources import SourceReader, discover_bootstrap_files
 from .ui import render_banner, render_help, render_last_message, render_prompt, render_turn
 from .visualize import render_concept_mermaid, write_concept_html
@@ -349,6 +355,109 @@ def _handle_diff(parameters, workflow, sources, provider, checkpoint):
     print(render_turn(turn))
 
 
+def _read_paste_block():
+    """Read multi-line learner input until a line containing only '.' or EOF."""
+    print("Paste multi-line input. Enter '.' on its own line (or Ctrl-D) to submit:")
+    lines = []
+    total_bytes = 0
+    while True:
+        try:
+            line = input()
+        except EOFError:
+            break
+        if line.strip() == ".":
+            break
+        total_bytes += len(line.encode("utf-8")) + 1
+        if total_bytes > MAX_INPUT_BYTES:
+            raise TutorError("Pasted input exceeds the maximum message size (64 KiB).")
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _handle_note(parameters, workflow, checkpoint):
+    """Ask the tutor to draft a concise adk-kit study note for a topic."""
+    if workflow.session.pending is not None:
+        raise TutorError("Answer or skip the pending assessment before requesting a note draft.")
+    if not workflow.goal:
+        raise TutorError("Describe your learning goal first.")
+    topic = parameters.strip()
+    if not topic:
+        raise TutorError("Use :note TOPIC (for example: :note resp-parser).")
+    request = (
+        f"Draft a concise study_docs note for '{topic}' based on what I have demonstrated so far. "
+        "Include a note_draft object (slug, title, body) in adk-kit writing style: 1-sentence definition, "
+        "active voice, short sentences (<=20-25 words), 1 tiny concrete example using inline backticks "
+        "(no code fences), and key gotchas."
+    )
+    turn = workflow.ask(request, record_submission=False)
+    checkpoint.save(workflow)
+    print(render_turn(turn))
+
+
+def _handle_save_note(parameters, workflow, checkpoint):
+    """Preview the pending note draft, confirm with human, and save to study_docs/."""
+    arg = parameters.strip()
+    if arg not in ("", "--replace"):
+        raise TutorError("Use :save-note or :save-note --replace.")
+    replace = arg == "--replace"
+    draft = workflow.pending_note_draft
+    if draft is None:
+        raise TutorError("No pending note draft. Run :note TOPIC first.")
+    target_rel = f"{STUDY_DOCS_DIR}/{draft['slug']}.agentk.md"
+    mode_word = "replace" if replace else "append or create"
+    print(f"Target: {target_rel} ({mode_word})")
+    print(f"Title:  {terminal_text(draft['title'])}")
+    print("---")
+    print(terminal_text(draft["body"]))
+    print("---")
+    confirm(f"Write this study note to {target_rel} ({mode_word})?")
+    result = save_study_note(
+        workflow.session.enrollment.root,
+        draft["slug"],
+        draft["title"],
+        draft["body"],
+        replace=replace,
+    )
+    workflow.pending_note_draft = None
+    checkpoint.save(workflow)
+    print(f"Saved study note ({result['action']}): {result['path']} ({result['bytes']} bytes).")
+
+
+def _handle_load_brief(workflow, provider, checkpoint):
+    """Load study_docs/00-brief.agentk.md, attach it, and surface any Reference URLs."""
+    if workflow.session.pending is not None:
+        raise TutorError("Answer or skip the pending assessment before loading the brief.")
+    brief_text = load_brief(workflow.session.enrollment.root)
+    urls = extract_brief_urls(brief_text)
+    rel_path = f"{STUDY_DOCS_DIR}/{BRIEF_FILENAME}"
+    confirm(f"Attach {rel_path} and send it to {provider.name}?")
+    prev_goal = workflow.goal
+    try:
+        if not workflow.goal:
+            if workflow.session.enrollment.mode == "learn-repo":
+                workflow.goal = f"Master {workflow.session.enrollment.root.name} using {rel_path}."
+            else:
+                workflow.goal = f"Pair-build and master {workflow.session.enrollment.root.name} using {rel_path}."
+        attached = workflow.attach_many([("local", rel_path, brief_text, 1, None)])
+    except BaseException:
+        workflow.goal = prev_goal
+        raise
+    checkpoint.save(workflow)
+    ref = attached[0]
+    print(f"Attached [{ref.identifier}] {ref.locator} lines {ref.first_line}-{ref.last_line}.")
+    if urls:
+        print("Reference URLs found in brief (attach any with :url <URL>):")
+        for url in urls:
+            print(f"  - {terminal_text(url)}")
+    request = (
+        "Synthesize a structured learning roadmap (milestones) from the attached brief (citing its source ID), "
+        "check my starting point, and list any Reference URLs from the brief I should attach with :url."
+    )
+    turn = workflow.ask(request, (ref.identifier,), record_submission=False)
+    checkpoint.save(workflow)
+    print(render_turn(turn))
+
+
 def _handle_revise(parameters, workflow, registry, sources, checkpoint):
     if workflow.session.pending is not None:
         raise TutorError("Answer or skip the pending assessment before starting a revision check.")
@@ -401,6 +510,8 @@ def chat(entry, provider, registry):
             except EOFError:
                 return
             stripped = text.strip()
+            if not stripped:
+                continue
             if stripped == ":quit":
                 return
             if stripped == ":help":
@@ -423,6 +534,24 @@ def chat(entry, provider, registry):
                     attach_sources(command, parameters, workflow, sources, provider, checkpoint)
                 elif stripped == ":bootstrap":
                     _handle_bootstrap(workflow, sources, provider, checkpoint)
+                elif command == ":load-brief":
+                    if parameters.strip():
+                        raise TutorError("Use :load-brief with no arguments.")
+                    _handle_load_brief(workflow, provider, checkpoint)
+                elif command == ":note":
+                    _handle_note(parameters, workflow, checkpoint)
+                elif command == ":save-note":
+                    _handle_save_note(parameters, workflow, checkpoint)
+                elif command == ":paste":
+                    if parameters.strip():
+                        raise TutorError("Use :paste on its own line, then paste your text and finish with '.'.")
+                    pasted = _read_paste_block()
+                    if not pasted.strip():
+                        print("Empty paste ignored.")
+                        continue
+                    turn = workflow.ask(pasted)
+                    checkpoint.save(workflow)
+                    print(render_turn(turn))
                 elif stripped == ":status":
                     show_progress(workflow)
                 elif stripped == ":evidence":

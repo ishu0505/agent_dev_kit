@@ -12,7 +12,8 @@ from pathlib import Path
 from .enrollment_errors import TutorError
 from .storage import read_json, write_json
 
-MODES = ("learn", "learn-repo")
+CANONICAL_MODES = ("pair-build", "learn-repo")
+MODES = ("pair-build", "learn-repo", "learn")
 MAX_REGISTRY_BYTES = 1024 * 1024
 
 
@@ -148,7 +149,7 @@ class Registry:
     def enroll(self, folder, mode, replace=False):
         """Create or explicitly change a single, non-overlapping enrollment."""
         if mode not in MODES:
-            raise TutorError("Choose learn or learn-repo.")
+            raise TutorError("Choose pair-build or learn-repo (legacy alias: learn).")
         root = canonical_folder(folder)
         if overlaps(root, self.directory):
             raise TutorError("The registry must be outside the selected learning folder.")

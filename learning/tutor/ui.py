@@ -38,9 +38,15 @@ def _wrap_block(text, width=84, indent=""):
     return "\n".join(out)
 
 
+def display_mode(mode):
+    """Map internal mode names (including legacy 'learn') to banner labels."""
+    return "PAIR-BUILD" if mode in ("pair-build", "learn") else mode.upper()
+
+
 def render_banner(entry, provider_name):
     """Render a compact startup header instead of a cramped one-line command dump."""
-    title = _style(f"  {entry.mode.upper()}  ", "1;30;46") if _use_color() else f"[{entry.mode.upper()}]"
+    label = display_mode(entry.mode)
+    title = _style(f"  {label}  ", "1;30;46") if _use_color() else f"[{label}]"
     lines = [
         "",
         _style(RULE, "2"),
@@ -70,6 +76,10 @@ def render_turn(turn):
         cites = " ".join(f"[{src}:{line}]" for src, line in turn.citations)
         lines.append("")
         lines.append(_style(f"Sources: {cites}", "2"))
+    if turn.note_draft:
+        lines.append("")
+        lines.append(_style(f"Note draft ready: study_docs/{turn.note_draft['slug']}.agentk.md — {terminal_text(turn.note_draft['title'])}", "1;33"))
+        lines.append(_style("  Run :save-note (append/create) or :save-note --replace to save after confirmation.", "2"))
     lines.append("")
     if turn.kind == "mcq":
         cue = "Next -> Reply with a choice number (e.g. 2 or 2 80% for confidence), or :skip"
@@ -114,11 +124,15 @@ def render_help():
         _style(RULE, "2"),
         _style("Tutor Commands", "1;36"),
         "  Sources:",
-        "    :bootstrap                Preload key maps/learning_docs (learn-repo) or starter specs (learn)",
+        "    :bootstrap                Preload study_docs/00-brief.agentk.md, maps/learning_docs (learn-repo) or starter specs (pair-build)",
+        "    :load-brief               Attach study_docs/00-brief.agentk.md and list any Reference URLs",
         "    :read PATH [FIRST:LAST]   Share a local file or line range (confirms YES)",
-        "    :url HTTPS_URL [F:L]      Share a public web/RFC/GitHub page snapshot",
+        "    :url HTTPS_URL [F:L]      Share a clean text snapshot of a public web/RFC/GitHub page",
         "    :compare DOC CODE         Compare a doc against real code with citations",
         "    :drop SOURCE_ID           Detach a source and clear its conversation",
+        "  Study Notes (beside-mode study_docs/):",
+        "    :note TOPIC               Ask tutor to draft a concise adk-kit study note for TOPIC",
+        "    :save-note [--replace]    Preview and save pending note draft to study_docs/<slug>.agentk.md (confirms YES)",
         "  Code & Terminal Feedback:",
         "    :diff SOURCE_ID           Share bounded diff of your edits to a source",
         "    :observations             List terminal logs captured via `tutor capture`",
@@ -132,6 +146,7 @@ def render_help():
         "    :confidence 0-100         Attach confidence to your latest assessment",
         "    :advance                  Mark current milestone done (task progress only)",
         "  Session:",
+        "    :paste                    Enter multi-line input (end with '.' on its own line or Ctrl-D)",
         "    :usage                    Show API calls, tokens, and latency",
         "    :skip                     Skip a pending MCQ (logged as a gap)",
         "    :help                     Show this command list",

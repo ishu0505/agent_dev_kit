@@ -1,6 +1,6 @@
-# How to Use the Learning Tutor (`learn` & `learn-repo`)
+# How to Use the Learning Tutor (`pair-build` & `learn-repo`)
 
-A simple step-by-step guide to starting, using, and switching modes/models in the optional read-only tutor.
+A simple step-by-step guide to starting, using, and switching modes/models in the optional read-only tutor. *(Legacy mode name `learn` still works everywhere as a backwards-compatible alias for `pair-build`.)*
 
 ---
 
@@ -41,19 +41,19 @@ source ~/.zshrc
 
 | Mode | Use when... | What happens to your repo? |
 |---|---|---|
-| **`learn`** | You are **building a project from scratch** to learn a topic (e.g., DNS server in Rust, text editor, Kubernetes lab, Bash scripts). | Dedicated learning folder. Tutor guides with concepts, milestones, quizzes, and hints — never gives you the solution code. |
+| **`pair-build`** *(alias: `learn`)* | You are **pair-building a project from scratch** to learn a topic (e.g., Redis clone, DNS server in Rust, text editor, Kubernetes lab). | Dedicated learning folder. Tutor guides with concepts, milestones, quizzes, hints, and human-confirmed `study_docs/*.agentk.md` notes — never writes your code. |
 | **`learn-repo`** | You want to **deeply understand an existing codebase** (even a complex work/personal repo already using `agent-dev-kit`). | Read-only tutor session. Your normal coding agents (`claude`, `codex`, `agy`) keep working normally in separate terminals with zero tutor interference. |
 
 ---
 
-## 3. Step-by-step: `learn` (Build a Project)
+## 3. Step-by-step: `pair-build` (Pair-Build a Project)
 
 ### Step 1 — Create or pick your project folder and enroll it
 ```sh
 mkdir -p ~/Projects/dns-in-rust
-tutor enroll learn ~/Projects/dns-in-rust
+tutor enroll pair-build ~/Projects/dns-in-rust
 ```
-Type `YES` when asked to confirm.
+Type `YES` when asked to confirm. *(Existing `learn` enrollments keep working without re-enrolling.)*
 
 ### Step 2 — Start the tutor (using your Claude Code subscription)
 ```sh
@@ -61,13 +61,15 @@ tutor start ~/Projects/dns-in-rust --provider claude-cli
 ```
 Type `YES` to confirm. *(No API key needed — uses your signed-in Claude Code CLI subscription.)*
 
-### Step 3 — Learn, build, and get feedback
-1. **State your goal** when prompted (`You>`):
-   `I want to build a DNS server in Rust from scratch.`
+### Step 3 — Learn, build, paste, and save `study_docs/` notes
+1. **State your goal** when prompted (`You>`), or load a prepared brief:
+   - Type your goal directly, use `:paste` for multi-line braindumps/traces (end with `.` on its own line or `Ctrl-D`), or run `:load-brief` if you have `study_docs/00-brief.agentk.md` (it also lists any `## Reference URLs` to attach).
+   - Arrow keys, line editing, and `Ctrl+R` history search work in the terminal; accidental empty Enter presses are ignored cleanly.
 2. **Answer the tutor's probe questions** so it can build a prerequisite plan tailored to what you already know.
 3. **Attach a spec/RFC or your code** only when you want the tutor to see it:
-   - `:url https://www.rfc-editor.org/rfc/rfc1035.txt 1:80`
+   - `:url https://www.rfc-editor.org/rfc/rfc1035.txt 1:80` — HTML pages (Redis, MDN, Python docs) are automatically cleaned into compact readable text.
    - `:read src/main.rs 1:60`
+   - `:bootstrap` — prioritizes `study_docs/00-brief.agentk.md` first if present, plus starter specs or maps.
 4. **Write code and run tests in your own editor/terminal.**
 5. **Get conceptual review on your changes:**
    - `:diff S1` — shows the tutor the bounded diff of your edited `S1` file (zero code written by tutor!).
@@ -77,11 +79,14 @@ Type `YES` to confirm. *(No API key needed — uses your signed-in Claude Code C
      tutor capture ~/Projects/dns-in-rust --kind terminal --label "cargo test" --from-file /tmp/test.log
      ```
      Then in tutor chat, run `:observations` and `:review` to discuss the failure conceptually.
-6. **Check your understanding:**
+6. **Save concise beside-mode study notes (`study_docs/`):**
+   - Run `:note <topic>` (e.g. `:note resp-parser`) to have the tutor draft a concise `adk-kit`-style note (1-sentence definition, active voice, short sentences, 1 tiny concrete example, key gotchas).
+   - Run `:save-note` (appends a dated section if the file exists, or creates a new file) or `:save-note --replace` (overwrites atomically). The host previews the note, asks `YES`, writes `<repo-root>/study_docs/<slug>.agentk.md` safely without following symlinks, and adds `study_docs/` to `.git/info/exclude` (never touching `.gitignore`).
+7. **Check your understanding:**
    - Answer MCQs with a number (`2`) or include your confidence (`2 80%`).
    - Answer free-recall questions in your own words, then optionally add `:confidence 75`.
    - Use `:advance` when you finish a milestone (tracks task progress, separate from mastery).
-7. **Exit and resume anytime:** type `:quit`. Next time you run `tutor start ...`, it automatically resumes your goal, milestones, and history.
+8. **Exit and resume anytime:** type `:quit`. Next time you run `tutor start ...`, it automatically resumes your goal, milestones, pending note draft, and history.
 
 ---
 
@@ -124,7 +129,7 @@ You choose the provider and model **each time you run `tutor start`** (you can s
 
 ---
 
-## 6. How to switch modes (`learn` ↔ `learn-repo`)
+## 6. How to switch modes (`pair-build` ↔ `learn-repo`)
 
 Only you (in your terminal, outside chat) can switch a folder's mode:
 
@@ -135,22 +140,35 @@ tutor status /path/to/folder
 # Switch mode for future sessions (keeps separate checkpoints per mode)
 tutor mode learn-repo /path/to/folder
 # or
-tutor mode learn /path/to/folder
+tutor mode pair-build /path/to/folder
 ```
 
 If a tutor session is already running, it stays pinned to its original mode until you `:quit` and `start` again.
 
 ---
 
-## 7. Quick Cheat Sheet
+## 7. Optional Add-Ons (Opt-In Skills & Local Web UI)
+
+Both add-ons live exclusively under `learning/` and are never installed by `install.sh`:
+
+- **Opt-in `/tutor-prep` and `/tutor-sift` agent skills (PR 2):** Install into your global agent skill directories with `python3 -B learning/install-skills.py` to research a topic into `study_docs/00-brief.agentk.md` (`/tutor-prep`) or distill long transcripts/notes into clean `study_docs/*.agentk.md` files (`/tutor-sift`).
+- **Local Web UI (PR 3):** Launch a localhost-only browser interface alongside your editor with `python3 -B learning/web.py . --provider claude-cli` for comfortable multi-line replies, one-click `:save-note`, and rendered study docs.
+
+---
+
+## 8. Quick Cheat Sheet
 
 ### In-chat commands (inside `You>`)
 
 | Command | What it does |
 |---|---|
-| `:bootstrap` | Preload key `AGENTS.md`/`learning_docs/` (learn-repo) or starter specs (learn) in one `yes` |
+| `:bootstrap` | Preload `study_docs/00-brief.agentk.md`, maps/`learning_docs/` (`learn-repo`), or starter specs (`pair-build`) in one `YES` |
+| `:load-brief` | Attach `study_docs/00-brief.agentk.md`, set goal if unset, and list any `## Reference URLs` |
+| `:note TOPIC` | Ask the tutor to draft a concise `adk-kit`-style study note for `TOPIC` |
+| `:save-note [--replace]` | Preview, confirm (`YES`), and write pending note draft to `study_docs/<slug>.agentk.md` (append by default) |
+| `:paste` | Enter multi-line input (finish with `.` on its own line or `Ctrl-D`) |
 | `:read PATH [FIRST:LAST]` | Share a local file (or line range) after confirming `YES` |
-| `:url HTTPS_URL [FIRST:LAST]` | Share a public web/RFC/GitHub page snapshot |
+| `:url HTTPS_URL [FIRST:LAST]` | Share a clean-text snapshot of a public web/RFC/GitHub page |
 | `:compare DOC CODE` | Compare a doc against real code with required citations |
 | `:diff S1` | Send bounded diff of your edits to attached source `S1` |
 | `:observations` / `:review [ID]` | View / share terminal logs you captured via `tutor capture` |
@@ -172,8 +190,8 @@ If a tutor session is already running, it stays pinned to its original mode unti
 | Command | What it does |
 |---|---|
 | `tutor list` | Show all enrolled folders and their current mode |
-| `tutor enroll learn\|learn-repo FOLDER` | Opt a folder into tutoring |
-| `tutor mode learn\|learn-repo FOLDER` | Switch a folder's mode for future sessions |
+| `tutor enroll pair-build\|learn-repo FOLDER` | Opt a folder into tutoring (legacy alias `learn` also accepted) |
+| `tutor mode pair-build\|learn-repo FOLDER` | Switch a folder's mode for future sessions |
 | `tutor status FOLDER` | Show enrolled mode for a folder |
 | `tutor start FOLDER --provider claude-cli\|codex-cli\|agy-cli [--model M]` | Start or resume a tutor session |
 | `tutor reset FOLDER` | Clear saved checkpoints, evidence and logs for a folder (keeps enrollment) |
