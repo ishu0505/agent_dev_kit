@@ -294,7 +294,7 @@ class PedagogyPhaseStateMachineTests(unittest.TestCase):
         self.assertEqual(checked, 2 * (len(actions) ** 3))
 
     def test_json_protocol_resilience_and_safety(self):
-        from tutor.session import parse_turn
+        from tutor.session import KINDS, parse_turn
 
         # Tolerates brief preamble + fenced JSON and explicit null optional fields.
         raw = (
@@ -302,14 +302,27 @@ class PedagogyPhaseStateMachineTests(unittest.TestCase):
             '{"kind":"plan","text":"Start with Respond with 200.","milestones":["Respond with 200"],'
             '"citations":null,"concepts":null,"chains":null,"evidence":null,"note_draft":null}\n```'
         )
-        turn = parse_turn(raw, structured_plan=True)
+        turn = parse_turn(raw)
         self.assertEqual(turn.kind, "plan")
         self.assertEqual(turn.milestones, ("Respond with 200",))
 
-        # Surfaces specific safe reasons instead of generic schema error.
+        # Plan without milestones is accepted gracefully; invalid milestones still fail with Invalid curriculum.
+        plan_no_ms = parse_turn('{"kind":"plan","text":"No milestones yet"}')
+        self.assertEqual(plan_no_ms.kind, "plan")
+        self.assertEqual(plan_no_ms.milestones, ())
+
+        # Explicit milestones: null is accepted on every kind; non-null milestones on non-plan still rejected.
+        for kind in KINDS:
+            payload = {"kind": kind, "text": "Hi", "milestones": None}
+            if kind == "mcq":
+                payload.update({"choices": ["A", "B"], "answer_index": 0})
+            self.assertEqual(parse_turn(json.dumps(payload)).milestones, ())
+        with self.assertRaises(TutorError):
+            parse_turn('{"kind":"explain","text":"Hi","milestones":["M1"]}')
+
         with self.assertRaises(TutorError) as ctx:
-            parse_turn('{"kind":"plan","text":"No milestones"}', structured_plan=True)
-        self.assertIn("Missing milestones in plan", str(ctx.exception))
+            parse_turn('{"kind":"plan","text":"Bad","milestones":[]}')
+        self.assertIn("Invalid curriculum", str(ctx.exception))
 
         with self.assertRaises(TutorError) as ctx:
             parse_turn("not json at all")

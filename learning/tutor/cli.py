@@ -491,6 +491,10 @@ def _handle_load_brief(workflow, provider, checkpoint):
     rel_path = f"{STUDY_DOCS_DIR}/{BRIEF_FILENAME}"
     confirm(f"Attach {rel_path} and send it to {provider.name}?")
     prev_goal = workflow.goal
+    prev_refs = dict(workflow.references)
+    prev_next_ref = workflow.next_reference
+    prev_history = list(workflow.session.history)
+    prev_recall = workflow.session.last_recall
     try:
         if not workflow.goal:
             if workflow.session.enrollment.mode == "learn-repo":
@@ -498,10 +502,14 @@ def _handle_load_brief(workflow, provider, checkpoint):
             else:
                 workflow.goal = f"Pair-build and master {workflow.session.enrollment.root.name} using {rel_path}."
         attached = workflow.attach_many([("local", rel_path, brief_text, 1, None)])
+        checkpoint.save(workflow)
     except BaseException:
         workflow.goal = prev_goal
+        workflow.references = prev_refs
+        workflow.next_reference = prev_next_ref
+        workflow.session.history = prev_history
+        workflow.session.last_recall = prev_recall
         raise
-    checkpoint.save(workflow)
     ref = attached[0]
     print(f"Attached [{ref.identifier}] {ref.locator} lines {ref.first_line}-{ref.last_line}.")
     if urls:
@@ -509,9 +517,9 @@ def _handle_load_brief(workflow, provider, checkpoint):
         for url in urls:
             print(f"  - {terminal_text(url)}")
     request = (
-        "Synthesize a structured learning roadmap (1 to 12 short milestones, grouping remaining stages if needed) "
-        "from the attached brief (citing its source ID), check my starting point, and list any Reference URLs "
-        "from the brief I should attach with :url."
+        "Synthesize a structured learning roadmap from the attached brief (kind='plan' with a 'milestones' JSON array "
+        "of 1 to 12 short sub-goals, grouping remaining stages if needed), citing its source ID, check my starting point, "
+        "and list any Reference URLs from the brief I should attach with :url."
     )
     turn = _ask_with_spinner(workflow, provider, request, (ref.identifier,), record_submission=False)
     checkpoint.save(workflow)

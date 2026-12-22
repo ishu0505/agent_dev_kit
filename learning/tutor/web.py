@@ -604,18 +604,27 @@ class TutorWebApp:
         with self._lock:
             if self.workflow.session.pending is not None:
                 raise TutorError("Answer or skip the pending assessment before loading the brief.")
+            self.workflow.revalidate(self.sources)
             content = self.sources.read(brief_rel, limit=MAX_DOWNLOAD)
             prev_goal = self.workflow.goal
+            prev_refs = dict(self.workflow.references)
+            prev_next_ref = self.workflow.next_reference
+            prev_history = list(self.workflow.session.history)
+            prev_recall = self.workflow.session.last_recall
             try:
                 if not self.workflow.goal:
                     self.workflow.goal = f"Build and master the project in {self.entry.root.name} from {brief_rel}."
                 attached = self.workflow.attach_many([("local", brief_rel, content, 1, None)])
+                self.checkpoint.save(self.workflow)
             except BaseException:
                 self.workflow.goal = prev_goal
+                self.workflow.references = prev_refs
+                self.workflow.next_reference = prev_next_ref
+                self.workflow.session.history = prev_history
+                self.workflow.session.last_recall = prev_recall
                 raise
-            self.checkpoint.save(self.workflow)
             identifiers = tuple(ref.identifier for ref in attached)
-            request = "Synthesize a structured learning roadmap (1 to 12 short milestones, grouping remaining stages if needed) from the attached project brief, citing the brief source ID. Ask about prior knowledge and which external URLs or starter files to inspect next."
+            request = "Synthesize a structured learning roadmap from the attached project brief (kind='plan' with a 'milestones' JSON array of 1 to 12 short sub-goals, grouping remaining stages if needed), citing the brief source ID. Ask about prior knowledge and which external URLs or starter files to inspect next."
             turn = self.workflow.ask(request, identifiers, record_submission=False)
             self._capture_note_draft(turn)
             self.checkpoint.save(self.workflow)
