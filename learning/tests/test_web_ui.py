@@ -792,6 +792,106 @@ class WebUIServerTests(unittest.TestCase):
         finally:
             app.checkpoint.save = orig_save
 
+    def test_web_model_switcher_api_and_ui_markers(self):
+        from tutor.provider import PROVIDERS
+
+        responses = [
+            json.dumps({
+                "kind": "plan",
+                "text": "Roadmap ready.",
+                "milestones": ["M1", "M2"],
+            }),
+        ]
+        server, orig_provider = self._start_server(responses)
+        orig_provider.cli_runner = lambda *args, **kwargs: None
+
+        # Seed history & milestones first
+        status, _, res = self._api(server, "POST", "/api/chat", {"message": "Build cache"})
+        self.assertEqual(status, 200)
+        self.assertEqual(res["state"]["model"], "default")
+        self.assertEqual(res["state"]["available_providers"], list(PROVIDERS))
+
+        # Missing confirmed: true rejected
+        status, _, err = self._api(server, "POST", "/api/model", {"provider": "claude-cli", "model": "sonnet"})
+        self.assertEqual(status, 400)
+        self.assertIn("confirmation", err["error"].lower())
+
+        # Invalid provider rejected and leaves current provider intact
+        status, _, _ = self._api(
+            server,
+            "POST",
+            "/api/model",
+            {"provider": "evil-cli", "model": "sonnet", "confirmed": True},
+        )
+        self.assertEqual(status, 400)
+        self.assertIs(server.app.provider, orig_provider)
+
+        # CLI flag injection in model name rejected
+        for bad_model in ("-x", "--exec", "sonnet\n", "a" * 129, 42):
+            status, _, _ = self._api(
+                server,
+                "POST",
+                "/api/model",
+                {"provider": "claude-cli", "model": bad_model, "confirmed": True},
+            )
+            self.assertEqual(status, 400)
+            self.assertIs(server.app.provider, orig_provider)
+
+        # Valid switch updates provider + model while preserving history, roadmap, and usage
+        status, _, res = self._api(
+            server,
+            "POST",
+            "/api/model",
+            {"provider": "claude-cli", "model": "sonnet", "confirmed": True},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(res["provider"], "claude-cli")
+        self.assertEqual(res["model"], "sonnet")
+        self.assertEqual(res["state"]["provider"], "claude-cli")
+        self.assertEqual(res["state"]["model"], "sonnet")
+        self.assertEqual(res["state"]["milestones"], ["M1", "M2"])
+        self.assertEqual(len(res["state"]["history"]), 2)
+        self.assertEqual(res["state"]["usage"]["calls"], 1)
+        self.assertIs(server.app.workflow.session.provider, server.app.provider)
+
+        # Reset model back to provider default
+        status, _, res = self._api(
+            server,
+            "POST",
+            "/api/model",
+            {"provider": "codex-cli", "model": "default", "confirmed": True},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(res["provider"], "codex-cli")
+        self.assertEqual(res["model"], "default")
+        self.assertIsNone(server.app.provider.model)
+
+        # Failed switch (missing API key) leaves active provider intact
+        active_before = server.app.provider
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": ""}, clear=False):
+            status, _, _ = self._api(
+                server,
+                "POST",
+                "/api/model",
+                {"provider": "openai", "model": "gpt-4.1", "confirmed": True},
+            )
+        self.assertEqual(status, 400)
+        self.assertIs(server.app.provider, active_before)
+        self.assertIs(server.app.workflow.session.provider, active_before)
+
+        # Verify web_ui.html contains model switcher popover, autocomplete dropdown, and safe textContent
+        ui_html = (Path(__file__).resolve().parents[1] / "tutor" / "web_ui.html").read_text(encoding="utf-8")
+        for marker in (
+            'id="modelPopover"',
+            'id="modelProviderSelect"',
+            'id="modelPresets"',
+            'id="cmdAutocomplete"',
+            "computeAutocompleteItems",
+            '":model"',
+            "els.providerMeta.textContent =",
+        ):
+            self.assertIn(marker, ui_html)
+
 
 if __name__ == "__main__":
     unittest.main()

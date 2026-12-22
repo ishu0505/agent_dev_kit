@@ -16,8 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tutor import cli
 from tutor.checkpoint import CheckpointStore
 from tutor.enrollment import Registry, TutorError
+from tutor.provider import PROVIDERS, TextProvider, switch_provider, validate_model_name
 from tutor.session import Turn
-from tutor.ui import ThinkingSpinner, render_help, render_phase_strip, render_prompt, render_turn
+from tutor.ui import ThinkingSpinner, render_banner, render_help, render_phase_strip, render_prompt, render_turn
 from tutor.workflow import PHASES, Workflow
 
 
@@ -332,6 +333,174 @@ class PedagogyPhaseStateMachineTests(unittest.TestCase):
         with self.assertRaises(TutorError) as ctx:
             parse_turn('{"kind":"explain","text":"hi"}\n```c\nint x = 1;\n```')
         self.assertIn("Malformed JSON", str(ctx.exception))
+
+    def test_validate_model_name_and_provider_init(self):
+        self.assertIsNone(validate_model_name(None))
+        self.assertIsNone(validate_model_name(""))
+        self.assertIsNone(validate_model_name("   "))
+        for valid in ("sonnet", "gpt-5.4", "claude-sonnet-4-20250514", "org/model:v1_2", "a" * 128):
+            self.assertEqual(validate_model_name(valid), valid)
+        self.assertEqual(validate_model_name("  o3  "), "o3")
+
+        for invalid in (
+            "-x",
+            "--exec",
+            "--model=evil",
+            " -m",
+            "gpt 4",
+            "sonnet\n",
+            "sonnet\r",
+            "sonnet\x00",
+            "sonnet\x0b",
+            "\x1b[31mred",
+            "a" * 129,
+            123,
+            ["sonnet"],
+            True,
+        ):
+            with self.assertRaises(TutorError):
+                validate_model_name(invalid)
+
+        dummy_runner = lambda *args, **kwargs: None
+        with self.assertRaises(TutorError):
+            TextProvider("claude-cli", model="--exec", cli_runner=dummy_runner)
+        prov = TextProvider("claude-cli", model=None, cli_runner=dummy_runner)
+        self.assertIsNone(prov.model)
+
+    def test_terminal_model_switcher_and_rollback(self):
+        dummy_runner = lambda *args, **kwargs: None
+        wf, _, _ = self._workflow("pair-build")
+        initial = TextProvider("claude-cli", model="sonnet", cli_runner=dummy_runner)
+        initial.calls = 3
+        initial.input_tokens = 250
+        initial.output_tokens = 90
+        initial.total_latency_ms = 420
+        wf.session.provider = initial
+
+        # :model with no args prints current provider/model and usage hint
+        out = io.StringIO()
+        with redirect_stdout(out):
+            same = cli._handle_model("", wf)
+        self.assertIs(same, initial)
+        self.assertIn("Provider: claude-cli | Model: sonnet", out.getvalue())
+
+        # :model opus keeps provider, switches model, preserves cumulative stats
+        out = io.StringIO()
+        with mock.patch("builtins.input", return_value="YES"), redirect_stdout(out):
+            switched = cli._handle_model("opus", wf)
+        self.assertEqual(switched.name, "claude-cli")
+        self.assertEqual(switched.model, "opus")
+        self.assertIs(wf.session.provider, switched)
+        self.assertEqual(switched.calls, 3)
+        self.assertEqual(switched.input_tokens, 250)
+
+        # :model default resets to provider default (None)
+        with mock.patch("builtins.input", return_value="YES"), redirect_stdout(io.StringIO()):
+            reset_prov = cli._handle_model("default", wf)
+        self.assertEqual(reset_prov.name, "claude-cli")
+        self.assertIsNone(reset_prov.model)
+
+        # :model codex-cli o3 switches both provider and model
+        with mock.patch("builtins.input", return_value="YES"), redirect_stdout(io.StringIO()):
+            codex_prov = cli._handle_model("codex-cli o3", wf)
+        self.assertEqual(codex_prov.name, "codex-cli")
+        self.assertEqual(codex_prov.model, "o3")
+        self.assertIs(wf.session.provider, codex_prov)
+
+        # Invalid arguments, flag injection, or missing CLI/API key leave active provider intact
+        for bad_args in ("a b c", "bogus-cli sonnet", "--exec", "claude-cli --exec", "openai"):
+            with self.assertRaises(TutorError):
+                cli._handle_model(bad_args, wf)
+            self.assertIs(wf.session.provider, codex_prov)
+
+        # Simulate missing API key on openai switch -> rollback leaves codex_prov intact
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": ""}, clear=False), mock.patch("builtins.input", return_value="YES"):
+            with self.assertRaises(TutorError):
+                cli._handle_model("openai gpt-4.1", wf)
+        self.assertIs(wf.session.provider, codex_prov)
+
+        # Declining confirmation leaves active provider intact
+        with mock.patch("builtins.input", return_value="no"):
+            with self.assertRaises(TutorError):
+                cli._handle_model("agy-cli", wf)
+        self.assertIs(wf.session.provider, codex_prov)
+
+        # Banner and help include :model
+        banner = render_banner(wf.session.enrollment, codex_prov.name, codex_prov.model)
+        self.assertIn("Model: o3", banner)
+        self.assertIn(":model", banner)
+        self.assertIn(":model", render_help())
+
+    def test_terminal_readline_completer_and_safety(self):
+        wf, _, _ = self._workflow("pair-build")
+        wf.goal = "Build parser"
+        wf.milestones = ["Tokenize"]
+        wf.attach_many([
+            ("local", "src/a.py", "print(1)\n", 1, None),
+            ("web", "https://example.com/spec", "Spec line\n", 1, None),
+        ])
+
+        # Colon command completion
+        self.assertEqual(cli._complete_candidates(":lo", ":lo", wf), [":load-brief"])
+        self.assertIn(":model", cli._complete_candidates(":m", ":m", wf))
+        self.assertEqual(cli._complete_candidates("plain text", "text", wf), [])
+
+        # :phase completion respects mode
+        self.assertEqual(
+            cli._complete_candidates(":phase ", "", wf),
+            ["learning", "coding", "reviewing", "consolidating"],
+        )
+        self.assertEqual(cli._complete_candidates(":phase co", "co", wf), ["coding", "consolidating"])
+
+        wf_repo, _, _ = self._workflow("learn-repo")
+        self.assertEqual(
+            cli._complete_candidates(":phase ", "", wf_repo),
+            ["learning", "reviewing", "consolidating"],
+        )
+
+        # :diff completes only local sources; :drop completes both local and web sources
+        self.assertEqual(cli._complete_candidates(":diff ", "", wf), ["S1"])
+        self.assertEqual(cli._complete_candidates(":drop S", "S", wf), ["S1", "S2"])
+
+        # :model completes providers
+        self.assertEqual(cli._complete_candidates(":model ", "", wf), list(PROVIDERS))
+        self.assertEqual(cli._complete_candidates(":model cl", "cl", wf), ["claude-cli"])
+
+        # _configure_readline handles GNU readline, macOS libedit, non-TTY, and missing readline
+        class FakeReadline:
+            def __init__(self, doc):
+                self.__doc__ = doc
+                self.delims = " \t\n:;/"
+                self.bound = []
+                self.completer = None
+
+            def get_completer_delims(self):
+                return self.delims
+
+            def set_completer_delims(self, value):
+                self.delims = value
+
+            def set_completer(self, fn):
+                self.completer = fn
+
+            def parse_and_bind(self, cmd):
+                self.bound.append(cmd)
+
+        gnu_rl = FakeReadline("Importing this module enables command line editing using GNU readline.")
+        with mock.patch.object(cli, "readline", gnu_rl), mock.patch.object(sys.stdin, "isatty", return_value=True):
+            self.assertTrue(cli._configure_readline(wf))
+        self.assertNotIn(":", gnu_rl.delims)
+        self.assertEqual(gnu_rl.bound, ["tab: complete"])
+
+        libedit_rl = FakeReadline("Importing this module enables command line editing using libedit readline.")
+        with mock.patch.object(cli, "readline", libedit_rl), mock.patch.object(sys.stdin, "isatty", return_value=True):
+            self.assertTrue(cli._configure_readline(wf))
+        self.assertEqual(libedit_rl.bound, ["bind ^I rl_complete"])
+
+        with mock.patch.object(cli, "readline", None):
+            self.assertFalse(cli._configure_readline(wf))
+        with mock.patch.object(cli, "readline", gnu_rl), mock.patch.object(sys.stdin, "isatty", return_value=False):
+            self.assertFalse(cli._configure_readline(wf))
 
 
 if __name__ == "__main__":

@@ -70,16 +70,17 @@ def display_mode(mode):
     return "PAIR-BUILD" if mode in ("pair-build", "learn") else mode.upper()
 
 
-def render_banner(entry, provider_name):
+def render_banner(entry, provider_name, model_name=None):
     """Render a compact startup header instead of a cramped one-line command dump."""
     label = display_mode(entry.mode)
     title = _style(f"  {label}  ", "1;30;46") if _use_color() else f"[{label}]"
+    model_label = terminal_text(model_name or "default")
     lines = [
         "",
         _style(RULE, "2"),
         f"{title}  {terminal_text(str(entry.root))}",
-        _style(f"Provider: {provider_name} | Read-only tool-free tutor", "2"),
-        _style("Type your goal or reply normally. Run :bootstrap to preload key docs, :help for commands, :quit to exit.", "2"),
+        _style(f"Provider: {terminal_text(provider_name)} | Model: {model_label} | Read-only tool-free tutor", "2"),
+        _style("Type your goal or reply normally. Run :bootstrap for key docs, :model to switch model, Tab to autocomplete, :help for commands, :quit to exit.", "2"),
         _style(RULE, "2"),
     ]
     return "\n".join(lines)
@@ -266,6 +267,7 @@ def render_help():
         "    :confidence 0-100         Attach confidence to your latest assessment",
         "    :advance                  Mark current milestone done (task progress only)",
         "  Session:",
+        "    :model [PROVIDER] [MODEL] Switch provider and/or model live (confirms YES)",
         "    :paste                    Enter multi-line input (end with '.' on its own line or Ctrl-D)",
         "    :usage                    Show API calls, tokens, and latency",
         "    :skip                     Skip a pending MCQ (logged as a gap)",

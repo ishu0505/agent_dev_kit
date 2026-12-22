@@ -18,6 +18,7 @@ from .enrollment_errors import TutorError
 from .evidence import EvidenceStore, derive_mastery
 from .graph import ConceptGraphStore
 from .observer import ObservationStore, compute_source_diff
+from .provider import PROVIDERS, switch_provider, validate_model_name
 from .references import MAX_DOWNLOAD, fetch_public_text
 from .revision import build_revision_queue
 from .session import terminal_text
@@ -391,6 +392,8 @@ class TutorWebApp:
             "folder": str(self.entry.root),
             "folder_name": self.entry.root.name,
             "provider": self.provider.name,
+            "model": getattr(self.provider, "model", None) or "default",
+            "available_providers": list(PROVIDERS),
             "goal": self.workflow.goal,
             "milestones": list(self.workflow.milestones),
             "completed": self.workflow.completed,
@@ -653,6 +656,29 @@ class TutorWebApp:
                 "state": self._state_unlocked(),
             }
 
+    def switch_model(self, payload):
+        self._require_confirmed(payload, "switch provider or model")
+        provider_name = payload.get("provider")
+        if not isinstance(provider_name, str) or provider_name.strip() not in PROVIDERS:
+            raise TutorError(f"Choose a supported provider: {', '.join(PROVIDERS)}.")
+        provider_name = provider_name.strip()
+        raw_model = payload.get("model", None)
+        if raw_model is not None and not isinstance(raw_model, str):
+            raise TutorError("Model name must be a string.")
+        if isinstance(raw_model, str) and raw_model.strip().lower() in ("", "default", "none"):
+            clean_model = None
+        else:
+            clean_model = validate_model_name(raw_model)
+        with self._lock:
+            new_provider = switch_provider(self.provider, provider_name, model=clean_model)
+            self.provider = new_provider
+            self.workflow.session.provider = new_provider
+            return {
+                "provider": new_provider.name,
+                "model": new_provider.model or "default",
+                "state": self._state_unlocked(),
+            }
+
     def set_phase(self, payload):
         phase = payload.get("phase")
         with self._lock:
@@ -900,6 +926,7 @@ class TutorRequestHandler(BaseHTTPRequestHandler):
             "/api/revise": self.server.app.revise,
             "/api/phase": self.server.app.set_phase,
             "/api/hint": self.server.app.request_hint,
+            "/api/model": self.server.app.switch_model,
         }
         try:
             payload = self._read_json_body()
