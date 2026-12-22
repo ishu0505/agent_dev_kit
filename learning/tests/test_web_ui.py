@@ -734,6 +734,64 @@ class WebUIServerTests(unittest.TestCase):
         self.assertNotIn("unpkg.com", ui_html)
         self.assertNotIn("cdnjs.cloudflare.com", ui_html)
 
+    def test_load_brief_revalidates_stale_sources_and_rolls_back_on_save_error(self):
+        server, provider = self._start_server(
+            [
+                json.dumps(
+                    {
+                        "kind": "explain",
+                        "text": "Read app.",
+                        "citations": [{"source": "S1", "line": 1}],
+                    }
+                ),
+                json.dumps(
+                    {
+                        "kind": "plan",
+                        "text": "Brief plan.",
+                        "milestones": ["M1"],
+                        "citations": [{"source": "S2", "line": 1}],
+                    }
+                ),
+            ]
+        )
+        # Attach src/app.py as S1, then modify it on disk before calling load-brief.
+        server.app.workflow.goal = "Build DNS"
+        status, _, _ = self._api(
+            server,
+            "POST",
+            "/api/attach-file",
+            {"path": "src/app.py", "confirmed": True},
+        )
+        self.assertEqual(status, 200)
+        (self.repo / "src" / "app.py").write_text("def add(a, b):\n    return a + b + 1\n", encoding="utf-8")
+
+        status, _, data = self._api(server, "POST", "/api/load-brief", {"confirmed": True})
+        self.assertEqual(status, 200)
+        ref_ids = [ref["id"] for ref in data["state"]["references"]]
+        self.assertNotIn("S1", ref_ids)
+        self.assertIn("S2", ref_ids)
+        # Ensure stale S1 content was NOT sent to the model on load-brief.
+        last_messages = json.dumps(provider.calls[-1][1])
+        self.assertNotIn("return a + b", last_messages)
+
+        # Rollback in-memory state if checkpoint.save fails during load_brief.
+        app = server.app
+        orig_save = app.checkpoint.save
+        orig_goal = app.workflow.goal
+        orig_refs = dict(app.workflow.references)
+
+        def fail_save(_wf):
+            raise TutorError("simulated checkpoint conflict")
+
+        app.checkpoint.save = fail_save
+        try:
+            status, _, _ = self._api(server, "POST", "/api/load-brief", {"confirmed": True})
+            self.assertEqual(status, 400)
+            self.assertEqual(app.workflow.goal, orig_goal)
+            self.assertEqual(set(app.workflow.references), set(orig_refs))
+        finally:
+            app.checkpoint.save = orig_save
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -198,7 +198,6 @@ def _extract_json_object(raw):
 
 SAFE_PROTOCOL_REASONS = frozenset({
     "Malformed JSON",
-    "Missing milestones in plan",
     "Invalid response size",
     "Unknown response kind",
     "Invalid response text",
@@ -240,7 +239,7 @@ SAFE_PROTOCOL_REASONS = frozenset({
 })
 
 
-def parse_turn(raw, references=None, required_sources=(), structured_plan=False, any_of_sources=()):
+def parse_turn(raw, references=None, required_sources=(), any_of_sources=()):
     """Validate tutor text, assessment keys, source citations, milestones and optional evidence/graph metadata."""
     try:
         if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_TURN_BYTES:
@@ -259,6 +258,8 @@ def parse_turn(raw, references=None, required_sources=(), structured_plan=False,
         concept_ids, misconceptions, note = _validate_evidence_payload(data)
         note_draft = _validate_note_draft_payload(data)
         optional = {key for key in ("citations", "concepts", "chains", "evidence", "note_draft") if key in data}
+        if "milestones" in data and data["milestones"] is None:
+            optional.add("milestones")
         if data["kind"] != "mcq":
             milestones = ()
             if data["kind"] == "plan" and "milestones" in data:
@@ -406,7 +407,6 @@ class TutorSession:
             self.provider.reply(system, messages),
             references,
             required_sources,
-            structured_plan=context is not None,
             any_of_sources=any_of_sources,
         )
         self.history = [*proposed, {"role": "assistant", "content": turn.display()}]

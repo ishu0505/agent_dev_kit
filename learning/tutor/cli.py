@@ -491,6 +491,10 @@ def _handle_load_brief(workflow, provider, checkpoint):
     rel_path = f"{STUDY_DOCS_DIR}/{BRIEF_FILENAME}"
     confirm(f"Attach {rel_path} and send it to {provider.name}?")
     prev_goal = workflow.goal
+    prev_refs = dict(workflow.references)
+    prev_next_ref = workflow.next_reference
+    prev_history = list(workflow.session.history)
+    prev_recall = workflow.session.last_recall
     try:
         if not workflow.goal:
             if workflow.session.enrollment.mode == "learn-repo":
@@ -498,10 +502,14 @@ def _handle_load_brief(workflow, provider, checkpoint):
             else:
                 workflow.goal = f"Pair-build and master {workflow.session.enrollment.root.name} using {rel_path}."
         attached = workflow.attach_many([("local", rel_path, brief_text, 1, None)])
+        checkpoint.save(workflow)
     except BaseException:
         workflow.goal = prev_goal
+        workflow.references = prev_refs
+        workflow.next_reference = prev_next_ref
+        workflow.session.history = prev_history
+        workflow.session.last_recall = prev_recall
         raise
-    checkpoint.save(workflow)
     ref = attached[0]
     print(f"Attached [{ref.identifier}] {ref.locator} lines {ref.first_line}-{ref.last_line}.")
     if urls:
