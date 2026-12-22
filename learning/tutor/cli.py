@@ -509,9 +509,9 @@ def _handle_load_brief(workflow, provider, checkpoint):
         for url in urls:
             print(f"  - {terminal_text(url)}")
     request = (
-        "Synthesize a structured learning roadmap (1 to 12 short milestones, grouping remaining stages if needed) "
-        "from the attached brief (citing its source ID), check my starting point, and list any Reference URLs "
-        "from the brief I should attach with :url."
+        "Synthesize a structured learning roadmap from the attached brief (kind='plan' with a 'milestones' JSON array "
+        "of 1 to 12 short sub-goals, grouping remaining stages if needed), citing its source ID, check my starting point, "
+        "and list any Reference URLs from the brief I should attach with :url."
     )
     turn = _ask_with_spinner(workflow, provider, request, (ref.identifier,), record_submission=False)
     checkpoint.save(workflow)

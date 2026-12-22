@@ -306,10 +306,14 @@ class PedagogyPhaseStateMachineTests(unittest.TestCase):
         self.assertEqual(turn.kind, "plan")
         self.assertEqual(turn.milestones, ("Respond with 200",))
 
-        # Surfaces specific safe reasons instead of generic schema error.
+        # Plan without milestones is accepted gracefully; invalid milestones still fail with Invalid curriculum.
+        plan_no_ms = parse_turn('{"kind":"plan","text":"No milestones yet"}', structured_plan=True)
+        self.assertEqual(plan_no_ms.kind, "plan")
+        self.assertEqual(plan_no_ms.milestones, ())
+
         with self.assertRaises(TutorError) as ctx:
-            parse_turn('{"kind":"plan","text":"No milestones"}', structured_plan=True)
-        self.assertIn("Missing milestones in plan", str(ctx.exception))
+            parse_turn('{"kind":"plan","text":"Bad","milestones":[]}', structured_plan=True)
+        self.assertIn("Invalid curriculum", str(ctx.exception))
 
         with self.assertRaises(TutorError) as ctx:
             parse_turn("not json at all")
