@@ -26,7 +26,7 @@ from .observer import (
     compute_source_diff,
     read_observation_file,
 )
-from .provider import PROVIDERS, TextProvider
+from .provider import PROVIDERS, TextProvider, switch_provider, validate_model_name
 from .references import MAX_CONTEXT, MAX_DOWNLOAD, MAX_SOURCES, fetch_public_text
 from .revision import build_revision_queue, collect_cross_project_mastery
 from .session import MAX_INPUT_BYTES, terminal_text
@@ -34,6 +34,139 @@ from .sources import SourceReader, discover_bootstrap_files
 from .ui import ThinkingSpinner, render_banner, render_help, render_last_message, render_phase_strip, render_prompt, render_turn
 from .visualize import render_concept_mermaid, write_concept_html
 from .workflow import Workflow
+
+
+COLON_COMMANDS = (
+    ":load-brief",
+    ":bootstrap",
+    ":read",
+    ":url",
+    ":compare",
+    ":diff",
+    ":drop",
+    ":note",
+    ":save-note",
+    ":phase",
+    ":hint",
+    ":model",
+    ":status",
+    ":evidence",
+    ":graph",
+    ":revise",
+    ":visualize",
+    ":confidence",
+    ":advance",
+    ":observations",
+    ":review",
+    ":paste",
+    ":usage",
+    ":skip",
+    ":help",
+    ":quit",
+)
+
+
+def _complete_candidates(line_buffer, text, workflow):
+    """Return context-aware Tab completion candidates for colon commands and key arguments."""
+    before = line_buffer.lstrip()
+    if not before.startswith(":"):
+        return []
+    parts = before.split()
+    ends_with_space = bool(line_buffer) and line_buffer[-1].isspace()
+    if len(parts) == 1 and not ends_with_space:
+        return [cmd for cmd in COLON_COMMANDS if cmd.startswith(text)]
+    cmd = parts[0]
+    completing_first_arg = (len(parts) == 1 and ends_with_space) or (len(parts) == 2 and not ends_with_space)
+    if not completing_first_arg:
+        return []
+    if cmd == ":phase":
+        options = workflow.phase_status()["available_phases"]
+    elif cmd == ":diff":
+        options = [sid for sid, ref in sorted(workflow.references.items()) if ref.kind == "local"]
+    elif cmd == ":drop":
+        options = sorted(workflow.references.keys())
+    elif cmd == ":model":
+        options = list(PROVIDERS)
+    else:
+        return []
+    return [opt for opt in options if opt.startswith(text)]
+
+
+def _build_completer(workflow):
+    """Build a readline completer closure backed by _complete_candidates."""
+    def complete(text, state):
+        if readline is None:
+            return None
+        line_buffer = readline.get_line_buffer()
+        endidx = readline.get_endidx() if hasattr(readline, "get_endidx") else len(line_buffer)
+        matches = _complete_candidates(line_buffer[:endidx], text, workflow)
+        return matches[state] if state < len(matches) else None
+    return complete
+
+
+def _configure_readline(workflow):
+    """Enable Tab completion for GNU readline and macOS libedit without crashing in non-TTY."""
+    if readline is None or not sys.stdin.isatty():
+        return False
+    try:
+        delims = readline.get_completer_delims().replace(":", "")
+        readline.set_completer_delims(delims)
+        readline.set_completer(_build_completer(workflow))
+        if "libedit" in (getattr(readline, "__doc__", "") or ""):
+            readline.parse_and_bind("bind ^I rl_complete")
+        else:
+            readline.parse_and_bind("tab: complete")
+        return True
+    except (AttributeError, OSError, RuntimeError, ValueError):
+        return False
+
+
+def _parse_model_switch_args(parameters, current_provider_name):
+    """Parse :model [PROVIDER] [MODEL] arguments into (provider_name, validated_model) or None."""
+    raw = parameters.strip()
+    if not raw:
+        return None
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        raise TutorError("Use :model [PROVIDER] [MODEL].") from None
+    if len(tokens) > 2:
+        raise TutorError("Use :model [PROVIDER] [MODEL] (at most 2 arguments).")
+    if len(tokens) == 1:
+        tok = tokens[0]
+        if tok in PROVIDERS:
+            new_provider, raw_model = tok, None
+        else:
+            new_provider = current_provider_name
+            raw_model = None if tok.lower() in ("default", "none") else tok
+    else:
+        prov_tok, model_tok = tokens
+        if prov_tok not in PROVIDERS:
+            raise TutorError(f"Unknown provider '{terminal_text(prov_tok)}'. Supported: {', '.join(PROVIDERS)}.")
+        new_provider = prov_tok
+        raw_model = None if model_tok.lower() in ("default", "none") else model_tok
+    clean_model = validate_model_name(raw_model)
+    if new_provider in ("anthropic", "openai") and not clean_model:
+        raise TutorError(f"Specify a model name for {new_provider} (e.g. :model {new_provider} <model>).")
+    return new_provider, clean_model
+
+
+def _handle_model(parameters, workflow):
+    """Inspect or live-switch the active tutor provider/model after human confirmation."""
+    current = workflow.session.provider
+    parsed = _parse_model_switch_args(parameters, current.name)
+    if parsed is None:
+        current_model = getattr(current, "model", None) or "default"
+        print(f"Provider: {terminal_text(current.name)} | Model: {terminal_text(current_model)}")
+        print(f"Usage: :model <model> | :model <provider> [model] (providers: {', '.join(PROVIDERS)}; use 'default' to reset)")
+        return current
+    new_provider_name, clean_model = parsed
+    label = clean_model or "default"
+    confirm(f"Switch tutor to {new_provider_name} (model: {label})? Future turns and approved excerpts will be sent to this provider/model.")
+    new_provider = switch_provider(current, new_provider_name, model=clean_model)
+    workflow.session.provider = new_provider
+    print(f"Switched tutor to {terminal_text(new_provider.name)} (model: {terminal_text(new_provider.model or 'default')}).")
+    return new_provider
 
 
 def default_state_dir(override=None):
@@ -572,7 +705,8 @@ def chat(entry, provider, registry):
             if changed:
                 checkpoint.save(workflow)
                 print("Changed local sources removed; reattach before relying on earlier findings: " + terminal_text(", ".join(changed)))
-        print(render_banner(entry, provider.name))
+        _configure_readline(workflow)
+        print(render_banner(entry, provider.name, getattr(provider, "model", None)))
         if saved is not None:
             print("Resumed saved learning workflow.")
             show_progress(workflow)
@@ -625,6 +759,8 @@ def chat(entry, provider, registry):
                     continue
                 elif command == ":hint":
                     _handle_hint(parameters, workflow, provider, checkpoint)
+                elif command == ":model":
+                    provider = _handle_model(parameters, workflow)
                 elif command == ":note":
                     _handle_note(parameters, workflow, checkpoint)
                 elif command == ":save-note":

@@ -117,7 +117,18 @@ Type `YES` to confirm.
 
 ## 5. How to switch models and providers (Claude Code, Codex, Antigravity, APIs)
 
-You choose the provider and model **each time you run `tutor start`** (you can switch freely between sessions; your saved checkpoints, evidence, and personal concept graph stay intact!).
+You can pick a provider and model at launch (`tutor start ...`) **or switch live mid-session** without restarting:
+
+- **In Terminal chat (`You>`):**
+  - `:model` — show current provider and model.
+  - `:model <model>` — keep current provider and switch model (e.g. `:model sonnet`, `:model o3`, `:model default`).
+  - `:model <provider> [model]` — switch provider and optional model (e.g. `:model claude-cli sonnet`, `:model codex-cli default`). Always asks for `YES` confirmation; if the target CLI or API key is missing, your active session stays intact.
+  - **Tab autocomplete:** Press `Tab` at the `You>` prompt to autocomplete any `:` command (e.g. `:lo<Tab>` -> `:load-brief`), plus arguments for `:phase `, `:diff `, `:drop `, and `:model `.
+- **In Local Web UI:**
+  - Click the **Provider · Model** pill in the topbar (e.g. `codex-cli · default ▾`) to open the live switcher popover with provider selector and model presets, or type `:model <provider> [model]` in Web chat.
+  - **Command autocomplete menu:** Type `:` in the Web chat composer to open a keyboard-navigable dropdown (`↑`/`↓`, `Tab`/`Enter`, `Esc`) with descriptions and dynamic suggestions for `:phase `, `:diff `, and `:model `.
+
+Your saved checkpoints, evidence, and personal concept graph stay intact across switches.
 
 | Provider / Subscription | Status | Command (from inside the repo, or replace `.` with `/path/to/repo`) |
 |---|---|---|
@@ -152,7 +163,7 @@ If a tutor session is already running, it stays pinned to its original mode unti
 Both add-ons live exclusively under `learning/` and are never installed by `install.sh`:
 
 - **Opt-in `/tutor-prep` and `/tutor-sift` agent skills (PR 2):** Install into your global agent skill directories with `python3 -B learning/install-skills.py` to research a topic into `study_docs/00-brief.agentk.md` (`/tutor-prep`) or distill long transcripts/notes into clean `study_docs/*.agentk.md` files (`/tutor-sift`).
-- **Local Web UI:** Launch a localhost-only browser interface alongside your editor with `python3 -B learning/web.py . --provider claude-cli`. Includes a pinned 7-phase stepper + sub-goal progress bar, phase-aware quick actions (1-click Diff, Hint L1→L3, Approve & Save Note), draggable split pane, Focus Mode (`Cmd/Ctrl+\`), colon commands right in chat (`:load-brief`, `:read`, `:url`, `:diff`, `:note`, `:save-note`, `:phase`, `:hint`, `:advance`, `:help`), clickable `[S#:#]` citation chips, and `?` keyboard shortcuts.
+- **Local Web UI:** Launch a localhost-only browser interface alongside your editor with `python3 -B learning/web.py . --provider claude-cli`. Includes a pinned 7-phase stepper + sub-goal progress bar, live topbar Provider/Model switcher popover, `:` command autocomplete dropdown, phase-aware quick actions (1-click Diff, Hint L1→L3, Approve & Save Note), draggable split pane, Focus Mode (`Cmd/Ctrl+\`), colon commands right in chat (`:load-brief`, `:read`, `:url`, `:diff`, `:note`, `:save-note`, `:phase`, `:hint`, `:model`, `:advance`, `:help`), clickable `[S#:#]` citation chips, and `?` keyboard shortcuts.
 
 ### The 7-Phase Learning Loop (Terminal & Web UI)
 
@@ -180,6 +191,7 @@ Every sub-goal follows a host-tracked PRIMM loop (`Planning -> Learning -> Check
 | `:compare DOC CODE` | Compare a doc against real code with required citations |
 | `:phase NAME` | Switch pedagogical phase (`learning`, `coding` [pair-build only], `reviewing`, `consolidating`) |
 | `:hint [FOCUS]` | Step up the 3-rung hint ladder (`L1` invariant -> `L2` API -> `L3` plain-English pseudocode) |
+| `:model [PROVIDER] [MODEL]` | Show or live-switch provider/model mid-session (confirms `YES`; supports `default`) |
 | `:diff S1` | Send bounded diff of your edits to attached source `S1` (enters `reviewing`) |
 | `:observations` / `:review [ID]` | View / share terminal logs you captured via `tutor capture` |
 | `:status` | Show goal, milestones, attached sources, and pending MCQ |

@@ -26,6 +26,14 @@ html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
 body { display: flex; flex-direction: column; overflow: hidden; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.model-switcher-wrap { position: relative; flex-shrink: 0; }
+.model-btn { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #bae6fd; background: var(--surface); border-color: var(--border); white-space: nowrap; }
+.model-btn:hover:not(:disabled) { border-color: var(--accent); }
+.model-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 800; width: 280px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; box-shadow: 0 12px 32px #00000088; display: none; }
+.model-popover.open { display: block; }
+.model-popover label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+.model-popover select, .model-popover input[type="text"] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 13px; margin-bottom: 10px; }
+.model-popover-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; background: #0c4a6e; color: #7dd3fc; border: 1px solid #0369a1; }
 .repo-path { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
 .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -104,7 +112,15 @@ button.active-toggle { border-color: var(--accent); color: var(--accent); backgr
 .quick-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 16px 0; background: var(--panel); border-top: 1px solid var(--border); flex-shrink: 0; }
 .quick-actions-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-right: 4px; }
 
-.composer { padding: 8px 16px 12px; background: var(--panel); flex-shrink: 0; }
+.composer { position: relative; padding: 8px 16px 12px; background: var(--panel); flex-shrink: 0; }
+.cmd-autocomplete { position: absolute; left: 16px; right: 16px; bottom: calc(100% - 4px); z-index: 700; background: var(--panel); border: 1px solid var(--accent-strong); border-radius: 8px; box-shadow: 0 -8px 24px #00000077; max-height: 240px; overflow-y: auto; display: none; }
+.cmd-autocomplete.open { display: block; }
+.cmd-ac-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 11px; cursor: pointer; border-bottom: 1px solid var(--surface); font-size: 13px; }
+.cmd-ac-item:last-child { border-bottom: none; }
+.cmd-ac-item.active, .cmd-ac-item:hover { background: #0c4a6e; color: #f8fafc; }
+.cmd-ac-label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; color: #7dd3fc; white-space: nowrap; }
+.cmd-ac-desc { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-ac-item.active .cmd-ac-desc { color: #bae6fd; }
 .composer textarea { width: 100%; min-height: 84px; max-height: 240px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: inherit; font-size: 14px; line-height: 1.45; }
 .composer textarea:focus { outline: none; border-color: var(--accent); }
 .composer-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
@@ -164,7 +180,35 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
   <div class="topbar-left">
     <span id="modeBadge" class="badge">PAIR-BUILD</span>
     <span id="repoPath" class="repo-path">Loading...</span>
-    <span id="providerMeta" class="meta"></span>
+    <div class="model-switcher-wrap">
+      <button id="providerMeta" class="small model-btn" type="button" aria-expanded="false" aria-controls="modelPopover" title="Switch provider or model">Loading ▾</button>
+      <div id="modelPopover" class="model-popover" role="dialog" aria-label="Switch provider and model">
+        <label for="modelProviderSelect">Provider</label>
+        <select id="modelProviderSelect">
+          <option value="codex-cli">codex-cli</option>
+          <option value="claude-cli">claude-cli</option>
+          <option value="agy-cli">agy-cli</option>
+          <option value="anthropic">anthropic</option>
+          <option value="openai">openai</option>
+        </select>
+        <label for="modelNameInput">Model (blank or "default" = provider default)</label>
+        <input id="modelNameInput" type="text" list="modelPresets" placeholder="default">
+        <datalist id="modelPresets">
+          <option value="default"></option>
+          <option value="sonnet"></option>
+          <option value="opus"></option>
+          <option value="haiku"></option>
+          <option value="o3"></option>
+          <option value="gpt-5.4"></option>
+          <option value="gpt-4.1"></option>
+          <option value="gemini-2.5-pro"></option>
+        </datalist>
+        <div class="model-popover-actions">
+          <button id="modelCancelBtn" class="small" type="button">Cancel</button>
+          <button id="modelSwitchBtn" class="primary small" type="button">Switch</button>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="topbar-right">
     <span id="usageMeta" class="meta">Tokens: 0 in / 0 out</span>
@@ -211,7 +255,8 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     <div id="quickActions" class="quick-actions"></div>
 
     <div class="composer">
-      <textarea id="chatInput" placeholder="Describe your goal, answer a question, or type :help, :phase coding, :hint, :diff S1... (Cmd/Ctrl+Enter = send)"></textarea>
+      <div id="cmdAutocomplete" class="cmd-autocomplete" role="listbox" aria-label="Command suggestions"></div>
+      <textarea id="chatInput" placeholder="Describe your goal, answer a question, or type : for commands (:help, :model, :phase, :hint, :diff S1)... (Cmd/Ctrl+Enter = send)"></textarea>
       <div class="composer-footer">
         <span class="hint">Cmd/Ctrl+Enter send · Cmd/Ctrl+K focus · Cmd/Ctrl+\ Focus Mode · ? shortcuts · :help commands</span>
         <button id="sendBtn" class="primary" type="button">Send</button>
@@ -336,7 +381,7 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     <div style="margin-top:10px;" class="hint">
       Chat colon commands: <code>:load-brief</code>, <code>:read PATH [F:L]</code>, <code>:url URL [F:L]</code>,
       <code>:diff S1</code>, <code>:note TOPIC</code>, <code>:save-note [--replace]</code>,
-      <code>:phase NAME</code>, <code>:hint</code>, <code>:advance</code>, <code>:help</code>.
+      <code>:phase NAME</code>, <code>:hint</code>, <code>:model [PROVIDER] [MODEL]</code>, <code>:advance</code>, <code>:help</code>.
     </div>
   </div>
 </div>
@@ -355,12 +400,34 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
   let busy = false;
   let thinkingTimer = null;
   let thinkingEl = null;
+  let acItems = [];
+  let acIndex = 0;
   const turnKindByHistoryIndex = {};
+
+  const WEB_COMMAND_DEFS = [
+    { cmd: ":load-brief", insert: ":load-brief", desc: "Attach study_docs/00-brief.agentk.md" },
+    { cmd: ":read", insert: ":read ", desc: "Attach a local file or line range" },
+    { cmd: ":url", insert: ":url ", desc: "Attach a public HTTPS URL snapshot" },
+    { cmd: ":diff", insert: ":diff ", desc: "Send bounded local diff of attached source" },
+    { cmd: ":note", insert: ":note ", desc: "Draft a concise study_docs note" },
+    { cmd: ":save-note", insert: ":save-note", desc: "Save pending note draft to study_docs/" },
+    { cmd: ":phase", insert: ":phase ", desc: "Switch pedagogical phase" },
+    { cmd: ":hint", insert: ":hint", desc: "Step up the 3-rung hint ladder (L1-L3)" },
+    { cmd: ":model", insert: ":model ", desc: "Switch provider and/or model live" },
+    { cmd: ":advance", insert: ":advance", desc: "Mark current milestone completed" },
+    { cmd: ":skip", insert: ":skip", desc: "Skip pending MCQ" },
+    { cmd: ":help", insert: ":help", desc: "Show Web chat command list" },
+  ];
 
   const els = {
     modeBadge: document.getElementById("modeBadge"),
     repoPath: document.getElementById("repoPath"),
     providerMeta: document.getElementById("providerMeta"),
+    modelPopover: document.getElementById("modelPopover"),
+    modelProviderSelect: document.getElementById("modelProviderSelect"),
+    modelNameInput: document.getElementById("modelNameInput"),
+    modelSwitchBtn: document.getElementById("modelSwitchBtn"),
+    modelCancelBtn: document.getElementById("modelCancelBtn"),
     usageMeta: document.getElementById("usageMeta"),
     focusBtn: document.getElementById("focusBtn"),
     shortcutsBtn: document.getElementById("shortcutsBtn"),
@@ -383,6 +450,7 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     mcqSubmitBtn: document.getElementById("mcqSubmitBtn"),
     mcqSkipBtn: document.getElementById("mcqSkipBtn"),
     quickActions: document.getElementById("quickActions"),
+    cmdAutocomplete: document.getElementById("cmdAutocomplete"),
     chatInput: document.getElementById("chatInput"),
     sendBtn: document.getElementById("sendBtn"),
     goalText: document.getElementById("goalText"),
@@ -552,6 +620,7 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     els.attachUrlBtn.disabled = flag;
     els.loadBriefBtn.disabled = flag;
     els.saveNoteBtn.disabled = flag;
+    els.modelSwitchBtn.disabled = flag;
     els.advanceBtn.disabled = flag || !canAdvance(currentState);
     els.quickActions.querySelectorAll("button").forEach(function(btn) {
       btn.disabled = flag;
@@ -595,7 +664,23 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     els.modeBadge.textContent = modeLabel;
     els.repoPath.textContent = state.folder || "";
     els.repoPath.title = state.folder || "";
-    els.providerMeta.textContent = "Provider: " + (state.provider || "");
+    const modelLabel = state.model || "default";
+    els.providerMeta.textContent = (state.provider || "") + " · " + modelLabel + " ▾";
+    if (Array.isArray(state.available_providers) && state.available_providers.length > 0) {
+      const currentVal = els.modelProviderSelect.value;
+      els.modelProviderSelect.innerHTML = "";
+      state.available_providers.forEach(function(prov) {
+        const opt = document.createElement("option");
+        opt.value = prov;
+        opt.textContent = prov;
+        els.modelProviderSelect.appendChild(opt);
+      });
+      if (state.available_providers.indexOf(state.provider) !== -1) {
+        els.modelProviderSelect.value = state.provider;
+      } else if (currentVal) {
+        els.modelProviderSelect.value = currentVal;
+      }
+    }
     const u = state.usage || {};
     els.usageMeta.textContent = "Tokens: " + (u.input_tokens || 0) + " in / " + (u.output_tokens || 0) + " out (" + (u.calls || 0) + " calls)";
 
@@ -797,6 +882,7 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
       ":save-note [--replace] — Save pending note draft to study_docs/ (confirms)",
       ":phase NAME — Switch phase (learning | coding | reviewing | consolidating)",
       ":hint [FOCUS] — Step up 3-rung hint ladder (L1 -> L2 -> L3)",
+      ":model [PROVIDER] [MODEL] — Switch provider and/or model live (confirms)",
       ":advance — Mark current sub-goal milestone completed (confirms)",
       ":help — Show this command list",
     ];
@@ -1133,6 +1219,34 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
       await handleSetPhase(rest);
     },
     ":hint": async function(rest) { await handleHint(rest); },
+    ":model": async function(rest) {
+      const providers = (currentState && currentState.available_providers) || ["codex-cli", "claude-cli", "agy-cli", "anthropic", "openai"];
+      if (!rest) {
+        const curProv = (currentState && currentState.provider) || "";
+        const curModel = (currentState && currentState.model) || "default";
+        showBanner("info", "Provider: " + curProv + " | Model: " + curModel + " — Usage: :model <model> | :model <provider> [model]");
+        return;
+      }
+      const tokens = splitShellTokens(rest);
+      if (tokens.length > 2) throw new Error("Use :model [PROVIDER] [MODEL] (at most 2 arguments).");
+      let targetProvider = currentState && currentState.provider;
+      let targetModel = "default";
+      if (tokens.length === 1) {
+        if (providers.indexOf(tokens[0]) !== -1) {
+          targetProvider = tokens[0];
+          targetModel = "default";
+        } else {
+          targetModel = tokens[0];
+        }
+      } else {
+        targetProvider = tokens[0];
+        targetModel = tokens[1];
+      }
+      if (providers.indexOf(targetProvider) === -1) {
+        throw new Error("Unknown provider '" + targetProvider + "'. Supported: " + providers.join(", ") + ".");
+      }
+      await handleSwitchModel(targetProvider, targetModel);
+    },
     ":advance": async function(rest) {
       if (rest) throw new Error("Use :advance with no arguments.");
       await handleAdvance();
@@ -1161,6 +1275,7 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
   }
 
   async function handleSend() {
+    closeAutocomplete();
     const message = els.chatInput.value;
     if (!message.trim()) return;
     if (message.trim().startsWith(":")) {
@@ -1175,6 +1290,130 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     }
     els.chatInput.value = "";
     await sendChatText(message);
+  }
+
+  function toggleModelPopover(forceOpen) {
+    const open = forceOpen !== undefined ? forceOpen : !els.modelPopover.classList.contains("open");
+    els.modelPopover.classList.toggle("open", open);
+    els.providerMeta.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && currentState) {
+      if (currentState.provider) els.modelProviderSelect.value = currentState.provider;
+      els.modelNameInput.value = currentState.model && currentState.model !== "default" ? currentState.model : "";
+      els.modelNameInput.focus();
+    }
+  }
+
+  async function handleSwitchModel(providerName, modelName) {
+    const cleanProv = String(providerName || "").trim();
+    const cleanModel = String(modelName || "").trim();
+    const label = (!cleanModel || cleanModel.toLowerCase() === "default" || cleanModel.toLowerCase() === "none") ? "default" : cleanModel;
+    if (!window.confirm("Switch tutor to " + cleanProv + " (model: " + label + ")? Future turns and approved excerpts will be sent to this provider/model.")) return;
+    await runAction(async function() {
+      const data = await api("POST", "/api/model", {
+        provider: cleanProv,
+        model: label === "default" ? "" : cleanModel,
+        confirmed: true,
+      });
+      toggleModelPopover(false);
+      showToast("ok", "Switched to " + data.provider + " (" + data.model + ")");
+      renderState(data.state);
+    });
+  }
+
+  function closeAutocomplete() {
+    acItems = [];
+    acIndex = 0;
+    els.cmdAutocomplete.classList.remove("open");
+    els.cmdAutocomplete.innerHTML = "";
+  }
+
+  function computeAutocompleteItems(rawVal) {
+    if (!rawVal.startsWith(":") || rawVal.indexOf("\n") !== -1) return [];
+    const spaceIdx = rawVal.indexOf(" ");
+    let items = [];
+    if (spaceIdx === -1) {
+      const prefix = rawVal.toLowerCase();
+      items = WEB_COMMAND_DEFS.filter(function(item) {
+        return item.cmd.startsWith(prefix);
+      }).map(function(item) {
+        return { label: item.cmd, desc: item.desc, insert: item.insert };
+      });
+    } else {
+      const cmd = rawVal.slice(0, spaceIdx).toLowerCase();
+      const argText = rawVal.slice(spaceIdx + 1);
+      if (argText.indexOf(" ") !== -1) return [];
+      const argLower = argText.toLowerCase();
+      if (cmd === ":phase") {
+        const phases = (currentState && currentState.phase_status && currentState.phase_status.available_phases) || ["learning", "reviewing", "consolidating"];
+        items = phases.filter(function(p) { return p.startsWith(argLower); }).map(function(p) {
+          return { label: ":phase " + p, desc: "Switch to " + p + " phase", insert: ":phase " + p };
+        });
+      } else if (cmd === ":diff") {
+        const refs = (currentState && currentState.references || []).filter(function(r) { return r.kind === "local"; });
+        items = refs.filter(function(r) { return r.id.toLowerCase().startsWith(argLower); }).map(function(r) {
+          return { label: ":diff " + r.id, desc: r.locator, insert: ":diff " + r.id };
+        });
+      } else if (cmd === ":model") {
+        const providers = (currentState && currentState.available_providers) || ["codex-cli", "claude-cli", "agy-cli", "anthropic", "openai"];
+        items = providers.filter(function(p) { return p.toLowerCase().startsWith(argLower); }).map(function(p) {
+          return { label: ":model " + p, desc: "Switch provider to " + p, insert: ":model " + p + " " };
+        });
+      }
+    }
+    if (items.length === 1 && items[0].insert === rawVal) return [];
+    return items;
+  }
+
+  function renderAutocomplete() {
+    els.cmdAutocomplete.innerHTML = "";
+    if (acItems.length === 0) {
+      els.cmdAutocomplete.classList.remove("open");
+      return;
+    }
+    if (acIndex >= acItems.length) acIndex = 0;
+    acItems.forEach(function(item, idx) {
+      const row = document.createElement("div");
+      row.className = "cmd-ac-item" + (idx === acIndex ? " active" : "");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", idx === acIndex ? "true" : "false");
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "cmd-ac-label";
+      labelSpan.textContent = item.label;
+      const descSpan = document.createElement("span");
+      descSpan.className = "cmd-ac-desc";
+      descSpan.textContent = item.desc;
+      row.appendChild(labelSpan);
+      row.appendChild(descSpan);
+      row.addEventListener("mousedown", function(ev) {
+        ev.preventDefault();
+        acceptAutocomplete(idx);
+      });
+      els.cmdAutocomplete.appendChild(row);
+    });
+    els.cmdAutocomplete.classList.add("open");
+  }
+
+  function updateAutocomplete() {
+    const items = computeAutocompleteItems(els.chatInput.value);
+    if (items.length === 0) {
+      closeAutocomplete();
+      return;
+    }
+    acItems = items;
+    if (acIndex >= acItems.length) acIndex = 0;
+    renderAutocomplete();
+  }
+
+  function acceptAutocomplete(idx) {
+    const chosen = acItems[idx];
+    if (!chosen) return;
+    els.chatInput.value = chosen.insert;
+    els.chatInput.focus();
+    if (chosen.insert.endsWith(" ")) {
+      updateAutocomplete();
+    } else {
+      closeAutocomplete();
+    }
   }
 
   async function handleSetPhase(phaseName) {
@@ -1410,6 +1649,11 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
       setFocusMode(!els.workspace.classList.contains("focus-mode"));
       return;
     }
+    if (ev.key === "Escape" && els.modelPopover.classList.contains("open")) {
+      ev.preventDefault();
+      toggleModelPopover(false);
+      return;
+    }
     if (ev.key === "Escape" && els.shortcutsModal.classList.contains("open")) {
       ev.preventDefault();
       toggleShortcutsModal(false);
@@ -1426,13 +1670,62 @@ kbd { background: var(--surface); border: 1px solid var(--border); border-radius
     }
   });
 
+  els.providerMeta.addEventListener("click", function(ev) {
+    ev.stopPropagation();
+    toggleModelPopover();
+  });
+  els.modelCancelBtn.addEventListener("click", function() { toggleModelPopover(false); });
+  els.modelSwitchBtn.addEventListener("click", function() {
+    handleSwitchModel(els.modelProviderSelect.value, els.modelNameInput.value);
+  });
+  els.modelNameInput.addEventListener("keydown", function(ev) {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      handleSwitchModel(els.modelProviderSelect.value, els.modelNameInput.value);
+    }
+  });
+  document.addEventListener("click", function(ev) {
+    if (els.modelPopover.classList.contains("open") && !els.modelPopover.contains(ev.target) && ev.target !== els.providerMeta) {
+      toggleModelPopover(false);
+    }
+  });
+
   els.confSlider.addEventListener("input", function() {
     els.confVal.textContent = els.confSlider.value + "%";
+  });
+  els.chatInput.addEventListener("input", updateAutocomplete);
+  els.chatInput.addEventListener("blur", function() {
+    window.setTimeout(closeAutocomplete, 120);
   });
   els.chatInput.addEventListener("keydown", function(ev) {
     if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
       ev.preventDefault();
+      closeAutocomplete();
       handleSend();
+      return;
+    }
+    const acOpen = acItems.length > 0 && els.cmdAutocomplete.classList.contains("open");
+    if (!acOpen) return;
+    if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      acIndex = (acIndex + 1) % acItems.length;
+      renderAutocomplete();
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
+      acIndex = (acIndex - 1 + acItems.length) % acItems.length;
+      renderAutocomplete();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      closeAutocomplete();
+    } else if (ev.key === "Tab") {
+      ev.preventDefault();
+      acceptAutocomplete(acIndex);
+    } else if (ev.key === "Enter" && !ev.shiftKey) {
+      const chosen = acItems[acIndex];
+      if (chosen && els.chatInput.value !== chosen.insert) {
+        ev.preventDefault();
+        acceptAutocomplete(acIndex);
+      }
     }
   });
   els.sendBtn.addEventListener("click", handleSend);

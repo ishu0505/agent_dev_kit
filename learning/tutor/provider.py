@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import selectors
 import shutil
 import subprocess
@@ -13,6 +14,8 @@ from urllib import error, request
 from .enrollment import TutorError
 
 MAX_RESPONSE_BYTES = 1024 * 1024
+MAX_MODEL_NAME_BYTES = 128
+MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 PROVIDERS = ("anthropic", "openai", "claude-cli", "codex-cli", "agy-cli")
 CLI_PROVIDERS = ("claude-cli", "codex-cli", "agy-cli")
 CLI_EXECUTABLES = {"claude-cli": "claude", "codex-cli": "codex", "agy-cli": "agy"}
@@ -366,13 +369,43 @@ def _parse_agy_stream(stdout):
     return result_text, in_tokens, out_tokens
 
 
+def validate_model_name(model):
+    """Validate an optional model name; reject leading '-' flags, control chars, or >128 bytes."""
+    if model is None:
+        return None
+    if not isinstance(model, str):
+        raise TutorError("Model name must be a string.")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in model):
+        raise TutorError("Invalid model name.")
+    cleaned = model.strip()
+    if not cleaned:
+        return None
+    if len(cleaned.encode("utf-8")) > MAX_MODEL_NAME_BYTES or not MODEL_NAME_RE.fullmatch(cleaned):
+        raise TutorError("Invalid model name. Use 1-128 safe characters starting with a letter or digit.")
+    return cleaned
+
+
+def switch_provider(current_provider, provider_name, model=None):
+    """Build a validated replacement TextProvider preserving cumulative session usage stats."""
+    transport = getattr(current_provider, "transport", post_json)
+    cli_runner = getattr(current_provider, "cli_runner", _run_claude_cli)
+    new_provider = TextProvider(provider_name, model=model, transport=transport, cli_runner=cli_runner)
+    if hasattr(current_provider, "usage_summary"):
+        stats = current_provider.usage_summary()
+        new_provider.calls = int(stats.get("calls", 0))
+        new_provider.input_tokens = int(stats.get("input_tokens", 0))
+        new_provider.output_tokens = int(stats.get("output_tokens", 0))
+        new_provider.total_latency_ms = int(stats.get("total_latency_ms", 0))
+    return new_provider
+
+
 class TextProvider:
     """One pinned provider and model; structured output carries no executable capability."""
 
-    def __init__(self, name, model="", transport=post_json, cli_runner=_run_claude_cli):
+    def __init__(self, name, model=None, transport=post_json, cli_runner=_run_claude_cli):
         if name not in PROVIDERS:
             raise TutorError("Choose a supported provider explicitly.")
-        cleaned_model = (model or "").strip()
+        cleaned_model = validate_model_name(model)
         if name in ("anthropic", "openai"):
             if not cleaned_model:
                 raise TutorError("Choose a supported provider and model explicitly.")
@@ -382,8 +415,6 @@ class TextProvider:
                 raise TutorError(f"Set {key_name} in your terminal before launching the tutor.")
             self.executable = None
         else:
-            if cleaned_model and (cleaned_model.startswith("-") or any(ch.isspace() or not ch.isprintable() for ch in cleaned_model)):
-                raise TutorError(f"Invalid model name for {name}.")
             self.key = ""
             binary = CLI_EXECUTABLES[name]
             found = shutil.which(binary)
