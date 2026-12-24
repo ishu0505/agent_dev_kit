@@ -48,7 +48,7 @@ EOF
 }
 
 banner_setting() {  # every (also "on", the default), first or off
-  setting=$(sed -n 's/^SESSION_BANNER="\{0,1\}\([a-z]*\).*/\1/p' .agent-workspace/workspace.conf 2>/dev/null | tail -1)
+  setting=$(. .agent-workspace/kit/lib.sh && conf_value .agent-workspace/workspace.conf SESSION_BANNER)
   case "$setting" in off|first) echo "$setting" ;; *) echo every ;; esac
 }
 workspace_line() {  # "agent-kit <version> · workspace: <name> · level: workspace · ..."
@@ -73,6 +73,7 @@ banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hoo
   if [ "${1:-}" = turn ] && [ -f .agent-workspace/kit/chat-style.sh ]; then
     hook_sid=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-sid 2>/dev/null)
     style_note=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-turn 2>/dev/null)
+    [ -n "$hook_sid" ] && [ -n "$style_note" ] && style_note="(agent-kit chat-style session: $hook_sid) $style_note"
   fi
   if [ "$setting" = off ]; then
     [ -n "$style_note" ] && printf '%s\n' "$style_note"
@@ -95,7 +96,7 @@ banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hoo
     [ -n "$fact" ] && footer_ask="End every reply with this programmatic receipt line (append any unhooked items if needed): \"agent-kit used: $fact\"."
   fi
   ask="agent-kit workspace: start every reply with this one line: \"$(workspace_line)\", with the path of each repo map you read for this prompt added after \"map:\". $footer_ask"
-  [ -n "$hook_sid" ] && ask="$ask (agent-kit chat-style session: $hook_sid)"
+  [ -n "$hook_sid" ] && [ -z "$style_note" ] && ask="$ask (agent-kit chat-style session: $hook_sid)"
   [ -n "$style_note" ] && ask="$ask $style_note"
   printf '%s\n' "$ask"
 }

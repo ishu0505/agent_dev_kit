@@ -285,3 +285,127 @@ ws_bad_chk=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh check alpha 2>&1 |
 printf '%s' "$ws_bad_chk" | grep -q 'FAIL  .agent-workspace/workspace.conf: CHAT_STYLE="on" is not a chat style' &&
   ok "chat-style: workspace.sh check rejects invalid workspace.conf CHAT_STYLE" ||
   bad "chat-style: workspace.sh check rejects invalid workspace.conf CHAT_STYLE" "$ws_bad_chk"
+
+# --- 5. Follow-ups to 0.26.8: paths, config syntax, and where the style reaches ---
+# A path written through a link (or a Windows C:/ form) is the same folder.
+AL=$(variant alias_target)
+if ln -s "$AL" "$WORK/alias_link" 2>/dev/null && [ -L "$WORK/alias_link" ]; then
+  (cd "$AL" && printf '{"tool_name":"Read","tool_input":{"file_path":"%s/services/auth/AGENTS.md"}}\n' "$WORK/alias_link" |
+    sh .agents/kit/turn-state.sh tool claude)
+  alias_sum=$(cd "$AL" && sh .agents/kit/turn-state.sh summary)
+  case "$alias_sum" in
+    "maps services/auth/AGENTS.md "*) ok "turn-state: a map read through a linked path keeps its folder" ;;
+    *) bad "turn-state: a map read through a linked path keeps its folder" "$alias_sum" ;;
+  esac
+fi
+if command -v cygpath >/dev/null 2>&1; then
+  win_path=$(cygpath -w "$AL" | sed 's/\\/\\\\/g')
+  (cd "$AL" && sh .agents/kit/turn-state.sh reset &&
+    printf '{"tool_name":"Read","tool_input":{"file_path":"%s\\\\services\\\\auth\\\\AGENTS.md"}}\n' "$win_path" |
+    sh .agents/kit/turn-state.sh tool claude)
+  win_sum=$(cd "$AL" && sh .agents/kit/turn-state.sh summary)
+  case "$win_sum" in
+    "maps services/auth/AGENTS.md "*) ok "turn-state: a native Windows path keeps its folder" ;;
+    *) bad "turn-state: a native Windows path keeps its folder" "$win_sum" ;;
+  esac
+fi
+
+# A malformed line keeps the default, and check.sh names it with the fix.
+MF=$(variant malformed_conf)
+printf '\nCODING_STANDARD="off" oops\n' >> "$MF/.agents/agent-kit.conf"
+mf_value=$(cd "$MF" && CODING_STANDARD=on && . ./.agents/kit/lib.sh && load_conf && echo "$CODING_STANDARD")
+mf_check=$(cd "$MF" && sh .agents/kit/check.sh 2>&1)
+[ "$mf_value" = on ] && printf '%s' "$mf_check" | grep -q 'CODING_STANDARD is malformed' &&
+  printf '%s' "$mf_check" | grep -q 'fix: write it as CODING_STANDARD="value"' &&
+  ok "config: a malformed line keeps the default and check.sh says how to fix it" ||
+  bad "config: a malformed line keeps the default and check.sh says how to fix it" "$mf_value / $mf_check"
+
+# Every reader agrees on each way to write a value.
+conf_bad=""
+while IFS='|' read -r written expected; do
+  printf 'BASE_BRANCH=%s\n' "$written" > "$WORK/one.conf"
+  loaded=$(. "$KIT/templates/kit/lib.sh" && BASE_BRANCH=kept && load_conf "$WORK/one.conf" && echo "$BASE_BRANCH")
+  valued=$(. "$KIT/templates/kit/lib.sh" && conf_value "$WORK/one.conf" BASE_BRANCH)
+  [ "$loaded" = "$expected" ] && [ "${valued:-kept}" = "$expected" ] || conf_bad="$conf_bad [$written: $loaded, $valued]"
+done <<'EOF'
+"dev"|dev
+"dev" # note|dev
+"dev # note|dev
+dev"|dev
+dev # note|dev
+release#2|release#2
+"release #2"|release #2
+"a"b"|kept
+EOF
+[ -z "$conf_bad" ] && ok "config: every reader agrees on quotes, a missing quote, comments and #" ||
+  bad "config: every reader agrees on quotes, a missing quote, comments and #" "$conf_bad"
+
+# A pasted log must not stall the prompt hook (the id may come after the prompt).
+BIG=$(variant big_prompt)
+awk 'BEGIN { printf "{\"prompt\":\"why does chat-style log "; for (i = 0; i < 12000; i++) printf "line %d of a pasted \\\"log\\\" with more text to fill it\\n", i; printf "\",\"session_id\":\"big-1\"}" }' > "$WORK/big.json"
+big_start=$(date +%s)
+big_out=$(cd "$BIG" && sh .agents/kit/sessions.sh turn claude < "$WORK/big.json")
+big_time=$(($(date +%s) - big_start))
+[ "$big_time" -le 10 ] && printf '%s' "$big_out" | grep -q 'chat-style session: big-1' &&
+  ok "chat-style: a 600 KB prompt does not stall the prompt hook" ||
+  bad "chat-style: a 600 KB prompt does not stall the prompt hook" "${big_time}s: $big_out"
+
+# Banner off and native style: the turn hook stays silent. A backslash in the id cuts nothing.
+QT=$(variant quiet_turn)
+printf '\nSESSION_BANNER="off"\n' >> "$QT/.agents/agent-kit.conf"
+quiet=$(cd "$QT" && printf '{"session_id":"q-1","prompt":"hi"}' | sh .agents/kit/sessions.sh turn claude)
+slash=$(cd "$QT" && printf '%s' '{"session_id":"a\\cb","prompt":"/chat-style direct"}' | sh .agents/kit/sessions.sh turn claude)
+[ -z "$quiet" ] && printf '%s' "$slash" | grep -q 'agent-kit chat-style (direct)' &&
+  ok "chat-style: banner off stays silent in native style, and a backslash in the session id cuts nothing" ||
+  bad "chat-style: banner off stays silent in native style, and a backslash in the session id cuts nothing" "$quiet / $slash"
+
+# Workspace that is itself a kit repo: the skill and the repo hook share one state.
+MW=$(variant meta_ws)
+(cd "$MW" && AGENT_KIT_STATE="$WORK/.ak-meta" sh "$KIT/templates/workspace/workspace.sh" init --meta >/dev/null 2>&1 &&
+  sh .agent-workspace/kit/chat-style.sh --workspace . set direct --session m1 >/dev/null)
+meta_turn=$(cd "$MW" && printf '{"session_id":"m1"}' | sh .agents/kit/sessions.sh turn claude)
+printf '%s' "$meta_turn" | grep -q 'agent-kit chat-style (direct)' &&
+  ok "chat-style: a --meta workspace and its repo hooks share the session style" ||
+  bad "chat-style: a --meta workspace and its repo hooks share the session style" "$meta_turn"
+
+# Two workspaces share one linked repo: the workspace that starts the session decides.
+SHARED=$(variant shared_repo)
+(cd "$SHARED" && sh .agents/kit/todo.sh add task "Shared todo" >/dev/null)
+for side in direct native; do
+  mkdir -p "$WORK/ws_$side"
+  (cd "$WORK/ws_$side" && export AGENT_KIT_STATE="$WORK/.ak-two" &&
+    sh "$KIT/templates/workspace/workspace.sh" init >/dev/null 2>&1 &&
+    sh .agent-workspace/kit/workspace.sh add "$SHARED" >/dev/null 2>&1
+    printf '\nCHAT_STYLE="%s" # style\n' "$side" >> .agent-workspace/workspace.conf
+    sed 's/^\(REPOS=".*"\).*/\1 # linked/' .agent-workspace/workspace.conf > conf.tmp && mv conf.tmp .agent-workspace/workspace.conf)
+done
+two_direct=$(cd "$WORK/ws_direct" && printf '{"session_id":"t1"}' | AGENT_KIT_STATE="$WORK/.ak-two" sh .agent-workspace/kit/ws-hook.sh session-start 2>&1)
+two_native=$(cd "$WORK/ws_native" && printf '{"session_id":"t2"}' | AGENT_KIT_STATE="$WORK/.ak-two" sh .agent-workspace/kit/ws-hook.sh session-start 2>&1)
+grep -q '^REPOS="..*" # linked' "$WORK/ws_direct/.agent-workspace/workspace.conf" &&
+  printf '%s' "$two_direct" | grep -q 'shared_repo\]: waiting items' &&
+  printf '%s' "$two_native" | grep -q 'shared_repo\]: ' &&
+  ! printf '%s' "$two_native" | grep -q 'shared_repo\]: waiting items' &&
+  ok "chat-style: a repo in two workspaces follows the one that starts the session (REPOS with a comment)" ||
+  bad "chat-style: a repo in two workspaces follows the one that starts the session (REPOS with a comment)" "$two_direct
+---
+$two_native"
+
+# A file read in a zero-copy linked repo counts as that repo.
+(cd "$WORK/ws_direct" && export AGENT_KIT_STATE="$WORK/.ak-two" &&
+  printf '{"toolName":"read_file","toolInput":{"Path":"%s/go.mod"}}\n' "$SHARED" | sh .agent-workspace/kit/ws-hook.sh --agy pre-tool)
+linked_sum=$(cd "$WORK/ws_direct" && sh .agent-workspace/kit/turn-state.sh --workspace "$WORK/ws_direct" summary)
+case "$linked_sum" in
+  "repos shared_repo "*) ok "turn-state: a file in a linked repo counts as that repo" ;;
+  *) bad "turn-state: a file in a linked repo counts as that repo" "$linked_sum" ;;
+esac
+
+# Cursor in a child repo gets the style its workspace sets; the rule file is git-ignored.
+mkdir -p "$WORK/ws_cursor" && cp -R "$SHARED" "$WORK/ws_cursor/child"
+(cd "$WORK/ws_cursor" && AGENT_KIT_STATE="$WORK/.ak-cursor" sh "$KIT/templates/workspace/workspace.sh" init >/dev/null 2>&1
+  printf '\nCHAT_STYLE="direct"\n' >> .agent-workspace/workspace.conf
+  cd child && printf '\nAGENTS_USED="claude cursor"\n' >> .agents/agent-kit.conf && sh .agents/kit/wire.sh --quiet)
+grep -q 'chat-style.agentk.md' "$WORK/ws_cursor/child/.cursor/rules/agent-kit.mdc" 2>/dev/null &&
+  grep -qxF '/.cursor/rules/agent-kit.mdc' "$FIXTURES/installed/.gitignore" &&
+  grep -qxF '/AGENTS.override.md' "$FIXTURES/installed/.gitignore" &&
+  ok "chat-style: Cursor in a child repo inherits the workspace style, and its rule file is git-ignored" ||
+  bad "chat-style: Cursor in a child repo inherits the workspace style, and its rule file is git-ignored" "$(cat "$FIXTURES/installed/.gitignore")"

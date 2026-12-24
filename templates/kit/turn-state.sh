@@ -48,8 +48,17 @@ add_unique() {  # add_unique <file> <value>
   printf '%s\n' "$2" >> "$1" 2>/dev/null || true
 }
 
-norm_path() {
-  printf '%s' "$1" | sed 's|^/private/var/|/var/|; s|^/private/tmp/|/tmp/|'
+real_path() {  # real_path <path>: symlinks, mounts and C:/ forms resolved in the folders that exist
+  case "$1" in /*|[A-Za-z]:/*) ;; *) printf '%s' "$1"; return ;; esac
+  existing=$1
+  missing=""
+  while [ -n "$existing" ] && [ ! -d "$existing" ]; do
+    missing="/${existing##*/}$missing"
+    case "$existing" in */*) existing=${existing%/*} ;; *) existing="" ;; esac
+  done
+  [ -n "$existing" ] || { printf '%s' "$1"; return; }
+  physical=$(cd "$existing" 2>/dev/null && pwd -P) || physical=$existing
+  printf '%s%s' "${physical%/}" "$missing"
 }
 
 extract_json_field() {  # extract_json_field <key> (reads stdin; handles escaped quotes)
@@ -86,8 +95,9 @@ record_tool() {
   fi
   [ -n "$tool" ] && printf '%s\n' "$tool" >> "$STATE_DIR/tools" 2>/dev/null || true
 
-  # Unescape JSON quotes before extracting path/command tokens.
-  clean_payload=$(printf '%s' "$payload" | sed 's/\\"/"/g')
+  # Unescape JSON quotes before extracting path/command tokens. A payload with
+  # a Windows drive path ("C:\\repo\\AGENTS.md") gets forward slashes.
+  clean_payload=$(printf '%s' "$payload" | sed -e 's/\\"/"/g' -e '/[A-Za-z]:\\\\/s/\\\\/\//g')
   paths=$(printf '%s' "$clean_payload" | awk '
     {
       gsub(/\r/, "")
@@ -103,16 +113,14 @@ record_tool() {
   ws_norm=""
   repo_norm=""
   if [ "$MODE" = "workspace" ] && [ -n "$WS_ROOT" ]; then
-    ws_phys=$(cd "$WS_ROOT" 2>/dev/null && pwd -P)
-    ws_norm=$(norm_path "${ws_phys:-$WS_ROOT}")
+    ws_norm=$(real_path "$WS_ROOT")
   elif [ -n "${REPO_ROOT:-}" ]; then
-    repo_phys=$(cd "$REPO_ROOT" 2>/dev/null && pwd -P)
-    repo_norm=$(norm_path "${repo_phys:-$REPO_ROOT}")
+    repo_norm=$(real_path "$REPO_ROOT")
   fi
 
   printf '%s\n' "$paths" | while IFS= read -r p; do
     [ -n "$p" ] || continue
-    p_norm=$(norm_path "$p")
+    p_norm=$(real_path "$p")
     case "$p_norm" in
       *WORKSPACE.agentk.md)
         add_unique "$STATE_DIR/maps" "WORKSPACE.agentk.md"
@@ -135,9 +143,9 @@ record_tool() {
         add_unique "$STATE_DIR/maps" "$rel"
         ;;
     esac
-    case "$p_norm" in
+    case "$p" in  # as written: a linked skill folder may resolve elsewhere
       */skills/*/SKILL.md|skills/*/SKILL.md)
-        sk=$(printf '%s' "$p_norm" | sed 's|.*skills/\([^/]*\)/SKILL\.md$|\1|')
+        sk=$(printf '%s' "$p" | sed 's|.*skills/\([^/]*\)/SKILL\.md$|\1|')
         add_unique "$STATE_DIR/skills" "$sk"
         ;;
     esac
@@ -145,8 +153,8 @@ record_tool() {
       (cd "$WS_ROOT" && sh .agent-workspace/kit/workspace.sh repos --paths 2>/dev/null) | while IFS="$(printf '\t')" read -r alias rpath _rest; do
         [ -n "$alias" ] && [ -n "$rpath" ] || continue
         case "$rpath" in
-          /*) r_norm=$(norm_path "$rpath") ;;
-          *)  r_norm="$ws_norm/$rpath" ;;
+          /*|[A-Za-z]:/*) r_norm=$(real_path "$rpath") ;;
+          *) r_norm=$(real_path "$ws_norm/$rpath") ;;
         esac
         case "$p_norm" in
           "$r_norm"|"$r_norm/"*|"./$alias/"*|"$alias/"*) add_unique "$STATE_DIR/repos" "$alias" ;;

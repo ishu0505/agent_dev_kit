@@ -214,3 +214,31 @@ out=$(sh "$KIT/install.sh" --maps beside "$F3" 2>&1)
 [ "$before" = "$(cksum < "$F3/.claude/settings.local.json")" ] &&
   printf '%s' "$out" | grep -q 'tracked.*settings.local.json' &&
   ok "beside: scope warning migration preserves tracked local settings" || bad "beside: scope warning migration preserves tracked local settings" "$out"
+
+# Comments after config values must not make an upgrade forget that this is a team repo.
+CB="$TR/commented"; git clone -q "$TR/remote.git" "$CB" 2>/dev/null
+sh "$KIT/install.sh" --maps beside "$CB" >/dev/null 2>&1
+edit 's/^MAPS="beside".*/MAPS="beside" # team repo/; s/^SHARE="none".*/SHARE="none" # local/' "$CB/.agents/agent-kit.conf"
+out=$(sh "$KIT/install.sh" "$CB" 2>&1)
+grep -q '^MAPS="beside" # team repo' "$CB/.agents/agent-kit.conf" && [ -z "$(git -C "$CB" status --porcelain)" ] &&
+  ok "beside: an upgrade reads config values followed by comments and stays local" ||
+  bad "beside: an upgrade reads config values followed by comments and stays local" "$(git -C "$CB" status --porcelain; printf '%s' "$out")"
+
+# A missing quote is still a team repo; a value nobody can read stops the install.
+edit 's/^MAPS=.*/MAPS="beside/; s/^SHARE=.*/SHARE="none/' "$CB/.agents/agent-kit.conf"
+sh "$KIT/install.sh" "$CB" >/dev/null 2>&1
+[ -z "$(git -C "$CB" status --porcelain)" ] && [ ! -e "$CB/.codex" ] && missing_quote=kept || missing_quote=lost
+edit 's/^MAPS=.*/MAPS="beside" oops/' "$CB/.agents/agent-kit.conf"
+if out=$(sh "$KIT/install.sh" "$CB" 2>&1); then stopped=no; else stopped=yes; fi
+[ "$missing_quote" = kept ] && [ "$stopped" = yes ] && printf '%s' "$out" | grep -q 'fix: write it as MAPS="value"' &&
+  ok "beside: a missing quote keeps the mode, and an unreadable MAPS stops the install with its fix" ||
+  bad "beside: a missing quote keeps the mode, and an unreadable MAPS stops the install with its fix" "$missing_quote / $out"
+
+# pod-add from a copied .claude/skills (no symlinks) still finds the kit's map.
+PC=$(variant pod_copy); PS=$(variant pod_sibling)
+edit 's/^MAPS=.*/MAPS="beside"/' "$PS/.agents/agent-kit.conf"; echo '# mine' > "$PS/AGENTS.agentk.md"
+rm -rf "$PC/.claude/skills"; mkdir -p "$PC/.claude"; cp -R "$PC/.agents/skills" "$PC/.claude/skills"
+out=$(cd "$PC" && sh .claude/skills/pod-add/pod.sh add "$PS" 2>&1; sh .claude/skills/pod-add/pod.sh list 2>&1)
+printf '%s' "$out" | grep -q 'pod_sibling/AGENTS.agentk.md' &&
+  ok "pod-add: a copied skills folder still finds a team repo's kit map" ||
+  bad "pod-add: a copied skills folder still finds a team repo's kit map" "$out"

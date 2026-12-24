@@ -36,7 +36,7 @@ fi
 # the skill and the repo hooks agree.
 if [ -n "$WS_ROOT" ] && [ -f "$WS_ROOT/.agents/kit/VERSION" ]; then
   meta_top=$(cd "$WS_ROOT" && git rev-parse --show-toplevel 2>/dev/null)
-  [ -n "$meta_top" ] && [ "$(cd "$meta_top" && pwd)" = "$WS_ROOT" ] && WS_ROOT=""
+  [ -n "$meta_top" ] && [ "$(cd "$meta_top" && pwd -P)" = "$(cd "$WS_ROOT" && pwd -P)" ] && WS_ROOT=""
   [ -z "$WS_ROOT" ] && { cd "$meta_top" || exit 1; }
 fi
 
@@ -102,7 +102,7 @@ safe_session_key() {  # safe_session_key <id>: s-c-<id> for short lowercase ids,
   printf 's-h-%s-%s' "${clean:-id}" "$sum"
 }
 
-json_top_field() {  # json_top_field <key>: top-level (depth 1) string or scalar value from JSON stdin
+json_top_field() {  # json_top_field <key>: top-level (depth 1) string (its first 4096 characters) or scalar from JSON stdin
   awk -v target="$1" '
     { gsub(/\r/, ""); buf = buf (NR > 1 ? "\n" : "") $0 }
     function hexval(h,   i, d, v) {
@@ -148,19 +148,16 @@ json_top_field() {  # json_top_field <key>: top-level (depth 1) string or scalar
         c = substr(buf, i, 1)
         if (c ~ /[[:space:]]/) { i++; continue }
         if (c == "\"") {
-          start = i + 1; i++
-          while (i <= n) {
-            ch = substr(buf, i, 1)
-            if (ch == "\\") { i += 2; continue }
-            if (ch == "\"") break
-            i++
-          }
-          tok = unescape(substr(buf, start, i - start))
-          i++
+          # One match per string: a per-character walk is quadratic in awk, and
+          # a pasted log makes the prompt hundreds of KB long.
+          rest = substr(buf, i + 1)
+          if (!match(rest, /^([^"\\]|\\(.|\n))*"/)) exit
+          raw = substr(rest, 1, RLENGTH - 1)
+          i += RLENGTH + 1
           if (depth == 1 && state == "key") {
-            cur_key = tok; state = "colon"
+            cur_key = unescape(raw); state = "colon"
           } else if (depth == 1 && state == "val") {
-            if (cur_key == target) { printf "%s", tok; exit }
+            if (cur_key == target) { printf "%s", unescape(substr(raw, 1, 4096)); exit }
             state = "after"
           }
           continue
@@ -395,7 +392,7 @@ resolve_hook_sid() {  # resolve_hook_sid <json_payload>: hook JSON > env > (empt
 }
 
 maybe_apply_prompt_command() {  # maybe_apply_prompt_command <json_payload> <sid>
-  [ -n "$1" ] || return 0
+  case "$1" in *chat-style*) ;; *) return 0 ;; esac
   # Antigravity repeats PreInvocation for each model call of one prompt.
   inv_num=$(printf '%s' "$1" | json_top_field "invocationNum" | tr -d '\r\n')
   if [ -n "$inv_num" ] && [ "$inv_num" != "0" ]; then

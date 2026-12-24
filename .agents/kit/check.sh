@@ -531,15 +531,18 @@ check_numbers() {  # every number setting is a whole number; a bad one falls bac
   done
 }
 
+check_conf_syntax() {  # every config line is KEY="value", with an optional # comment after it
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    fail "$CONF: ${line%%=*} is malformed: ${line#*=__MALFORMED__:}" \
+      "write it as ${line%%=*}=\"value\", with nothing after the closing quote but an optional # comment"
+  done <<EOF
+$(parse_conf_file "$CONF" | grep '=__MALFORMED__:')
+EOF
+}
+
 check_chat_style() {  # CHAT_STYLE in agent-kit.conf is empty (inherit), native, off, or direct
-  if command -v parse_conf_file >/dev/null 2>&1; then
-    malformed=$(parse_conf_file "$CONF" | sed -n 's/^CHAT_STYLE=__MALFORMED__://p' | tail -1)
-    if [ -n "$malformed" ]; then
-      fail "CHAT_STYLE=$malformed in $CONF is malformed" \
-        "set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" (inherit workspace) in $CONF"
-      return
-    fi
-  fi
+  parse_conf_file "$CONF" | grep -q '^CHAT_STYLE=__MALFORMED__:' && return  # check_conf_syntax reports it
   case "$CHAT_STYLE" in
     ""|native|off|direct) ;;
     *) fail "CHAT_STYLE=\"$CHAT_STYLE\" is not a chat style" \
@@ -837,6 +840,7 @@ notes() {  # hints that never fail: a newer kit, code written without its docs
 TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 TMP_MAPS="$TMP/maps" TMP_TOKENS="$TMP/tokens" TMP_ENV="$TMP/env" TMP_SIZES="$TMP/sizes" TMP_CMDS="$TMP/cmds"
+check_conf_syntax
 check_numbers
 check_chat_style
 check_maps

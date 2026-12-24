@@ -20,7 +20,9 @@ check_upgrade_version() {
 
 # parse_conf_file <file>: emit KEY=value lines from a config file. Supports
 # quoted values with optional trailing "# comment", unquoted values with
-# trailing spaces/comments trimmed, and CRLF line endings. Never executes shell.
+# trailing spaces/comments trimmed (a # inside a word is kept), one missing
+# quote, and CRLF line endings. Any other line gives KEY=__MALFORMED__:<text>.
+# Never executes shell.
 parse_conf_file() {
   [ -f "${1:-}" ] || return 0
   awk '
@@ -34,15 +36,21 @@ parse_conf_file() {
       rest = substr(line, RLENGTH + 1)
       if (substr(rest, 1, 1) == "\"") {
         q = index(substr(rest, 2), "\"")
-        if (q == 0) { print key "=__MALFORMED__:" rest; next }
+        if (q == 0) {  # the closing quote is missing: the value is still clear
+          val = substr(rest, 2)
+          sub(/[[:space:]]+(#.*)?$/, "", val)
+          print key "=" val
+          next
+        }
         val = substr(rest, 2, q - 1)
         tail = substr(rest, q + 2)
         sub(/^[[:space:]]+/, "", tail)
         if (tail != "" && substr(tail, 1, 1) != "#") { print key "=__MALFORMED__:" rest; next }
       } else {
-        sub(/[[:space:]]*#.*$/, "", rest)
         sub(/^[[:space:]]+/, "", rest)
+        sub(/(^|[[:space:]]+)#.*$/, "", rest)
         sub(/[[:space:]]+$/, "", rest)
+        sub(/"$/, "", rest)  # the opening quote is missing
         if (index(rest, "\"") > 0) { print key "=__MALFORMED__:" rest; next }
         val = rest
       }
@@ -64,7 +72,7 @@ conf_value() {
 # .agents/agent-kit.conf) into shell variables. The file is read as text,
 # never run as shell code, so a value with $ or ` stays exactly as written.
 # Tolerates CRLF line endings and trailing "# ..." comments. A missing file
-# changes nothing.
+# or a malformed line changes nothing.
 load_conf() {
   _conf_file=${1:-.agents/agent-kit.conf}
   [ -f "$_conf_file" ] || return 0
@@ -73,7 +81,7 @@ load_conf() {
     [ -n "$_conf_line" ] || continue
     _conf_key=${_conf_line%%=*}
     _conf_value=${_conf_line#*=}
-    case "$_conf_value" in __MALFORMED__:*) _conf_value=${_conf_value#__MALFORMED__:} ;; esac
+    case "$_conf_value" in __MALFORMED__:*) continue ;; esac  # keep the default; check.sh reports the line
     eval "$_conf_key=\$_conf_value"  # the key is [A-Z_0-9]; the value is assigned, not run
   done <<EOF
 $_conf_lines
