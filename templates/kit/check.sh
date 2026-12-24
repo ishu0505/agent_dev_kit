@@ -82,6 +82,7 @@ AGENTS_USED="claude codex"
 LEARNING_DIR="learning_docs"
 SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj study_docs"
 TODO_CATEGORIES="task bug chore experiment"
+CHAT_STYLE=""
 CONF=".agents/agent-kit.conf"
 if [ -f "$CONF" ]; then
   . "$KIT_LIB" && load_conf "$CONF"
@@ -530,6 +531,22 @@ check_numbers() {  # every number setting is a whole number; a bad one falls bac
   done
 }
 
+check_chat_style() {  # CHAT_STYLE in agent-kit.conf is empty (inherit), native, off, or direct
+  if command -v parse_conf_file >/dev/null 2>&1; then
+    malformed=$(parse_conf_file "$CONF" | sed -n 's/^CHAT_STYLE=__MALFORMED__://p' | tail -1)
+    if [ -n "$malformed" ]; then
+      fail "CHAT_STYLE=$malformed in $CONF is malformed" \
+        "set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" (inherit workspace) in $CONF"
+      return
+    fi
+  fi
+  case "$CHAT_STYLE" in
+    ""|native|off|direct) ;;
+    *) fail "CHAT_STYLE=\"$CHAT_STYLE\" is not a chat style" \
+         "set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" (inherit workspace) in $CONF" ;;
+  esac
+}
+
 check_share_mode() {  # files reach the remote only when SHARE allows it
   case "$SHARE" in
     agent|all|learning|none) ;;
@@ -821,6 +838,7 @@ TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 TMP_MAPS="$TMP/maps" TMP_TOKENS="$TMP/tokens" TMP_ENV="$TMP/env" TMP_SIZES="$TMP/sizes" TMP_CMDS="$TMP/cmds"
 check_numbers
+check_chat_style
 check_maps
 check_skills
 check_share_mode

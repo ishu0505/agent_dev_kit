@@ -4,7 +4,8 @@ Kit `0.21.0` shipped `T-011`, `T-012`, `T-013` and `T-015`
 (see `CHANGELOG.md` and `docs/plans/orca-pod-and-simulators.agentk.md`); kit
 `0.22.3` shipped `T-016` (`docs/plans/T-016-workspace-batch-commands.agentk.md`);
 kit `0.23.0` shipped `T-017` (`docs/plans/T-017-orca-simulation-world.agentk.md`);
-kit `0.24.0` shipped `T-018` (`docs/plans/T-018-orca-visual-v2.agentk.md`).
+kit `0.24.0` shipped `T-018` (`docs/plans/T-018-orca-visual-v2.agentk.md`);
+kit `0.26.8` shipped `T-026` (three-level `CHAT_STYLE` + `chat-style` skill; see `CHANGELOG.md`).
 Add the next todo's section here when work starts.
 
 ## T-020: Save task handoffs before agent quota runs out
@@ -40,6 +41,38 @@ Track the HTML view under [T-014](TODO.agentk.md#t-014-add-centralized-web-porta
 ## T-025: Build opt-in learning mode and repository mastery tutor
 
 Direction approved on 2026-12-20. Start with the [handoff](learning/START-HERE.agentk.md) and [progress tracker](learning/PROGRESS.agentk.md). See [module design](learning/DESIGN.agentk.md), [phased PR plan](learning/PLAN.agentk.md), [LearnHarness reference checkout](learning/REFERENCE.agentk.md), and [D-003](docs/decisions/D-003-opt-in-learning-module.agentk.md). The first work is to verify strict isolation and explicit human activation across agents and workspaces before implementation. Ordinary installs and sessions receive no module-specific context, skills or state.
+
+## T-027: Add 10-minute 4-bullet progress notifier for long-running agent tasks
+
+**State: still in discussion** (not started; `Status: open` in [TODO.agentk.md](TODO.agentk.md#t-027-add-10-minute-4-bullet-progress-notifier-for-long-running-agent-tasks)).
+Related: [T-020](TODO.agentk.md#t-020-save-task-handoffs-before-agent-quota-runs-out) (quota observation and local task checkpoints), `T-021` / `artemis-arma` (permission approval boundary), and [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) (low-friction status shaping).
+
+### Goal under discussion
+
+When any repo or multi-repo workspace running `agent_dev_kit` (across multiple servers, PCs, or a MacBook) executes a long-running coding task, broadcast a short, zero-fluff 4-bullet status update every ~10 minutes (plus immediate edge alerts) to one or multiple user-chosen platforms simultaneously.
+
+### Refined design points under discussion
+
+1. **Workspace + repo target routing (multi-platform fan-out, zero secrets in git)**:
+   - Keep webhook URLs, bot tokens, and Apprise URIs strictly out of git in a local untracked credentials file (for example `.git/agent-kit/notify.local.conf` / `.agent-workspace/notify.local.conf` or `~/.agent-kit/notify.conf` per host), defining named profiles (`tg_me`, `slack_work`, `n8n_hub`).
+   - Select active targets at **workspace level** (`.agent-workspace/workspace.conf`) or **repo level** (`.agents/agent-kit.conf`) via non-secret profile names: `NOTIFY_TARGETS="tg_me slack_work"` (fan out to several platforms at once; repo overrides workspace, or `+slack_team` appends to the parent list) and `NOTIFY_EVERY_SEC="600"`.
+2. **Multi-machine & multi-repo header + deterministic 4-bullet body (no LLM prose)**:
+   - Header line identifies machine and scope across servers/Macs: `🟢 [host:<hostname> · ws:<ws> · repo:<repo> (<branch>)] <agent> · <elapsed>m`.
+   - `Now:` current step from `.agents/work/<task>.agentk.md` (`Next` / active step).
+   - `Done:` most recent completed item from `.agents/work/<task>.agentk.md` (`Done`).
+   - `Proof:` checks/tests status from `templates/kit/turn-state.sh`, `git diff --shortstat`, and `T-020` quota usage percentage.
+   - `Need you:` `No — running` or immediate action needed (permission prompt, blocker question, or quota `>= 85%`).
+3. **Platform transports (zero-dep POSIX `curl` + `n8n` hub + optional `Apprise` CLI)**:
+   - **Built-in POSIX `curl` adapters** (no extra packages on remote Linux/macOS servers): **Telegram Bot API**, **Slack webhook**, **Discord webhook**, **`ntfy`**, and **generic JSON webhook (`n8n`)**.
+   - **`n8n` central router pattern**: all servers/Macs can POST structured JSON to one `n8n` Webhook Trigger node, letting `n8n` fan out to **WhatsApp**, Slack threads, Telegram topics, or dashboards without copying chat credentials onto every dev server.
+   - **Optional [Apprise CLI (`caronc/apprise`)](https://github.com/caronc/apprise) pass-through**: when `apprise` is installed, support any `apprise://` / native Apprise URI (`slack://`, `tgram://`, `whatsapp://` Meta Cloud API, `matrix://`, etc.) to cover 100+ services without maintaining platform SDKs in `agent_dev_kit`.
+4. **Triggers and anti-spam deduplication**:
+   - Periodic 10-minute check inside `turn-state.sh` tool hooks plus an optional lightweight background watcher so a single 15-minute build/test command or an idle permission prompt still alerts once.
+   - Immediate edge-trigger on blocker/question, `T-020` quota threshold (`>= 85%`), or task completion (`stop-hook.sh` after runs exceeding the interval).
+   - State-hash deduplication so an idle terminal sends at most one `"Paused / waiting on you"` ping and stays silent until activity resumes.
+5. **Scope boundary vs. 2-way remote agent control**:
+   - Keep `T-027` in `agent_dev_kit` focused on **1-way universal ground-truth status & blocker alerts** across Claude Code, Codex, Gemini CLI, and Antigravity.
+   - For **2-way remote chat control and mobile Allow/Deny buttons** across multiple servers, pair or integrate with existing open-source bridges instead of building a PTY chat daemon inside `agent_dev_kit`: **OpenACP** (`@openacp/cli`, multi-agent Telegram/Slack/Discord via ACP), **Takopi** (`banteg/takopi`, Telegram + worktrees for Claude/Codex), **Happy** (`slopus/happy`, E2E mobile/web supervisor), or the standalone `T-021` (`artemis-arma`) approval service.
 
 ## Later
 

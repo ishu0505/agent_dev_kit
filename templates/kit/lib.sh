@@ -18,19 +18,62 @@ check_upgrade_version() {
   }
 }
 
+# parse_conf_file <file>: emit KEY=value lines from a config file. Supports
+# quoted values with optional trailing "# comment", unquoted values with
+# trailing spaces/comments trimmed, and CRLF line endings. Never executes shell.
+parse_conf_file() {
+  [ -f "${1:-}" ] || return 0
+  awk '
+    {
+      sub(/\r$/, "")
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      if (line == "" || substr(line, 1, 1) == "#") next
+      if (!match(line, /^[A-Z_][A-Z0-9_]*=/)) next
+      key = substr(line, 1, RLENGTH - 1)
+      rest = substr(line, RLENGTH + 1)
+      if (substr(rest, 1, 1) == "\"") {
+        q = index(substr(rest, 2), "\"")
+        if (q == 0) { print key "=__MALFORMED__:" rest; next }
+        val = substr(rest, 2, q - 1)
+        tail = substr(rest, q + 2)
+        sub(/^[[:space:]]+/, "", tail)
+        if (tail != "" && substr(tail, 1, 1) != "#") { print key "=__MALFORMED__:" rest; next }
+      } else {
+        sub(/[[:space:]]*#.*$/, "", rest)
+        sub(/^[[:space:]]+/, "", rest)
+        sub(/[[:space:]]+$/, "", rest)
+        if (index(rest, "\"") > 0) { print key "=__MALFORMED__:" rest; next }
+        val = rest
+      }
+      print key "=" val
+    }
+  ' "$1"
+}
+
+# conf_value <file> <KEY>: the last well-formed value of KEY in a config file
+# (empty when unset or malformed). Same parser as load_conf, so every script
+# reads "KEY=\"value\" # comment" the same way.
+conf_value() {
+  parse_conf_file "$1" | awk -v k="$2=" '
+    index($0, k) == 1 { v = substr($0, length(k) + 1); if (v !~ /^__MALFORMED__:/) val = v }
+    END { printf "%s", val }'
+}
+
 # load_conf [file]: read the KEY="value" lines of the config (default
 # .agents/agent-kit.conf) into shell variables. The file is read as text,
 # never run as shell code, so a value with $ or ` stays exactly as written.
-# Tolerates CRLF line endings. A missing file changes nothing.
+# Tolerates CRLF line endings and trailing "# ..." comments. A missing file
+# changes nothing.
 load_conf() {
   _conf_file=${1:-.agents/agent-kit.conf}
   [ -f "$_conf_file" ] || return 0
-  _conf_lines=$(tr -d '\r' < "$_conf_file" |
-    sed -n 's/^[[:space:]]*\([A-Z_][A-Z0-9_]*\)="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1=\2/p')
+  _conf_lines=$(parse_conf_file "$_conf_file")
   while IFS= read -r _conf_line; do
     [ -n "$_conf_line" ] || continue
     _conf_key=${_conf_line%%=*}
     _conf_value=${_conf_line#*=}
+    case "$_conf_value" in __MALFORMED__:*) _conf_value=${_conf_value#__MALFORMED__:} ;; esac
     eval "$_conf_key=\$_conf_value"  # the key is [A-Z_0-9]; the value is assigned, not run
   done <<EOF
 $_conf_lines
@@ -75,8 +118,7 @@ base_branch() {
   if [ "$_bb_dir" = "." ] && [ -n "${BASE_BRANCH:-}" ]; then
     _bb_val=$BASE_BRANCH
   elif [ -f "$_bb_dir/.agents/agent-kit.conf" ]; then
-    _bb_val=$(tr -d '\r' < "$_bb_dir/.agents/agent-kit.conf" |
-      sed -n 's/^[[:space:]]*BASE_BRANCH="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
+    _bb_val=$(conf_value "$_bb_dir/.agents/agent-kit.conf" BASE_BRANCH)
   fi
   if [ -n "$_bb_val" ]; then
     printf '%s\n' "$_bb_val"

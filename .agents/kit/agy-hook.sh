@@ -18,9 +18,9 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$ROOT" || exit 0
 input=$(cat)
 
-json_string() {  # stdin as one JSON string body: \ " tab and newlines escaped, CR dropped
+json_string() {  # stdin as one JSON string body: \ " tab and newlines escaped, CR and raw control chars dropped
   awk 'BEGIN { ORS = "" }
-    { gsub(/\r/, ""); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t")
+    { gsub(/\r/, ""); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/[[:cntrl:]]/, "")
       if (NR > 1) print "\\n"; print }'
 }
 
@@ -42,7 +42,7 @@ $lines"
   turn)
     # PreInvocation fires before each model call, so the ask goes in as an
     # ephemeral message: seen for this call, not kept in the history.
-    ask=$(sh .agents/kit/sessions.sh turn antigravity 2>/dev/null)
+    ask=$(printf '%s' "$input" | sh .agents/kit/sessions.sh turn antigravity 2>/dev/null)
     [ -n "$ask" ] || exit 0
     printf '{"injectSteps": [{"ephemeralMessage": "%s"}]}\n' "$(printf '%s\n' "$ask" | json_string)"
     ;;

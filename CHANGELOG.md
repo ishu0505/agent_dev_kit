@@ -3,6 +3,26 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.8
+
+- **Three-level `CHAT_STYLE` (`session > repo > workspace`, default `"native"`)**:
+  - `templates/kit/chat-style.agentk.md` + `templates/kit/chat-style.sh`: opt-in
+    `"direct"` reply style (answer on line 1, 1-line multi-step state, max 5
+    visible items per group with teaching-skill exemptions, single
+    `"Separately:"` bundle for turn-1 housekeeping, and evidence-guarded error
+    reporting) alongside `"native"` default replies.
+  - Set `CHAT_STYLE="direct"` or `"native"` at workspace level
+    (`.agent-workspace/workspace.conf`) or repo level
+    (`.agents/agent-kit.conf`; empty `""` inherits the parent workspace), or
+    toggle a single chat session without touching config or other open
+    sessions via the new on-request **`chat-style`** skill
+    (`/chat-style direct|native|reset|status`, isolated by hook `session_id` /
+    `conversationId`).
+  - `check.sh` validates `CHAT_STYLE` values; `wire.sh` includes direct chat
+    rules in local `.cursor/rules/agent-kit.mdc` when configured.
+- Upgrade existing repos and workspaces with `agent-kit upgrade` (or
+  `sh upgrade.sh repo <repo-root>` / `sh upgrade.sh workspace <ws-root>`).
+
 ## 0.26.7
 
 - **Compact workspace banner (`ws-hook.sh`)**: includes `workspace: <name>`,

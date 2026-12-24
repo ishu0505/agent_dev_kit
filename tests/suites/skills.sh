@@ -25,7 +25,7 @@ awk '/id="quiz-data"/ { on = 1; next } on && /<\/script>/ { exit } on { print }'
   ok "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links" || bad "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links"
 
 # --- On-request simulator, pod, contract & architecture skills ---
-for skill in orca orca-pod orca-dig pod-add contract-map organize-braindump reframe sharpen arch-emulator; do
+for skill in chat-style orca orca-pod orca-dig pod-add contract-map organize-braindump reframe sharpen arch-emulator; do
   [ -f "$R/.agents/skills/$skill/SKILL.md" ] && [ -f "$R/.claude/skills/$skill/SKILL.md" ] &&
     grep -q "^name: $skill\$" "$R/.agents/skills/$skill/SKILL.md" &&
     ok "$skill: installed for every agent, name matches its folder" || bad "$skill: installed for every agent, name matches its folder"

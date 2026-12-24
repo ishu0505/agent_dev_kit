@@ -55,6 +55,12 @@ MARK="agent-kit workspace"
 
 die() { echo "workspace: $1"; [ -n "${2:-}" ] && echo "  fix: $2"; exit 1; }
 
+# The shared config parser (conf_value): beside this script once installed,
+# in ../kit when run from the kit source.
+for _ws_lib in "$SELF_DIR/lib.sh" "$SELF_DIR/../kit/lib.sh"; do
+  [ -f "$_ws_lib" ] && . "$_ws_lib" && break
+done
+
 find_root() {
   d=$(pwd -P)
   while :; do
@@ -100,7 +106,7 @@ workspace_slug() {
 
 configured_repos() {  # <alias> TAB <path> from REPOS in .agent-workspace/workspace.conf
   [ -f .agent-workspace/workspace.conf ] || return 0
-  raw=$(tr -d '\r' < .agent-workspace/workspace.conf | sed -n 's/^REPOS="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
+  raw=$(conf_value .agent-workspace/workspace.conf REPOS)
   for token in $raw; do
     case "$token" in
       *=*) alias=${token%%=*}; path=${token#*=} ;;
@@ -183,7 +189,7 @@ find_links() {  # repos reached through an OS symlink: not supported (use --link
 
 conf_of() {
   [ -f "$1/.agents/agent-kit.conf" ] || return 0
-  tr -d '\r' < "$1/.agents/agent-kit.conf" 2>/dev/null | sed -n "s/^$2=\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" | tail -1
+  conf_value "$1/.agents/agent-kit.conf" "$2"
 }
 status_of() {
   if [ -f "$1/.agents/kit/VERSION" ]; then echo kit
@@ -648,7 +654,7 @@ cmd_init() {
   mkdir -p .agent-workspace/kit .agent-workspace/maps
   cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/workspace/ws-goals.sh" \
     "$T/workspace/GOALS.md" "$T/workspace/GOAL.md" "$T/workspace/HANDOFF.md" \
-    "$T/kit/lib.sh" "$T/kit/scope-warning.sh" "$T/kit/turn-state.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
+    "$T/kit/lib.sh" "$T/kit/chat-style.sh" "$T/kit/chat-style.agentk.md" "$T/kit/scope-warning.sh" "$T/kit/turn-state.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
     "$T/kit/explain-standard.agentk.md" "$T/kit/writing-style.agentk.md" "$T/kit/coding-standard.agentk.md" \
     .agent-workspace/kit/
   echo "$kit" > .agent-workspace/kit/kit-path
@@ -896,8 +902,28 @@ cmd_check() {
   for arg in "$@"; do
     case "$arg" in -*) die "unknown option $arg" "workspace.sh check [--all | <repo>...]" ;; esac
   done
-  targets=$(resolve_targets "$@") || { printf '%s\n' "$targets"; exit 1; }
   failed=0
+  if [ -f .agent-workspace/workspace.conf ] && [ -f "$SELF_DIR/lib.sh" ]; then
+    (
+      CHAT_STYLE=""
+      . "$SELF_DIR/lib.sh"
+      mal=$(parse_conf_file .agent-workspace/workspace.conf | sed -n 's/^CHAT_STYLE=__MALFORMED__://p' | tail -1)
+      if [ -n "$mal" ]; then
+        echo "  FAIL  .agent-workspace/workspace.conf: CHAT_STYLE=$mal is malformed"
+        echo "    fix: set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" in .agent-workspace/workspace.conf"
+        exit 1
+      fi
+      load_conf .agent-workspace/workspace.conf
+      case "$CHAT_STYLE" in
+        ""|native|off|direct) exit 0 ;;
+        *)
+          echo "  FAIL  .agent-workspace/workspace.conf: CHAT_STYLE=\"$CHAT_STYLE\" is not a chat style"
+          echo "    fix: set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" in .agent-workspace/workspace.conf"
+          exit 1 ;;
+      esac
+    ) || failed=1
+  fi
+  targets=$(resolve_targets "$@") || { printf '%s\n' "$targets"; exit 1; }
   while IFS="$TAB" read -r alias path; do
     [ -n "$alias" ] || continue
     if [ "$(status_of "$path")" != kit ]; then

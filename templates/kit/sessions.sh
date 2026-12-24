@@ -73,6 +73,11 @@ every_reply() {  # every_reply <line> [agent]: the ask for the header and the fo
   fi
   echo "agent-kit: start every reply with this one line: \"$1\", with the path of each other folder's map you read for this prompt added after \"map:\". $footer_ask"
 }
+json_string() {  # stdin as one JSON string body: \ " tab and newlines escaped, CR and raw control chars dropped
+  awk 'BEGIN { ORS = "" }
+    { gsub(/\r/, ""); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/[[:cntrl:]]/, "")
+      if (NR > 1) print "\\n"; print }'
+}
 banner() {  # banner <agent>: the instruction with the line to say first
   [ "$SESSION_BANNER" = off ] && return 0
   line=$(session_line "$1")
@@ -83,18 +88,35 @@ banner() {  # banner <agent>: the instruction with the line to say first
   every_reply "$line"
 }
 turn() {  # turn <agent> [--json]: the per-prompt reminder; --json for Gemini's BeforeAgent
-  case "$SESSION_BANNER" in off|first) return 0 ;; esac
-  # Claude/Codex/Gemini fire turn once at prompt start; reset previous turn's counters.
-  # Antigravity fires PreInvocation before every model call inside a turn, so Stop resets it.
-  if [ "${1:-}" != antigravity ] && [ -f .agents/kit/turn-state.sh ]; then
-    sh .agents/kit/turn-state.sh reset 2>/dev/null
+  input=""
+  [ ! -t 0 ] && input=$(cat)
+  style_note=""
+  hook_sid=""
+  if [ -f .agents/kit/chat-style.sh ]; then
+    hook_sid=$(printf '%s' "$input" | sh .agents/kit/chat-style.sh hook-sid 2>/dev/null)
+    style_note=$(printf '%s' "$input" | sh .agents/kit/chat-style.sh hook-turn 2>/dev/null)
   fi
-  ask=$(every_reply "$(session_line "$1")" "$1")
-  if [ "${2:-}" = --json ]; then  # the ask holds quotes but no backslash, tab or newline
-    printf '{"hookSpecificOutput": {"hookEventName": "BeforeAgent", "additionalContext": "%s"}}\n' "$(printf '%s' "$ask" | sed 's/"/\\"/g')"
+  ask=""
+  case "$SESSION_BANNER" in
+    off|first) ;;
+    *)
+      # Claude/Codex/Gemini fire turn once at prompt start; reset previous turn's counters.
+      # Antigravity fires PreInvocation before every model call inside a turn, so Stop resets it.
+      if [ "${1:-}" != antigravity ] && [ -f .agents/kit/turn-state.sh ]; then
+        sh .agents/kit/turn-state.sh reset 2>/dev/null
+      fi
+      ask=$(every_reply "$(session_line "$1")" "$1")
+      ;;
+  esac
+  # The session id lets the chat-style skill bind to this exact conversation.
+  [ -n "$hook_sid" ] && ask="${ask:+$ask }(agent-kit chat-style session: $hook_sid)"
+  [ -n "$style_note" ] && ask="${ask:+$ask }$style_note"
+  [ -n "$ask" ] || return 0
+  if [ "${2:-}" = --json ]; then
+    printf '{"hookSpecificOutput": {"hookEventName": "BeforeAgent", "additionalContext": "%s"}}\n' "$(printf '%s\n' "$ask" | json_string)"
     return 0
   fi
-  echo "$ask"
+  printf '%s\n' "$ask"
 }
 hooked() {  # hooked <file> <text>: wired when the file holds the text
   [ -f "$1" ] && grep -q "$2" "$1"

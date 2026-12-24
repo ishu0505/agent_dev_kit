@@ -30,9 +30,9 @@ python_cmd() {  # the first Python 3.9+ on this computer
   done
   return 1
 }
-json_string() {  # stdin as one JSON string body: \ " tab and newlines escaped, CR dropped
+json_string() {  # stdin as one JSON string body: \ " tab and newlines escaped, CR and raw control chars dropped
   awk 'BEGIN { ORS = "" }
-    { gsub(/\r/, ""); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t")
+    { gsub(/\r/, ""); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/[[:cntrl:]]/, "")
       if (NR > 1) print "\\n"; print }'
 }
 reminder() {  # reminder [--baseline]: the Python docs step for the whole workspace
@@ -68,9 +68,21 @@ workspace_line() {  # "agent-kit <version> · workspace: <name> · level: worksp
 }
 banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hook
   setting=$(banner_setting)
-  [ "$setting" = off ] && return 0
+  style_note=""
+  hook_sid=""
+  if [ "${1:-}" = turn ] && [ -f .agent-workspace/kit/chat-style.sh ]; then
+    hook_sid=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-sid 2>/dev/null)
+    style_note=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-turn 2>/dev/null)
+  fi
+  if [ "$setting" = off ]; then
+    [ -n "$style_note" ] && printf '%s\n' "$style_note"
+    return 0
+  fi
   if [ "$setting" = first ]; then
-    [ "${1:-}" = turn ] && return 0
+    if [ "${1:-}" = turn ]; then
+      [ -n "$style_note" ] && printf '%s\n' "$style_note"
+      return 0
+    fi
     echo "agent-kit workspace: start your first reply in this session with this one line, then never again: \"$(workspace_line)\". Later, the first time you read a repo's map, say one line: \"agent-kit: now also using <its path> (repo level)\"."
     return 0
   fi
@@ -82,7 +94,10 @@ banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hoo
     fact=$(sh .agent-workspace/kit/turn-state.sh --workspace "$ROOT" summary 2>/dev/null)
     [ -n "$fact" ] && footer_ask="End every reply with this programmatic receipt line (append any unhooked items if needed): \"agent-kit used: $fact\"."
   fi
-  echo "agent-kit workspace: start every reply with this one line: \"$(workspace_line)\", with the path of each repo map you read for this prompt added after \"map:\". $footer_ask"
+  ask="agent-kit workspace: start every reply with this one line: \"$(workspace_line)\", with the path of each repo map you read for this prompt added after \"map:\". $footer_ask"
+  [ -n "$hook_sid" ] && ask="$ask (agent-kit chat-style session: $hook_sid)"
+  [ -n "$style_note" ] && ask="$ask $style_note"
+  printf '%s\n' "$ask"
 }
 
 session_lines() {
@@ -99,18 +114,35 @@ session_lines() {
   done <<EOF
 $kit_repos
 EOF
+  chat_mode="native"
+  chat_src="default"
+  if [ -f .agent-workspace/kit/chat-style.sh ]; then
+    chat_res=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-start --with-source 2>/dev/null)
+    if [ -n "$chat_res" ]; then
+      chat_mode=${chat_res%%"$TAB"*}
+      chat_src=${chat_res#*"$TAB"}
+    fi
+  fi
   [ -f .agent-workspace/kit/turn-state.sh ] &&
     sh .agent-workspace/kit/turn-state.sh --workspace "$ROOT" session-start "$std_status" workspace 2>/dev/null
   banner
   printf '%s\n' "$kit_repos" | while IFS="$TAB" read -r alias path; do
     [ -n "$alias" ] && [ -f "$path/.agents/kit/session-start.sh" ] || continue
     agy_flag=""; [ "$AGY" = 1 ] && agy_flag="--agy"
-    (cd "$path" && printf '%s' "$input" | AGENT_KIT_SKIP_STANDARD=1 AGENT_KIT_SKIP_BANNER=1 AGENT_KIT_LEVEL=workspace sh .agents/kit/session-start.sh $agy_flag 2>/dev/null) |
-      sed "s|^agent-kit: |agent-kit [$alias]: |"
+    if [ "$chat_src" = session ]; then
+      (cd "$path" && printf '%s' "$input" | AGENT_KIT_SKIP_STANDARD=1 AGENT_KIT_SKIP_BANNER=1 AGENT_KIT_SKIP_CHAT_STYLE=1 AGENT_KIT_CHAT_STYLE="$chat_mode" AGENT_KIT_LEVEL=workspace sh .agents/kit/session-start.sh $agy_flag 2>/dev/null)
+    else
+      (cd "$path" && printf '%s' "$input" | AGENT_KIT_SKIP_STANDARD=1 AGENT_KIT_SKIP_BANNER=1 AGENT_KIT_SKIP_CHAT_STYLE=1 AGENT_KIT_WORKSPACE="$ROOT" AGENT_KIT_LEVEL=workspace sh .agents/kit/session-start.sh $agy_flag 2>/dev/null)
+    fi | sed "s|^agent-kit: |agent-kit [$alias]: |"
   done
   if [ "$std_status" = injected ] && [ -n "$std_path" ]; then
     echo "agent-kit workspace: the coding standard ($std_path) follows. Apply it whenever you plan or write code in a repo that has the kit."
     tr -d '\r' < "$std_path"
+  fi
+  chat_doc=.agent-workspace/kit/chat-style.agentk.md
+  if [ "$chat_mode" = direct ] && [ -f "$chat_doc" ]; then
+    echo "agent-kit workspace: direct chat style ($chat_doc) is active. Apply it to every reply in this session unless overridden with /chat-style native."
+    tr -d '\r' < "$chat_doc"
   fi
   reminder --baseline >/dev/null
   if [ -d .agent-workspace/work ]; then

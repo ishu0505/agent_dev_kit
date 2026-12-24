@@ -74,8 +74,8 @@ NOTES=""
 note() { NOTES="$NOTES
 - $1"; }
 say() { echo "  $1"; }
-conf() {  # conf <KEY>: a value from .agents/agent-kit.conf
-  tr -d '\r' < .agents/agent-kit.conf | sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" | tail -1
+conf() {  # conf <KEY>: a value from .agents/agent-kit.conf (same parser as load_conf)
+  conf_value .agents/agent-kit.conf "$1"
 }
 set_conf() {  # set_conf <KEY> <value>: replace or add a config line (the value is literal text)
   if grep -q "^$1=" .agents/agent-kit.conf; then
@@ -522,10 +522,13 @@ $pointer"; done
   fi
 fi
 if [ "$SHARE_AGENT" = yes ]; then
-  # Files each person keeps for themselves (Claude Code writes these).
+  # Files each person keeps for themselves (Claude Code writes these; wire.sh
+  # writes the Codex override and the Cursor rule on each computer).
   shared_rules=".claude/settings.local.json
 .claude/*.local.*
-CLAUDE.local.md"
+CLAUDE.local.md
+/AGENTS.override.md
+/.cursor/rules/agent-kit.mdc"
 fi
 if [ "$MAPS" != beside ] && [ -n "$LEARNING_DIR" ] && [ "$SHARE_LEARNING" = no ]; then
   if [ "$SHARE_AGENT" = yes ]; then
@@ -536,10 +539,11 @@ if [ "$MAPS" != beside ] && [ -n "$LEARNING_DIR" ] && [ "$SHARE_LEARNING" = no ]
 /$LEARNING_DIR/"
   fi
 fi
-# Own mode in a multi-repo workspace: wire.sh may write a root
-# AGENTS.override.md for Codex; it stays on this computer.
+# Own mode in a multi-repo workspace or with Cursor direct chat style: wire.sh
+# may write local AGENTS.override.md or .cursor/rules/agent-kit.mdc.
 [ "$MAPS" = beside ] || local_rules="${local_rules:+$local_rules
-}/AGENTS.override.md"
+}/AGENTS.override.md
+/.cursor/rules/agent-kit.mdc"
 # Task files (.agents/work/) are personal notes for work in progress: never
 # committed, in every mode (beside mode already keeps all of .agents/ local).
 [ "$MAPS" = beside ] || local_rules="$local_rules
@@ -627,6 +631,8 @@ if [ "$MAPS" = beside ]; then
   echo
   echo "Local wiring (your maps -> each agent; sh .agents/kit/wire.sh --plan shows it):"
   sh .agents/kit/wire.sh | sed 's/^/  /'
+else
+  sh .agents/kit/wire.sh --quiet >/dev/null 2>&1 || true
 fi
 
 if [ -n "$NOTES" ]; then
