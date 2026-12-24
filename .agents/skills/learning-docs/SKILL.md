@@ -40,23 +40,33 @@ propose the file list and wait for the user's OK. Every file name ends in
   worker job, event stream, data pipeline, CLI command, retry and failure
   paths: `05-upload-to-result-flow.agentk.md`, ...
 
-## 2. Read before you write
+## 2. Read before you write (always from the default branch)
 
-For each file, read every function you will describe, end to end. Write only
-what the code shows. When the code does not show something (who calls this
-service, production settings), write "not shown in this repo". Mark an
-illustrative sequence as illustrative.
+Learning docs must always describe the repo's **default branch** (`BASE_BRANCH`
+in `.agents/agent-kit.conf`, resolved by `base_branch` / `base_ref` in
+`.agents/kit/lib.sh` — for example `main` or `dev`), never unmerged
+feature-branch code.
+
+- Check the current branch (`git branch --show-current`) against `base_branch`.
+  If you are on another branch, tell the user and either read source files from
+  `base_ref` (`git show <base_ref>:<path>`) or ask them to switch to the
+  default branch first (unless they explicitly ask for a branch preview).
+- For each file, read every function you will describe, end to end. Write only
+  what the code shows. When the code does not show something (who calls this
+  service, production settings), write "not shown in this repo". Mark an
+  illustrative sequence as illustrative.
 
 ## 3. Write each file
 
-Start with front matter recording its sources:
+Start with front matter recording its sources and default branch:
 
 ```
 ---
 title: One worker job from start to finish
 units: [worker, queue]
 source_paths: [src/worker/, src/queue/client.go]
-source_commit: <git rev-parse --short HEAD>
+source_branch: <base_branch, e.g. main or dev>
+source_commit: <git rev-parse --short <base_ref>>
 ---
 ```
 
@@ -118,13 +128,14 @@ time it is refreshed.
 ## 5. Staying current
 
 A learning doc is stale when
-`git diff --stat <source_commit> -- <source_paths>` lists changes. The Stop
+`git diff --stat <source_commit> -- <source_paths>` lists changes, or when its
+`source_branch` differs from the repo's default branch (`BASE_BRANCH`). The Stop
 hook also lists the docs a session made stale in
 `$(git rev-parse --git-dir)/agent-kit/stale-learning`; `wrap-up` asks
 the user to refresh them at the end of the task. With scope `stale`, take
-both lists, rewrite only the affected sections, update `source_commit`,
-remove the refreshed docs from the stale-learning file, and report what
-changed.
+both lists, rewrite only the affected sections from the default branch, update
+`source_branch` and `source_commit`, remove the refreshed docs from the
+stale-learning file, and report what changed.
 
 ## 6. Check and report
 

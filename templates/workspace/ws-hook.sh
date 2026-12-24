@@ -51,12 +51,20 @@ banner_setting() {  # every (also "on", the default), first or off
   setting=$(sed -n 's/^SESSION_BANNER="\{0,1\}\([a-z]*\).*/\1/p' .agent-workspace/workspace.conf 2>/dev/null | tail -1)
   case "$setting" in off|first) echo "$setting" ;; *) echo every ;; esac
 }
-workspace_line() {  # "agent-kit <version> · level: workspace · ..."
+workspace_line() {  # "agent-kit <version> · workspace: <name> · level: workspace · ..."
   version=$(tr -d '\r\n' < .agent-workspace/kit/VERSION 2>/dev/null)
-  versions=$(printf '%s\n' "$kit_repos" | while IFS="$TAB" read -r alias path; do
-    [ -n "$alias" ] && printf '%s %s, ' "$alias" "$(tr -d '\r\n' < "$path/.agents/kit/VERSION" 2>/dev/null)"
-  done | sed 's/, $//')
-  echo "agent-kit ${version:-unknown} · level: workspace · map: WORKSPACE.agentk.md · repos with the kit: ${versions:-none} · root: $ROOT"
+  ws_name=$(basename "$ROOT")
+  total=$(printf '%s\n' "$repos" | awk -F'\t' '$1 != "" { n++ } END { print n + 0 }')
+  top3=$(printf '%s\n' "$repos" | awk -F'\t' '$1 != "" { print $1 }' | LC_ALL=C sort | awk '
+    NR <= 3 { if (NR > 1) printf ", "; printf "%s", $0 }
+    END { if (NR > 3) printf " +%d", NR - 3 }
+  ')
+  if [ "$total" -eq 0 ]; then
+    repo_part="repos (0): none"
+  else
+    repo_part="repos ($total): $top3"
+  fi
+  echo "agent-kit ${version:-unknown} · workspace: $ws_name · level: workspace · map: WORKSPACE.agentk.md · $repo_part · root: $ROOT"
 }
 banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hook
   setting=$(banner_setting)
@@ -66,10 +74,33 @@ banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hoo
     echo "agent-kit workspace: start your first reply in this session with this one line, then never again: \"$(workspace_line)\". Later, the first time you read a repo's map, say one line: \"agent-kit: now also using <its path> (repo level)\"."
     return 0
   fi
-  echo "agent-kit workspace: start every reply with this one line: \"$(workspace_line)\", with the path of each repo map you read for this prompt added after \"map:\". End every reply with one line: \"agent-kit used: maps <the maps you read for this prompt, or none> · skills <the skills you ran, or none> · tools <each tool you called with its count, such as Read ×3, Bash ×2, or none>\"."
+  footer_ask="End every reply with one line: \"agent-kit used: repos <repos touched this turn, or none> · maps <the maps you read for this prompt, or none> · skills <the skills you ran, or none> · tools <each tool you called with its count, such as Read ×3, Bash ×2, or none> · checks <checks/tests run, or none> · standard <injected|off>\"."
+  if [ "${1:-}" = turn ] && [ "$AGY" = 0 ] && [ -f .agent-workspace/kit/turn-state.sh ]; then
+    sh .agent-workspace/kit/turn-state.sh --workspace "$ROOT" reset 2>/dev/null
+  fi
+  if [ "${1:-}" = turn ] && [ -f .agent-workspace/kit/turn-state.sh ] && sh .agent-workspace/kit/turn-state.sh --workspace "$ROOT" has-activity 2>/dev/null; then
+    fact=$(sh .agent-workspace/kit/turn-state.sh --workspace "$ROOT" summary 2>/dev/null)
+    [ -n "$fact" ] && footer_ask="End every reply with this programmatic receipt line (append any unhooked items if needed): \"agent-kit used: $fact\"."
+  fi
+  echo "agent-kit workspace: start every reply with this one line: \"$(workspace_line)\", with the path of each repo map you read for this prompt added after \"map:\". $footer_ask"
 }
 
 session_lines() {
+  std_status="off"
+  std_path=""
+  while IFS="$TAB" read -r alias path; do
+    standard="$path/.agents/kit/coding-standard.agentk.md"
+    [ -n "$alias" ] && [ -f "$standard" ] || continue
+    setting=$(cd "$path" && CODING_STANDARD=on && . ./.agents/kit/lib.sh 2>/dev/null && load_conf && echo "$CODING_STANDARD")
+    [ "$setting" = off ] && continue
+    std_status="injected"
+    std_path="$standard"
+    break
+  done <<EOF
+$kit_repos
+EOF
+  [ -f .agent-workspace/kit/turn-state.sh ] &&
+    sh .agent-workspace/kit/turn-state.sh --workspace "$ROOT" session-start "$std_status" workspace 2>/dev/null
   banner
   printf '%s\n' "$kit_repos" | while IFS="$TAB" read -r alias path; do
     [ -n "$alias" ] && [ -f "$path/.agents/kit/session-start.sh" ] || continue
@@ -77,15 +108,10 @@ session_lines() {
     (cd "$path" && printf '%s' "$input" | AGENT_KIT_SKIP_STANDARD=1 AGENT_KIT_SKIP_BANNER=1 AGENT_KIT_LEVEL=workspace sh .agents/kit/session-start.sh $agy_flag 2>/dev/null) |
       sed "s|^agent-kit: |agent-kit [$alias]: |"
   done
-  printf '%s\n' "$kit_repos" | while IFS="$TAB" read -r alias path; do
-    standard="$path/.agents/kit/coding-standard.agentk.md"
-    [ -n "$alias" ] && [ -f "$standard" ] || continue
-    setting=$(cd "$path" && CODING_STANDARD=on && . ./.agents/kit/lib.sh 2>/dev/null && load_conf && echo "$CODING_STANDARD")
-    [ "$setting" = off ] && continue
-    echo "agent-kit workspace: the coding standard ($standard) follows. Apply it whenever you plan or write code in a repo that has the kit."
-    tr -d '\r' < "$standard"
-    break
-  done
+  if [ "$std_status" = injected ] && [ -n "$std_path" ]; then
+    echo "agent-kit workspace: the coding standard ($std_path) follows. Apply it whenever you plan or write code in a repo that has the kit."
+    tr -d '\r' < "$std_path"
+  fi
   reminder --baseline >/dev/null
   if [ -d .agent-workspace/work ]; then
     ws_tasks=$(sh .agent-workspace/kit/task.sh --workspace list 2>/dev/null)
@@ -123,7 +149,15 @@ case "${1:-}" in
       [ -n "$out" ] && printf '%s\n' "$out"
     fi
     ;;
-  stop) reminder ;;
-  *) echo "usage: ws-hook.sh [--agy] session-start|turn|stop"; exit 2 ;;
+  pre-tool)
+    [ -f .agent-workspace/kit/turn-state.sh ] &&
+      printf '%s' "$input" | sh .agent-workspace/kit/turn-state.sh --workspace "$ROOT" tool antigravity 2>/dev/null
+    ;;
+  stop)
+    reminder
+    [ -f .agent-workspace/kit/turn-state.sh ] &&
+      sh .agent-workspace/kit/turn-state.sh --workspace "$ROOT" reset 2>/dev/null
+    ;;
+  *) echo "usage: ws-hook.sh [--agy] session-start|turn|pre-tool|stop"; exit 2 ;;
 esac
 exit 0

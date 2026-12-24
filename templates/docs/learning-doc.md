@@ -2,7 +2,8 @@
 title: <what this file explains, in plain words>
 units: [<unit>]
 source_paths: [<path/>]
-source_commit: <git rev-parse --short HEAD>
+source_branch: <BASE_BRANCH from .agents/agent-kit.conf, e.g. main or dev>
+source_commit: <git rev-parse --short <source_branch>>
 ---
 
 # <title>

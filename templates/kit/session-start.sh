@@ -27,6 +27,14 @@ if [ "$agent" = other ]; then
   esac
   [ "$agent" = other ] && [ -n "${CLAUDE_PROJECT_DIR:-}" ] && agent=claude
 fi
+CODING_STANDARD=on
+. ./.agents/kit/lib.sh 2>/dev/null && load_conf
+standard=.agents/kit/coding-standard.agentk.md
+std_status="off"
+if [ "$CODING_STANDARD" != off ] && [ -f "$standard" ]; then
+  std_status="injected"
+fi
+[ -f .agents/kit/turn-state.sh ] && sh .agents/kit/turn-state.sh session-start "$std_status" "${AGENT_KIT_LEVEL:-repo}" 2>/dev/null
 sh .agents/kit/sessions.sh record "$agent" >/dev/null 2>&1
 [ -z "${AGENT_KIT_SKIP_BANNER:-}" ] && sh .agents/kit/sessions.sh banner "$agent" 2>/dev/null
 # --load (the use-adkit skill, mid-session): keep the Stop hook's baseline.
@@ -54,10 +62,7 @@ tasks=$(sh .agents/kit/task.sh list 2>/dev/null | awk -F '\t' '
 todos=$(sh .agents/kit/todo.sh count 2>/dev/null)
 [ -n "$todos" ] &&
   echo "agent-kit: $todos. Mention it once; list them only when the user asks (the todo skill)."
-CODING_STANDARD=on
-. ./.agents/kit/lib.sh 2>/dev/null && load_conf
-standard=.agents/kit/coding-standard.agentk.md
-if [ "$CODING_STANDARD" != off ] && [ -z "${AGENT_KIT_SKIP_STANDARD:-}" ] && [ -f "$standard" ]; then
+if [ "$std_status" = injected ] && [ -z "${AGENT_KIT_SKIP_STANDARD:-}" ]; then
   echo "agent-kit: this repo's coding standard ($standard) follows. Apply it whenever you plan or write code."
   tr -d '\r' < "$standard"
 fi
