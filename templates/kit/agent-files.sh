@@ -17,7 +17,7 @@ KIT_LIB="$(cd "$(dirname "$0")" && pwd)/lib.sh"  # before cd: $0 may be relative
 ROOT=$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null) || {
   echo "agent-files: not inside a git repository"; exit 1; }
 cd "$ROOT" || exit 1
-SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj"
+SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj study_docs"
 . "$KIT_LIB" && load_conf
 ME=$(git config user.email)
 

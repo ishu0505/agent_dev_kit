@@ -35,6 +35,10 @@ load_conf() {
   done <<EOF
 $_conf_lines
 EOF
+  case " ${SKIP_DIRS:-} " in
+    *" study_docs "*) ;;
+    *) SKIP_DIRS="${SKIP_DIRS:+$SKIP_DIRS }study_docs" ;;
+  esac
 }
 
 # is_code <path>: a code file (CODE_EXTENSIONS) outside skipped folders.

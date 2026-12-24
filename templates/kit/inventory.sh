@@ -12,7 +12,7 @@ ROOT=$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null) || {
   echo "inventory: not inside a git repository"; exit 1; }
 cd "$ROOT" || exit 1
 
-SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj"
+SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj study_docs"
 LEARNING_DIR="learning_docs"
 DOC_SUFFIX=""
 OWN_SKILLS=""

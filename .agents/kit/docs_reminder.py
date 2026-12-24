@@ -53,7 +53,7 @@ import time
 from pathlib import Path
 
 CHANGE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"}
-SKIP_DIRS = "node_modules .venv venv vendor target build dist out bin obj"
+SKIP_DIRS = "node_modules .venv venv vendor target build dist out bin obj study_docs"
 CHECKS_FAILING = (
     "The agent-kit checks fail for files this turn changed (.agents/kit/check.sh). "
     "Fix what they name before ending the turn:\n{failures}"
@@ -191,7 +191,7 @@ def failing_checks(repo: Path, paths: list[str], setup_pending: bool = False) ->
 
 
 def skipped(path: str, config: dict[str, str]) -> bool:
-    names = set(config.get("SKIP_DIRS", SKIP_DIRS).split()) | {config.get("LEARNING_DIR", "learning_docs")}
+    names = set(config.get("SKIP_DIRS", SKIP_DIRS).split()) | {config.get("LEARNING_DIR", "learning_docs"), "study_docs"}
     return any(part in names or part[:1] in (".", "_") for part in path.split("/")[:-1])
 
 

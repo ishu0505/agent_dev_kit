@@ -3,6 +3,32 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.6
+
+- Skip `study_docs/` in default `SKIP_DIRS`, `load_conf`, and `docs_reminder.py`
+  so local beside-mode personal study notes (`study_docs/*.agentk.md`) are never
+  surfaced as unmapped folders, kit docs, or stale candidates in new or
+  already-installed repositories.
+- Two new on-request-only thinking skills (`disable-model-invocation: true`):
+  - **`reframe`**: disambiguates a fuzzy problem, teaches 8–12 ranked expert
+    terms with verified links, borrows analogies from neighboring fields (and
+    where they break), and rewrites your description.
+  - **`sharpen`**: makes a prompt deeper (not bigger) by naming what a top
+    pro would do, rawest source material, methods/tools, and external proof,
+    then rewrites your prompt without executing the task.
+- Upgrades to existing on-request rigor skills:
+  - **`blast-radius`**: adds the 5-step certainty ladder (1. said so → 5.
+    reproduced in app), a **Cleared** section, and checking pinned
+    third-party library source/patches.
+  - **`correct`**: adds the "happened twice" mistake-class threshold,
+    ratchet checks for common legacy patterns (fail only on net-new
+    occurrences), and expiry dates on inline suppressions.
+  - **`formal-verify`**: adds explicit `maintain` outcome tags (`in sync` /
+    `updated` / `bug` / `blocked`) and Lean 4 proof-graph + axiom-audit
+    guidance in `statechart`.
+- Upgrade with `agent-kit upgrade` or `sh upgrade.sh repo <repo-root>`; existing
+  `.agents/agent-kit.conf` files need no manual `SKIP_DIRS` edit.
+
 ## 0.26.5
 
 - The scope-warning migration keeps tracked team settings and symlinked

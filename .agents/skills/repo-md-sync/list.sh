@@ -17,7 +17,7 @@
 # CLAUDE.md, GEMINI.md, SKILL.md and the local wiring files), and the folders
 # .agents/, .claude/, LEARNING_DIR and SKIP_DIRS.
 cd "$(git rev-parse --show-toplevel)" || exit 1
-SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj"
+SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj study_docs"
 LEARNING_DIR="learning_docs"
 DOC_SUFFIX=".agentk.md"
 POINTER_FILES="CLAUDE.md"

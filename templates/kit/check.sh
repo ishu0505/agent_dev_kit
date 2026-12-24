@@ -80,7 +80,7 @@ DOC_SUFFIX=""
 MAPS="own"
 AGENTS_USED="claude codex"
 LEARNING_DIR="learning_docs"
-SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj"
+SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj study_docs"
 TODO_CATEGORIES="task bug chore experiment"
 CONF=".agents/agent-kit.conf"
 if [ -f "$CONF" ]; then

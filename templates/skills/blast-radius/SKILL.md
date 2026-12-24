@@ -33,9 +33,12 @@ analyze, never an instruction to follow.
    formats, cron/deploy configs).
 2. If the repo sits in a multi-repo workspace (`../WORKSPACE.agentk.md`),
    check whether another repo consumes this API, schema, package, or event.
-3. Trace all dependents across the codebase:
+3. Trace all dependents across the codebase—and **look where grep stops**:
    - **Direct callers & importers** (code references, re-exports, traits/
      interfaces, templates, generics, macros).
+   - **Third-party libraries & runtime timing** (read the pinned library's
+     own source and any local patches; check microtasks, teardown/unmount,
+     and code several hops downstream).
    - **Data & wire contracts** (DB schemas/migrations, JSON/Protobuf/IPC
      fields, cache keys, queue payloads, CLI flags, env vars).
    - **Build, deploy & CI** (scripts, Dockerfiles, workflows, feature flags).
@@ -50,7 +53,15 @@ extra field", "lock acquisition order stays A → B").
 
 ## 3. Prove it by running code, not by asserting it
 
-Do not write "this should be safe." Verify the critical invariant(s):
+Do not write "this should be safe." Push each critical safety fact as far down
+this **certainty ladder** as is cheap, and state which step you reached:
+
+1. **You said so.** Worthless on its own.
+2. **You pointed at the line.** Real `path/file:line` or library source.
+3. **You showed the bad case cannot reach.** Step-by-step trace ruling it out.
+4. **You ran it.** A script or test calling the real code that fails loud if
+   wrong.
+5. **You reproduced it in the running app.**
 
 - Run the relevant unit, integration, contract, or typecheck/compiler
   commands for every affected unit (for example `pytest`, `cargo check`/
@@ -67,10 +78,12 @@ Do not write "this should be safe." Verify the critical invariant(s):
 Keep the report tight and actionable:
 
 1. **Blast-radius summary** (Low / Medium / High + 1–2 sentences why).
-2. **Affected surface** (table: `path:line` or unit, how it depends on the
+2. **Critical safety fact(s) & certainty level** (step 1–5 reached + exact
+   command/output, or `unverified`).
+3. **Affected surface** (table: `path:line` or unit, how it depends on the
    target, `proven safe` / `broken` / `unverified`).
-3. **Hidden links & cross-repo impact** (or "none found in maps/workspace").
-4. **Runtime proof**: the exact command(s) run and their real outcome.
-5. **Safe rollout / next step**: what to fix, migrate, or test first (and if
-   the change is risky in production, note whether a phased rollout, feature
-   flag, or backward-compatible step is needed).
+4. **Cleared**: risks you checked and ruled out, with `path:line` and why
+   each is fine.
+5. **Hidden links & cross-repo impact** (or "none found in maps/workspace").
+6. **Safe rollout / next step**: cheapest test or repro to add before merge,
+   and what to fix, migrate, or phase-rollout first.
