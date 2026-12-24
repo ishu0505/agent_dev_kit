@@ -741,6 +741,18 @@ check_fixed_names() {  # maps, pointers and skills keep their exact names
     find .agents/skills -type f -name "*$DOC_SUFFIX" 2>/dev/null >> "$TMP/candidates"
   fi
   while IFS= read -r file; do
+    case "$file" in
+      .agents/skills/*) ;;
+      */*)
+        _rest=${file%/*}; _skip_file=no
+        while [ -n "$_rest" ]; do
+          _part=${_rest%%/*}
+          case "$_part" in .*|_*) _skip_file=yes; break ;; esac
+          for _s in $SKIP_DIRS; do [ "$_part" = "$_s" ] && { _skip_file=yes; break 2; }; done
+          case "$_rest" in */*) _rest=${_rest#*/} ;; *) _rest="" ;; esac
+        done
+        [ "$_skip_file" = yes ] && continue ;;
+    esac
     base=${file##*/}
     for name in $fixed; do
       [ "$base" = "$name$DOC_SUFFIX" ] || continue

@@ -35,10 +35,9 @@ load_conf() {
   done <<EOF
 $_conf_lines
 EOF
-  case " ${SKIP_DIRS:-} " in
-    *" study_docs "*) ;;
-    *) SKIP_DIRS="${SKIP_DIRS:+$SKIP_DIRS }study_docs" ;;
-  esac
+  if [ "${SKIP_DIRS:-}" = "node_modules .venv venv vendor target build dist out bin obj" ]; then
+    SKIP_DIRS="$SKIP_DIRS study_docs"
+  fi
 }
 
 # is_code <path>: a code file (CODE_EXTENSIONS) outside skipped folders.

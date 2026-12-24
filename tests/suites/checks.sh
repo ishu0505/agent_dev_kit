@@ -149,8 +149,13 @@ mkdir -p "$V/study_docs" "$V/$(git -C "$V" rev-parse --git-path info)"
 printf 'study_docs/\n' >> "$V/$(git -C "$V" rev-parse --git-path info/exclude)"
 printf '# Learning Brief\n' > "$V/study_docs/00-brief.agentk.md"
 printf '# Topic\n\nPlain note.\n' > "$V/study_docs/topic.agentk.md"
+printf '# Notes on Claude\n' > "$V/study_docs/CLAUDE.agentk.md"
+printf '# Notes on Agents\n' > "$V/study_docs/AGENTS.agentk.md"
 printf 'package ignored\n' > "$V/study_docs/scratch.go"
 expect_pass "check.sh ignores excluded study_docs/ even with legacy SKIP_DIRS" "$V"
+out=$(cd "$V" && sh .agents/kit/check.sh --ci --quiet --changed study_docs/CLAUDE.agentk.md study_docs/AGENTS.agentk.md 2>&1) &&
+  ok "scoped check.sh --changed ignores fixed-name files inside study_docs/" ||
+  bad "scoped check.sh --changed ignores fixed-name files inside study_docs/" "$out"
 rows_out=$(cd "$V" && sh .agents/kit/map-rows.sh 2>&1)
 inv_out=$(cd "$V" && sh .agents/kit/inventory.sh 2>&1)
 af_out=$(cd "$V" && sh .agents/kit/agent-files.sh 2>&1)
@@ -159,13 +164,17 @@ py_out=$(PYTHONDONTWRITEBYTECODE=1 python3 - "$V/.agents/kit/docs_reminder.py" <
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("dr", sys.argv[1])
 mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-cfg = {"SKIP_DIRS": "node_modules .venv venv vendor target build dist out bin obj"}
-assert mod.skipped("study_docs/topic.agentk.md", cfg) is True
-assert mod.skipped("study_docs/sub/note.agentk.md", cfg) is True
-assert mod.skipped("internal/store/store.go", cfg) is False
+legacy_cfg = {"SKIP_DIRS": "node_modules .venv venv vendor target build dist out bin obj"}
+assert mod.skipped("study_docs/topic.agentk.md", legacy_cfg) is True
+assert mod.skipped("study_docs/sub/note.agentk.md", legacy_cfg) is True
+assert mod.skipped("internal/store/store.go", legacy_cfg) is False
+# Explicit custom SKIP_DIRS without study_docs must not be silently overridden.
+assert mod.skipped("study_docs/topic.agentk.md", {"SKIP_DIRS": ""}) is False
+assert mod.skipped("study_docs/topic.agentk.md", {"SKIP_DIRS": "node_modules"}) is False
 print("ok")
 PY
 )
-! printf '%s\n%s\n%s\n%s' "$rows_out" "$inv_out" "$af_out" "$stale_out" | grep -q 'study_docs' && [ "$py_out" = "ok" ] &&
-  ok "study_docs/ stays invisible to map-rows, inventory, agent-files, stale and docs_reminder" ||
-  bad "study_docs/ stays invisible to map-rows, inventory, agent-files, stale and docs_reminder" "$rows_out / $inv_out / $py_out"
+custom_skip=$(cd "$V" && sh -c 'SKIP_DIRS="node_modules"; printf "SKIP_DIRS=\"\"\n" > .tmp-empty.conf; . ./.agents/kit/lib.sh && load_conf .tmp-empty.conf; rm -f .tmp-empty.conf; printf "[%s]" "$SKIP_DIRS"')
+! printf '%s\n%s\n%s\n%s' "$rows_out" "$inv_out" "$af_out" "$stale_out" | grep -q 'study_docs' && [ "$py_out" = "ok" ] && [ "$custom_skip" = "[]" ] &&
+  ok "study_docs/ stays invisible to map-rows, inventory, agent-files, stale and docs_reminder (with explicit SKIP_DIRS opt-out)" ||
+  bad "study_docs/ stays invisible to map-rows, inventory, agent-files, stale and docs_reminder (with explicit SKIP_DIRS opt-out)" "$rows_out / $inv_out / $py_out / $custom_skip"

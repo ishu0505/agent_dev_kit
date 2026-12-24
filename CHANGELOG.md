@@ -27,7 +27,8 @@ Each entry says what changed and what a repo must do when it upgrades
     `updated` / `bug` / `blocked`) and Lean 4 proof-graph + axiom-audit
     guidance in `statechart`.
 - Upgrade with `agent-kit upgrade` or `sh upgrade.sh repo <repo-root>`; existing
-  `.agents/agent-kit.conf` files need no manual `SKIP_DIRS` edit.
+  repos using the default `SKIP_DIRS` need no manual edit (custom `SKIP_DIRS`
+  overrides are respected).
 
 ## 0.26.5
 
