@@ -42,7 +42,7 @@ $lines"
   turn)
     # PreInvocation fires before each model call, so the ask goes in as an
     # ephemeral message: seen for this call, not kept in the history.
-    ask=$(sh .agents/kit/sessions.sh turn antigravity 2>/dev/null)
+    ask=$(printf '%s' "$input" | sh .agents/kit/sessions.sh turn antigravity 2>/dev/null)
     [ -n "$ask" ] || exit 0
     printf '{"injectSteps": [{"ephemeralMessage": "%s"}]}\n' "$(printf '%s\n' "$ask" | json_string)"
     ;;

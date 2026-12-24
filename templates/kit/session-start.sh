@@ -45,25 +45,50 @@ esac
 # Beside mode (a team repo): refresh the local wiring of your maps first.
 # In a workspace, wire.sh also points Codex to the workspace map.
 sh .agents/kit/wire.sh --quiet >/dev/null 2>&1
+chat_mode="native"
+if [ -n "${AGENT_KIT_CHAT_STYLE:-}" ]; then
+  chat_mode=$AGENT_KIT_CHAT_STYLE
+elif [ -f .agents/kit/chat-style.sh ]; then
+  chat_mode=$(printf '%s' "$input" | sh .agents/kit/chat-style.sh hook-start 2>/dev/null)
+  [ -n "$chat_mode" ] || chat_mode="native"
+fi
 pending=$(sh .agents/kit/queue.sh count 2>/dev/null)
-[ "${pending:-0}" -gt 0 ] 2>/dev/null &&
-  echo "agent-kit: $pending commit(s) changed code without its docs. Tell the user once, and run the catch-up skill if they agree."
 pulled=$(sh .agents/kit/pulled.sh status 2>/dev/null | head -1)
-[ -n "$pulled" ] &&
-  echo "agent-kit: $pulled Tell the user once, and offer the docs-sync skill with scope pulled (it checks the docs and learning docs against those commits)."
 stale="$(git rev-parse --git-dir)/agent-kit/stale-learning"  # per worktree
-[ -s "$stale" ] &&
-  echo "agent-kit: $(wc -l < "$stale" | tr -d ' ') learning doc(s) are stale; the wrap-up skill refreshes them at the end of the task."
+stale_count=""
+[ -s "$stale" ] && stale_count=$(wc -l < "$stale" | tr -d ' ')
 tasks=$(sh .agents/kit/task.sh list 2>/dev/null | awk -F '\t' '
   NR <= 3 { printf "%s%s (%s, branch %s%s)", sep, $1, $2, $3, ($4 == "" ? "" : ", next: " $4); sep = "; " }
   END { if (NR > 3) printf "; and %d more", NR - 3 }')
-[ -n "$tasks" ] &&
-  echo "agent-kit: open task file(s) in .agents/work/: $tasks. Ask the user once whether to continue one; if yes, read its file first and work from it. For a paused task, use handoff.sh list and the handoff skill to activate its ID before continuing."
 todos=$(sh .agents/kit/todo.sh count 2>/dev/null)
-[ -n "$todos" ] &&
-  echo "agent-kit: $todos. Mention it once; list them only when the user asks (the todo skill)."
+if [ "$chat_mode" = direct ]; then
+  waiting=""
+  [ "${pending:-0}" -gt 0 ] 2>/dev/null && waiting="$pending commit(s) need catch-up"
+  [ -n "$pulled" ] && waiting="${waiting:+$waiting; }$pulled (docs-sync pulled)"
+  [ -n "$stale_count" ] && waiting="${waiting:+$waiting; }$stale_count stale learning doc(s) (wrap-up)"
+  [ -n "$tasks" ] && waiting="${waiting:+$waiting; }open task(s) in .agents/work/: $tasks"
+  [ -n "$todos" ] && waiting="${waiting:+$waiting; }$todos"
+  [ -n "$waiting" ] &&
+    echo "agent-kit: waiting items (mention once at the end of your first reply in a single \"Separately:\" line; run a skill only if the user asks): $waiting."
+else
+  [ "${pending:-0}" -gt 0 ] 2>/dev/null &&
+    echo "agent-kit: $pending commit(s) changed code without its docs. Tell the user once, and run the catch-up skill if they agree."
+  [ -n "$pulled" ] &&
+    echo "agent-kit: $pulled Tell the user once, and offer the docs-sync skill with scope pulled (it checks the docs and learning docs against those commits)."
+  [ -n "$stale_count" ] &&
+    echo "agent-kit: $stale_count learning doc(s) are stale; the wrap-up skill refreshes them at the end of the task."
+  [ -n "$tasks" ] &&
+    echo "agent-kit: open task file(s) in .agents/work/: $tasks. Ask the user once whether to continue one; if yes, read its file first and work from it. For a paused task, use handoff.sh list and the handoff skill to activate its ID before continuing."
+  [ -n "$todos" ] &&
+    echo "agent-kit: $todos. Mention it once; list them only when the user asks (the todo skill)."
+fi
 if [ "$std_status" = injected ] && [ -z "${AGENT_KIT_SKIP_STANDARD:-}" ]; then
   echo "agent-kit: this repo's coding standard ($standard) follows. Apply it whenever you plan or write code."
   tr -d '\r' < "$standard"
+fi
+chat_doc=.agents/kit/chat-style.agentk.md
+if [ "$chat_mode" = direct ] && [ -z "${AGENT_KIT_SKIP_CHAT_STYLE:-}" ] && [ -f "$chat_doc" ]; then
+  echo "agent-kit: direct chat style ($chat_doc) is active. Apply it to every reply in this session unless overridden with /chat-style native."
+  tr -d '\r' < "$chat_doc"
 fi
 exit 0

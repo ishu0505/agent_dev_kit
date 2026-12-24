@@ -260,6 +260,9 @@ if uses cursor; then
       first) echo "Start your first reply in each chat with one line, once: \"$line\". The first time you read another folder's $MAP_FILE, say one line: \"agent-kit: now also using <its path>\"." ;;
       *) echo "Start every reply with one line: \"$line\", with each other $MAP_FILE you read for the prompt added after \"map:\". End every reply with one line: \"agent-kit used: maps <maps read, or none> · skills <skills run, or none> · tools <tool ×count, or none>\"." ;;
     esac
+    if [ -f .agents/kit/chat-style.sh ] && sh .agents/kit/chat-style.sh configured 2>/dev/null | grep -q '^direct	'; then
+      echo "Follow @.agents/kit/chat-style.agentk.md for direct, zero-fluff chat replies (switch off for a session with /chat-style native)."
+    fi
   } > "$TMP/mdc"
   if [ -f "$path" ] && tracked "$path"; then say cursor skip "$path" "tracked by git"
   else apply cursor "$path" "$TMP/mdc" "always-on rule that points to your maps"; fi

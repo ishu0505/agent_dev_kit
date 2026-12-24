@@ -648,7 +648,7 @@ cmd_init() {
   mkdir -p .agent-workspace/kit .agent-workspace/maps
   cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/workspace/ws-goals.sh" \
     "$T/workspace/GOALS.md" "$T/workspace/GOAL.md" "$T/workspace/HANDOFF.md" \
-    "$T/kit/lib.sh" "$T/kit/scope-warning.sh" "$T/kit/turn-state.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
+    "$T/kit/lib.sh" "$T/kit/chat-style.sh" "$T/kit/chat-style.agentk.md" "$T/kit/scope-warning.sh" "$T/kit/turn-state.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
     "$T/kit/explain-standard.agentk.md" "$T/kit/writing-style.agentk.md" "$T/kit/coding-standard.agentk.md" \
     .agent-workspace/kit/
   echo "$kit" > .agent-workspace/kit/kit-path
