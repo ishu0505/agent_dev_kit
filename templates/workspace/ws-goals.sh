@@ -22,6 +22,9 @@
 
 set -u
 KIT_DIR=$(cd "$(dirname "$0")" && pwd)
+for _goals_lib in "$KIT_DIR/lib.sh" "$KIT_DIR/../kit/lib.sh"; do
+  [ -f "$_goals_lib" ] && . "$_goals_lib" && break
+done
 TAB=$(printf '\t')
 GOALS_FILE="GOALS.agentk.md"
 GOALS_DIR=".agent-workspace/goals"
@@ -93,8 +96,7 @@ load_repos() {  # cached <alias> TAB <path> TAB <kit|declined|none|symlink>
 
 repo_todo_file() {  # repo_todo_file <repo_path>: path to its TODO<DOC_SUFFIX>
   rpath=$1
-  suffix=$(tr -d '\r' < "$rpath/.agents/agent-kit.conf" 2>/dev/null |
-    sed -n 's/^DOC_SUFFIX="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
+  suffix=$(conf_value "$rpath/.agents/agent-kit.conf" DOC_SUFFIX 2>/dev/null)
   echo "$rpath/TODO${suffix:-.agentk.md}"
 }
 

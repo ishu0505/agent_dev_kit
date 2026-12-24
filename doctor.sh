@@ -47,8 +47,7 @@ fi
 STALE_FOUND=${STALE_FOUND_POD:-0}
 repo_base_conf() {  # repo_base_conf <repo>: BASE_BRANCH from agent-kit.conf, or empty
   [ -f "$1/.agents/agent-kit.conf" ] || return 0
-  tr -d '\r' < "$1/.agents/agent-kit.conf" |
-    sed -n 's/^[[:space:]]*BASE_BRANCH="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1
+  . "$KIT/templates/kit/lib.sh" && conf_value "$1/.agents/agent-kit.conf" BASE_BRANCH
 }
 repo_guess_base() {  # repo_guess_base <repo>: origin/HEAD -> main -> master -> current
   ref=$(git -C "$1" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)

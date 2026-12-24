@@ -75,12 +75,12 @@ banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hoo
     style_note=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-turn 2>/dev/null)
   fi
   if [ "$setting" = off ]; then
-    [ -n "$style_note" ] && echo "$style_note"
+    [ -n "$style_note" ] && printf '%s\n' "$style_note"
     return 0
   fi
   if [ "$setting" = first ]; then
     if [ "${1:-}" = turn ]; then
-      [ -n "$style_note" ] && echo "$style_note"
+      [ -n "$style_note" ] && printf '%s\n' "$style_note"
       return 0
     fi
     echo "agent-kit workspace: start your first reply in this session with this one line, then never again: \"$(workspace_line)\". Later, the first time you read a repo's map, say one line: \"agent-kit: now also using <its path> (repo level)\"."
@@ -95,9 +95,9 @@ banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hoo
     [ -n "$fact" ] && footer_ask="End every reply with this programmatic receipt line (append any unhooked items if needed): \"agent-kit used: $fact\"."
   fi
   ask="agent-kit workspace: start every reply with this one line: \"$(workspace_line)\", with the path of each repo map you read for this prompt added after \"map:\". $footer_ask"
-  [ -n "$hook_sid" ] && ask="$ask (chat-style session: $hook_sid)"
+  [ -n "$hook_sid" ] && ask="$ask (agent-kit chat-style session: $hook_sid)"
   [ -n "$style_note" ] && ask="$ask $style_note"
-  echo "$ask"
+  printf '%s\n' "$ask"
 }
 
 session_lines() {
@@ -132,7 +132,7 @@ EOF
     if [ "$chat_src" = session ]; then
       (cd "$path" && printf '%s' "$input" | AGENT_KIT_SKIP_STANDARD=1 AGENT_KIT_SKIP_BANNER=1 AGENT_KIT_SKIP_CHAT_STYLE=1 AGENT_KIT_CHAT_STYLE="$chat_mode" AGENT_KIT_LEVEL=workspace sh .agents/kit/session-start.sh $agy_flag 2>/dev/null)
     else
-      (cd "$path" && printf '%s' "$input" | AGENT_KIT_SKIP_STANDARD=1 AGENT_KIT_SKIP_BANNER=1 AGENT_KIT_SKIP_CHAT_STYLE=1 AGENT_KIT_LEVEL=workspace sh .agents/kit/session-start.sh $agy_flag 2>/dev/null)
+      (cd "$path" && printf '%s' "$input" | AGENT_KIT_SKIP_STANDARD=1 AGENT_KIT_SKIP_BANNER=1 AGENT_KIT_SKIP_CHAT_STYLE=1 AGENT_KIT_WORKSPACE="$ROOT" AGENT_KIT_LEVEL=workspace sh .agents/kit/session-start.sh $agy_flag 2>/dev/null)
     fi | sed "s|^agent-kit: |agent-kit [$alias]: |"
   done
   if [ "$std_status" = injected ] && [ -n "$std_path" ]; then

@@ -106,20 +106,17 @@ turn() {  # turn <agent> [--json]: the per-prompt reminder; --json for Gemini's 
         sh .agents/kit/turn-state.sh reset 2>/dev/null
       fi
       ask=$(every_reply "$(session_line "$1")" "$1")
-      if [ -n "$hook_sid" ]; then
-        ask="$ask (chat-style session: $hook_sid)"
-      fi
       ;;
   esac
-  if [ -n "$style_note" ]; then
-    ask="${ask:+$ask }$style_note"
-  fi
+  # The session id lets the chat-style skill bind to this exact conversation.
+  [ -n "$hook_sid" ] && ask="${ask:+$ask }(agent-kit chat-style session: $hook_sid)"
+  [ -n "$style_note" ] && ask="${ask:+$ask }$style_note"
   [ -n "$ask" ] || return 0
   if [ "${2:-}" = --json ]; then
     printf '{"hookSpecificOutput": {"hookEventName": "BeforeAgent", "additionalContext": "%s"}}\n' "$(printf '%s\n' "$ask" | json_string)"
     return 0
   fi
-  echo "$ask"
+  printf '%s\n' "$ask"
 }
 hooked() {  # hooked <file> <text>: wired when the file holds the text
   [ -f "$1" ] && grep -q "$2" "$1"

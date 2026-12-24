@@ -4,5 +4,7 @@ __pycache__/
 .claude/settings.local.json
 .claude/*.local.*
 CLAUDE.local.md
+/AGENTS.override.md
+/.cursor/rules/agent-kit.mdc
 /learning_docs/
 # <<< agent-kit

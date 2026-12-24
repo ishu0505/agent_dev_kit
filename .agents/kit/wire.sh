@@ -48,6 +48,11 @@ SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj study_do
 LEARNING_DIR="learning_docs"
 . "$KIT_LIB" && load_conf
 MAP_FILE="AGENTS${DOC_SUFFIX:-.agentk.md}"
+# The chat style after repo > workspace inheritance (a workspace may set it).
+EFFECTIVE_CHAT_STYLE=$CHAT_STYLE
+if [ -f .agents/kit/chat-style.sh ]; then
+  EFFECTIVE_CHAT_STYLE=$(sh .agents/kit/chat-style.sh configured 2>/dev/null | cut -f1)
+fi
 WS_MAP=""  # the workspace map, when this repo sits in a multi-repo workspace
 for up in .. ../..; do
   if [ -f "$up/.agent-workspace/workspace.conf" ] && [ -f "$up/WORKSPACE.agentk.md" ]; then
@@ -212,7 +217,7 @@ if [ "$MAPS" != beside ]; then
     wired_any=yes
     drop codex "$path" "no workspace here any more"
   fi
-  if uses cursor && [ "$CHAT_STYLE" = direct ]; then
+  if uses cursor && [ "$EFFECTIVE_CHAT_STYLE" = direct ]; then
     wired_any=yes
     {
       echo "---"
@@ -287,7 +292,7 @@ if uses cursor; then
       first) echo "Start your first reply in each chat with one line, once: \"$line\". The first time you read another folder's $MAP_FILE, say one line: \"agent-kit: now also using <its path>\"." ;;
       *) echo "Start every reply with one line: \"$line\", with each other $MAP_FILE you read for the prompt added after \"map:\". End every reply with one line: \"agent-kit used: maps <maps read, or none> · skills <skills run, or none> · tools <tool ×count, or none>\"." ;;
     esac
-    if [ "$CHAT_STYLE" = direct ]; then
+    if [ "$EFFECTIVE_CHAT_STYLE" = direct ]; then
       echo "Follow @.agents/kit/chat-style.agentk.md for direct, zero-fluff chat replies (switch off for a session with /chat-style native)."
     fi
   } > "$TMP/mdc"

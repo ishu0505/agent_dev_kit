@@ -198,9 +198,15 @@ env_turn=$(cd "$CS" && printf '{"prompt":"run tests"}' | CODEX_THREAD_ID=env-1 s
 # Reset after direct in a native repo still emits native release note; ANSI control chars stay valid JSON
 (cd "$CS" && sh .agents/kit/chat-style.sh set reset --session=nl-1 >/dev/null)
 reset_turn=$(cd "$CS" && printf '{"session_id":"nl-1"}' | sh .agents/kit/chat-style.sh hook-turn)
-printf '%s' "$reset_turn" | grep -q 'native session override' &&
-  ok "chat-style: --session=<id> reset after direct emits native release note" ||
-  bad "chat-style: --session=<id> reset after direct emits native release note" "$reset_turn"
+(cd "$CS" && sh .agents/kit/chat-style.sh set direct --session Sess_AbCd >/dev/null &&
+  sh .agents/kit/chat-style.sh set native --session Sess_AbCd >/dev/null &&
+  sh .agents/kit/chat-style.sh set reset --session Sess_AbCd >/dev/null)
+case_turn=$(cd "$CS" && printf '{"session_id":"Sess_AbCd"}' | sh .agents/kit/chat-style.sh hook-turn)
+printf '%s' "$reset_turn" | grep -q 'agent-kit chat-style (native)' &&
+  printf '%s' "$case_turn" | grep -q 'agent-kit chat-style (native)' &&
+  [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session sess_abcd)" = "$(printf 'native\tdefault')" ] &&
+  ok "chat-style: release note survives direct -> native -> reset, and case-distinct ids never share state" ||
+  bad "chat-style: release note survives direct -> native -> reset, and case-distinct ids never share state" "$reset_turn / $case_turn"
 
 # Repo CHAT_STYLE="direct" (with inline # comment): bundles waiting items, wires Cursor in MAPS=own,
 # and real Antigravity PreInvocation (lastUserInput + invocationNum) works without invocationNum>0 clobber
@@ -217,7 +223,7 @@ dir_ss=$(cd "$CS" && printf '{"session_id":"sess-b"}' | sh .agents/kit/session-s
 agy_override=$(cd "$CS" && printf '{"conversationId":"agy-1","lastUserInput":"/chat-style native","hookEventName":"PreInvocation","invocationNum":0}' | sh .agents/kit/agy-hook.sh turn)
 (cd "$CS" && sh .agents/kit/chat-style.sh set direct --session agy-1 >/dev/null)
 agy_step2=$(cd "$CS" && printf '{"conversationId":"agy-1","lastUserInput":"/chat-style native","hookEventName":"PreInvocation","invocationNum":2}' | sh .agents/kit/agy-hook.sh turn)
-printf '%s' "$agy_override" | grep -q 'native session override' &&
+printf '%s' "$agy_override" | grep -q 'agent-kit chat-style (native)' &&
   [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session agy-1)" = "$(printf 'direct\tsession')" ] &&
   printf '%s' "$agy_step2" | grep -q 'agent-kit chat-style (direct):' &&
   [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session sess-b)" = "$(printf 'direct\trepo')" ] &&

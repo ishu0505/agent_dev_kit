@@ -24,11 +24,12 @@ sessions.
 ## Steps
 
 1. Locate the helper script:
-   - At a multi-repo workspace root (`.agent-workspace/kit/chat-style.sh`
-     exists): use `sh .agent-workspace/kit/chat-style.sh --workspace .`
-   - Inside a git repository: use `sh .agents/kit/chat-style.sh`
+   - Inside a git repository with the kit (`.agents/kit/chat-style.sh`
+     exists): use `sh .agents/kit/chat-style.sh`.
+   - Otherwise, at a multi-repo workspace root: use
+     `sh .agent-workspace/kit/chat-style.sh --workspace .`
 2. Pass `--session <id>` whenever a session identifier is visible in your
-   system or hook context (`chat-style session: <id>` in the `agent-kit` turn
+   context (`agent-kit chat-style session: <id>` in the `agent-kit` turn
    message, or Antigravity `Conversation ID`) so the override binds to this
    exact conversation even when several tabs share one worktree.
 3. Run the requested action:

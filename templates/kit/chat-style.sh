@@ -12,13 +12,32 @@
 #   sh .agents/kit/chat-style.sh [--workspace <root>] hook-turn                   (hook JSON on stdin)
 #   sh .agents/kit/chat-style.sh [--workspace <root>] hook-sid                    (hook JSON on stdin)
 #
-# POSIX sh only (macOS, Linux, Git Bash). Installed by agent_dev_kit; do not edit here.
+# A workspace that is itself a kit repo (workspace.sh init --meta) keeps one
+# state folder: the repo's. AGENT_KIT_WORKSPACE (set by ws-hook.sh) names the
+# workspace a repo session runs in. POSIX sh only (macOS, Linux, Git Bash).
+# Installed by agent_dev_kit; do not edit here.
+
+LC_ALL=C
+export LC_ALL
+SELF_DIR=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
 
 WS_ROOT=""
 if [ "${1:-}" = "--workspace" ]; then
   [ -n "${2:-}" ] || { echo "chat-style: --workspace needs a folder path" >&2; exit 2; }
   WS_ROOT=$(cd "$2" 2>/dev/null && pwd) || { echo "chat-style: workspace folder not found: $2" >&2; exit 1; }
   shift 2
+else
+  case "$SELF_DIR" in
+    */.agent-workspace/kit) WS_ROOT=$(cd "$SELF_DIR/../.." && pwd) ;;
+  esac
+fi
+
+# A --meta workspace with the repo kit: use the repo's state and config, so
+# the skill and the repo hooks agree.
+if [ -n "$WS_ROOT" ] && [ -f "$WS_ROOT/.agents/kit/VERSION" ]; then
+  meta_top=$(cd "$WS_ROOT" && git rev-parse --show-toplevel 2>/dev/null)
+  [ -n "$meta_top" ] && [ "$(cd "$meta_top" && pwd)" = "$WS_ROOT" ] && WS_ROOT=""
+  [ -z "$WS_ROOT" ] && { cd "$meta_top" || exit 1; }
 fi
 
 if [ -n "$WS_ROOT" ]; then
@@ -38,12 +57,9 @@ fi
 
 [ -f "$KIT_DIR/lib.sh" ] && . "$KIT_DIR/lib.sh"
 TAB=$(printf '\t')
-CR=$(printf '\r')
-LF='
-'
 
 DIRECT_TURN_NOTE='agent-kit chat-style (direct): lead line 1 (right after any agent-kit banner) with the answer or result; cut preambles, tool narration, prompt echoes, recaps and closers; restate multi-step progress in one line; cap visible list items at 5 per group (exempt teaching/explanation skills and explicit "explain" asks); put tangents in one "Separately:" line at the end; report errors with exact file:line + verified Cause/Fix or Top hypothesis + 1 probe.'
-NATIVE_OVERRIDE_NOTE='agent-kit chat-style (native session override): ignore any earlier direct chat-style rules in this conversation and reply in your normal default style.'
+NATIVE_OVERRIDE_NOTE='agent-kit chat-style (native): ignore any earlier direct chat-style rules in this conversation and reply in your normal default style.'
 
 normalize_mode() {  # normalize_mode <raw>: direct | native | "" | invalid
   case "${1:-}" in
@@ -56,26 +72,32 @@ normalize_mode() {  # normalize_mode <raw>: direct | native | "" | invalid
 
 read_conf_key() {  # read_conf_key <file> <KEY>
   [ -f "$1" ] || return 0
-  if command -v parse_conf_file >/dev/null 2>&1; then
-    parse_conf_file "$1" | awk -v k="$2=" 'index($0, k) == 1 { val = substr($0, length(k) + 1) } END { if (val != "") print val }'
+  if command -v conf_value >/dev/null 2>&1; then
+    conf_value "$1" "$2"
     return 0
   fi
   tr -d '\r' < "$1" |
     sed -n "s/^[[:space:]]*$2=\"\\{0,1\\}\\([^\"]*\\)\"\\{0,1\\}[[:space:]]*\$/\\1/p" | tail -1
 }
 
-safe_session_key() {  # safe_session_key <raw_id>: injective s-c-<clean> vs s-h-<clean>-<crc>-<len>
+sanitize_sid() {  # sanitize_sid <raw>: drop CR/LF, trim spaces; empty when nothing is left
+  printf '%s' "${1:-}" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+}
+
+safe_session_key() {  # safe_session_key <id>: s-c-<id> for short lowercase ids, else s-h-<clean>-<cksum>
   raw=${1:-}
   [ -n "$raw" ] || return 0
+  # Lowercase only in the plain form: case-insensitive disks (APFS, NTFS)
+  # must never fold two distinct ids onto one file.
   case "$raw" in
-    *[!A-Za-z0-9_-]*) clean_ok=0 ;;
-    *) clean_ok=1 ;;
+    *[!a-z0-9_-]*) plain=0 ;;
+    *) plain=1 ;;
   esac
-  if [ "$clean_ok" = 1 ] && [ "${#raw}" -le 64 ]; then
+  if [ "$plain" = 1 ] && [ "${#raw}" -le 64 ]; then
     printf 's-c-%s' "$raw"
     return 0
   fi
-  clean=$(printf '%s' "$raw" | tr -d '\r\n' | sed 's/[^A-Za-z0-9_-]//g' | cut -c1-32)
+  clean=$(printf '%s' "$raw" | tr -d '\r\n' | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9_-]//g' | cut -c1-32)
   sum=$(printf '%s' "$raw" | cksum | awk '{ print $1 "-" $2 }')
   printf 's-h-%s-%s' "${clean:-id}" "$sum"
 }
@@ -83,7 +105,16 @@ safe_session_key() {  # safe_session_key <raw_id>: injective s-c-<clean> vs s-h-
 json_top_field() {  # json_top_field <key>: top-level (depth 1) string or scalar value from JSON stdin
   awk -v target="$1" '
     { gsub(/\r/, ""); buf = buf (NR > 1 ? "\n" : "") $0 }
-    function unescape(raw,   out, i, n, c, nx) {
+    function hexval(h,   i, d, v) {
+      v = 0
+      for (i = 1; i <= length(h); i++) {
+        d = index("0123456789abcdef", tolower(substr(h, i, 1))) - 1
+        if (d < 0) return -1
+        v = v * 16 + d
+      }
+      return v
+    }
+    function unescape(raw,   out, i, n, c, nx, code) {
       out = ""; n = length(raw); i = 1
       while (i <= n) {
         c = substr(raw, i, 1)
@@ -93,6 +124,15 @@ json_top_field() {  # json_top_field <key>: top-level (depth 1) string or scalar
           else if (nx == "n") out = out "\n"
           else if (nx == "t") out = out "\t"
           else if (nx == "r" || nx == "b" || nx == "f") { }
+          else if (nx == "u" && i + 5 <= n) {
+            code = hexval(substr(raw, i + 2, 4))
+            if (code == 10) out = out "\n"
+            else if (code == 9) out = out "\t"
+            else if (code >= 32 && code < 127) out = out sprintf("%c", code)
+            else if (code < 0 || code >= 127) out = out "\\u" substr(raw, i + 2, 4)
+            i += 6
+            continue
+          }
           else out = out "\\" nx
           i += 2
           continue
@@ -164,31 +204,42 @@ atomic_write() {  # atomic_write <path> <line>
   printf '%s\n' "$2" > "$tmp" 2>/dev/null && mv "$tmp" "$1" 2>/dev/null
 }
 
-record_last_session() {  # record_last_session <raw_id>
-  raw=$(printf '%s' "${1:-}" | tr -d '\r\n')
-  [ -n "$raw" ] || return 0
-  atomic_write "$STATE_DIR/last-session" "$raw" || true
+record_last_session() {  # record_last_session <id>
+  [ -n "${1:-}" ] || return 0
+  atomic_write "$STATE_DIR/last-session" "$1" || true
 }
 
 env_session_id() {  # env_session_id: first non-empty session env var
   for cand in "${AGENT_KIT_SESSION_ID:-}" "${CLAUDE_SESSION_ID:-}" "${CODEX_THREAD_ID:-}"; do
-    clean_cand=$(printf '%s' "$cand" | tr -d '\r\n')
+    clean_cand=$(sanitize_sid "$cand")
     if [ -n "$clean_cand" ]; then printf '%s' "$clean_cand"; return 0; fi
   done
   return 1
 }
 
+read_last_session() {
+  [ -f "$STATE_DIR/last-session" ] || return 1
+  last=$(sanitize_sid "$(cat "$STATE_DIR/last-session" 2>/dev/null)")
+  [ -n "$last" ] || return 1
+  printf '%s' "$last"
+}
+
 active_session_id() {  # active_session_id [explicit_id]: explicit > env > last-session > default
   if [ -n "${1:-}" ]; then printf '%s' "$1"; return 0; fi
   if env_sid=$(env_session_id); then printf '%s' "$env_sid"; return 0; fi
-  if [ -f "$STATE_DIR/last-session" ]; then
-    last=$(tr -d '\r\n' < "$STATE_DIR/last-session" 2>/dev/null)
-    if [ -n "$last" ]; then printf '%s' "$last"; return 0; fi
-  fi
+  if last=$(read_last_session); then printf '%s' "$last"; return 0; fi
   printf 'default'
 }
 
-linked_workspace_style() {  # check D-002 zero-copy linked workspaces in ~/.agent-kit/workspaces
+workspace_conf_style() {  # workspace_conf_style <workspace root>: direct|native (empty counts as native)
+  ws_val=$(normalize_mode "$(read_conf_key "$1/.agent-workspace/workspace.conf" CHAT_STYLE)")
+  case "$ws_val" in
+    direct) echo direct ;;
+    *) echo native ;;
+  esac
+}
+
+linked_workspace_style() {  # D-002 zero-copy links: the workspaces in ~/.agent-kit/workspaces that list this repo
   registry="${AGENT_KIT_STATE:-$HOME/.agent-kit}/workspaces"
   [ -f "$registry" ] || return 1
   my_common=$(cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P) || return 1
@@ -207,38 +258,44 @@ linked_workspace_style() {  # check D-002 zero-copy linked workspaces in ~/.agen
       if [ "$cand_common" = "$my_common" ]; then matched=1; break; fi
     done
     [ "$matched" = 1 ] || continue
-    ws_val=$(normalize_mode "$(read_conf_key "$ws_dir/.agent-workspace/workspace.conf" CHAT_STYLE)")
-    case "$ws_val" in
-      direct|native)
-        if [ -z "$agreed" ]; then agreed=$ws_val
-        elif [ "$agreed" != "$ws_val" ]; then conflict=1; break
-        fi ;;
-    esac
+    ws_val=$(workspace_conf_style "$ws_dir")
+    if [ -z "$agreed" ]; then agreed=$ws_val
+    elif [ "$agreed" != "$ws_val" ]; then conflict=1; break
+    fi
   done < "$registry"
-  [ "$conflict" = 0 ] && [ -n "$agreed" ] || return 1
-  printf '%s\tworkspace\n' "$agreed"
+  [ "$conflict" = 0 ] && [ "$agreed" = direct ] || return 1
+  printf 'direct\tworkspace\n'
 }
 
 configured_style() {  # prints "<mode>\t<source>" from repo/workspace config (no session override)
   if [ "$MODE" = "workspace" ]; then
-    ws_val=$(normalize_mode "$(read_conf_key "$WS_ROOT/.agent-workspace/workspace.conf" CHAT_STYLE)")
-    case "$ws_val" in
-      direct|native) printf '%s\tworkspace\n' "$ws_val"; return 0 ;;
-    esac
-    printf 'native\tdefault\n'
+    if [ "$(workspace_conf_style "$WS_ROOT")" = direct ]; then
+      printf 'direct\tworkspace\n'
+    else
+      printf 'native\tdefault\n'
+    fi
     return 0
   fi
   repo_val=$(normalize_mode "$(read_conf_key ".agents/agent-kit.conf" CHAT_STYLE)")
   case "$repo_val" in
     direct|native) printf '%s\trepo\n' "$repo_val"; return 0 ;;
   esac
+  # The workspace that started this session wins over guesses.
+  if [ -n "${AGENT_KIT_WORKSPACE:-}" ] && [ -f "$AGENT_KIT_WORKSPACE/.agent-workspace/workspace.conf" ]; then
+    if [ "$(workspace_conf_style "$AGENT_KIT_WORKSPACE")" = direct ]; then
+      printf 'direct\tworkspace\n'
+    else
+      printf 'native\tdefault\n'
+    fi
+    return 0
+  fi
   for up in . .. ../..; do
     if [ -f "$up/.agent-workspace/workspace.conf" ] && [ -f "$up/WORKSPACE.agentk.md" ]; then
-      ws_val=$(normalize_mode "$(read_conf_key "$up/.agent-workspace/workspace.conf" CHAT_STYLE)")
-      case "$ws_val" in
-        direct|native) printf '%s\tworkspace\n' "$ws_val"; return 0 ;;
-      esac
-      printf 'native\tdefault\n'
+      if [ "$(workspace_conf_style "$up")" = direct ]; then
+        printf 'direct\tworkspace\n'
+      else
+        printf 'native\tdefault\n'
+      fi
       return 0
     fi
   done
@@ -260,34 +317,30 @@ resolve_for_id() {  # resolve_for_id <session_id>: prints "<mode>\t<source>"
   configured_style
 }
 
+shown_marker() {  # shown_marker <session_id>: the file that says direct rules reached this conversation
+  key=$(safe_session_key "${1:-default}")
+  printf '%s/d-%s' "$STATE_DIR" "${key#s-}"
+}
+
+mark_direct_shown() {  # mark_direct_shown <session_id>
+  atomic_write "$(shown_marker "$1")" "1" || true
+}
+
 apply_session_action() {  # apply_session_action <direct|native|off|reset> <session_id>
   sid=${2:-default}
   key=$(safe_session_key "$sid")
   [ -n "$key" ] || return 1
-  rkey="r-${key#s-}"
   case "$1" in
-    direct)
-      rm -f "$STATE_DIR/$rkey" 2>/dev/null || true
-      atomic_write "$STATE_DIR/$key" "direct" ;;
-    native|off)
-      rm -f "$STATE_DIR/$rkey" 2>/dev/null || true
-      atomic_write "$STATE_DIR/$key" "native" ;;
-    reset)
-      prev_res=$(resolve_for_id "$sid")
-      rm -f "$STATE_DIR/$key" 2>/dev/null || true
-      now_res=$(resolve_for_id "$sid")
-      if [ "${prev_res%%"$TAB"*}" = "direct" ] && [ "${now_res%%"$TAB"*}" = "native" ]; then
-        atomic_write "$STATE_DIR/$rkey" "1" || true
-      else
-        rm -f "$STATE_DIR/$rkey" 2>/dev/null || true
-      fi ;;
+    direct) atomic_write "$STATE_DIR/$key" "direct" && mark_direct_shown "$sid" ;;
+    native|off) atomic_write "$STATE_DIR/$key" "native" ;;
+    reset) rm -f "$STATE_DIR/$key" 2>/dev/null || true ;;
     *)
       echo "chat-style: unknown mode \"$1\"; fix: use direct, native, off, or reset" >&2
       return 2 ;;
   esac
 }
 
-parse_cli_opts() {  # sets OPT_HAS_SESSION and OPT_SESSION; rejects unknown flags or empty IDs
+parse_cli_opts() {  # sets OPT_SESSION; rejects unknown flags and empty ids
   OPT_HAS_SESSION=0
   OPT_SESSION=""
   while [ $# -gt 0 ]; do
@@ -302,55 +355,48 @@ parse_cli_opts() {  # sets OPT_HAS_SESSION and OPT_SESSION; rejects unknown flag
         OPT_SESSION=${1#--session=}
         shift ;;
       *)
-        echo "chat-style: unexpected argument \"$1\"; fix: see usage with sh .agents/kit/chat-style.sh --help" >&2
+        echo "chat-style: unexpected argument \"$1\"; fix: see the usage at the top of chat-style.sh" >&2
         return 2 ;;
     esac
   done
-  if [ "$OPT_HAS_SESSION" = 1 ]; then
-    case "$OPT_SESSION" in
-      *"$CR"*|*"$LF"*)
-        echo "chat-style: --session cannot contain newlines" >&2
-        return 2 ;;
-    esac
-    trimmed=$(printf '%s' "$OPT_SESSION" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
-    if [ -z "$trimmed" ]; then
-      echo "chat-style: --session cannot be empty or whitespace" >&2
-      return 2
-    fi
+  [ "$OPT_HAS_SESSION" = 1 ] || return 0
+  cleaned=$(sanitize_sid "$OPT_SESSION")
+  if [ -z "$cleaned" ] || [ "$cleaned" != "$OPT_SESSION" ]; then
+    echo "chat-style: --session needs an ID without newlines or surrounding spaces" >&2
+    return 2
   fi
 }
 
-extract_hook_sid() {  # extract_hook_sid <json_payload>
+extract_hook_sid() {  # extract_hook_sid <json_payload>: the session id in the hook JSON
   [ -n "$1" ] || return 0
   for field_name in session_id conversationId sessionId thread_id; do
-    sid=$(printf '%s' "$1" | json_top_field "$field_name" | tr -d '\r\n')
+    sid=$(sanitize_sid "$(printf '%s' "$1" | json_top_field "$field_name")")
     if [ -n "$sid" ]; then printf '%s' "$sid"; return 0; fi
   done
 }
 
-resolve_hook_sid() {  # resolve_hook_sid <json_payload>: hook JSON > env > (empty stdin -> last-session) > default
+resolve_hook_sid() {  # resolve_hook_sid <json_payload>: hook JSON > env > (empty stdin: last-session) > default
   sid=$(extract_hook_sid "$1")
+  [ -n "$sid" ] || sid=$(env_session_id)
   if [ -n "$sid" ]; then
     record_last_session "$sid"
     printf '%s' "$sid"
     return 0
   fi
-  if env_sid=$(env_session_id); then
-    record_last_session "$env_sid"
-    printf '%s' "$env_sid"
+  if printf '%s' "$1" | grep -q '[^[:space:]]'; then
+    # A hook event with no id: later CLI calls without --session must act on
+    # this same "default" session, not on another tab's last id.
+    record_last_session "default"
+    printf 'default'
     return 0
   fi
-  if ! printf '%s' "$1" | grep -q '[^[:space:]]'; then
-    if [ -f "$STATE_DIR/last-session" ]; then
-      last=$(tr -d '\r\n' < "$STATE_DIR/last-session" 2>/dev/null)
-      if [ -n "$last" ]; then printf '%s' "$last"; return 0; fi
-    fi
-  fi
+  if last=$(read_last_session); then printf '%s' "$last"; return 0; fi
   printf 'default'
 }
 
 maybe_apply_prompt_command() {  # maybe_apply_prompt_command <json_payload> <sid>
   [ -n "$1" ] || return 0
+  # Antigravity repeats PreInvocation for each model call of one prompt.
   inv_num=$(printf '%s' "$1" | json_top_field "invocationNum" | tr -d '\r\n')
   if [ -n "$inv_num" ] && [ "$inv_num" != "0" ]; then
     return 0
@@ -374,6 +420,11 @@ maybe_apply_prompt_command() {  # maybe_apply_prompt_command <json_payload> <sid
   esac
 }
 
+read_payload() {  # the hook JSON on stdin, when stdin is not a terminal
+  [ -t 0 ] && return 0
+  cat
+}
+
 cmd=${1:-status}
 [ $# -gt 0 ] && shift
 
@@ -390,10 +441,8 @@ case "$cmd" in
     sid=$(active_session_id "$OPT_SESSION")
     res=$(resolve_for_id "$sid")
     cfg=$(configured_style)
-    eff_mode=${res%%"$TAB"*}; eff_src=${res#*"$TAB"}
-    cfg_mode=${cfg%%"$TAB"*}; cfg_src=${cfg#*"$TAB"}
     printf 'chat-style: %s (source: %s, configured: %s [%s], session: %s)\n' \
-      "$eff_mode" "$eff_src" "$cfg_mode" "$cfg_src" "$sid" ;;
+      "${res%%"$TAB"*}" "${res#*"$TAB"}" "${cfg%%"$TAB"*}" "${cfg#*"$TAB"}" "$sid" ;;
   set)
     action=${1:-}
     [ -n "$action" ] || { echo "chat-style: missing mode; fix: sh .agents/kit/chat-style.sh set <direct|native|reset>" >&2; exit 2; }
@@ -401,21 +450,24 @@ case "$cmd" in
     parse_cli_opts "$@" || exit 2
     sid=$(active_session_id "$OPT_SESSION")
     apply_session_action "$action" "$sid" || exit $?
+    # Hookless agents (Cursor + /use-adkit) read this session back later.
+    [ -n "$OPT_SESSION" ] && record_last_session "$OPT_SESSION"
     res=$(resolve_for_id "$sid")
     printf 'chat-style: %s (source: %s, session: %s)\n' "${res%%"$TAB"*}" "${res#*"$TAB"}" "$sid" ;;
   hook-sid)
-    payload=""
-    [ ! -t 0 ] && payload=$(cat)
-    extract_hook_sid "$payload" ;;
+    payload=$(read_payload)
+    sid=$(extract_hook_sid "$payload")
+    [ -n "$sid" ] || sid=$(env_session_id)
+    printf '%s' "$sid" ;;
   hook-start)
     with_src=0
     if [ "${1:-}" = "--with-source" ]; then with_src=1; shift; fi
     [ $# -eq 0 ] || { echo "chat-style: hook-start accepts only [--with-source]" >&2; exit 2; }
-    payload=""
-    [ ! -t 0 ] && payload=$(cat)
+    payload=$(read_payload)
     sid=$(resolve_hook_sid "$payload")
-    [ -d "$STATE_DIR" ] && find "$STATE_DIR" -type f \( -name 's-*' -o -name 'r-*' \) -mtime +7 -exec rm -f {} + 2>/dev/null || true
+    [ -d "$STATE_DIR" ] && find "$STATE_DIR" -type f \( -name 's-*' -o -name 'd-*' \) -mtime +7 -exec rm -f {} + 2>/dev/null
     res=$(resolve_for_id "$sid")
+    [ "${res%%"$TAB"*}" = direct ] && mark_direct_shown "$sid"
     if [ "$with_src" = 1 ]; then
       printf '%s\n' "$res"
     else
@@ -423,17 +475,15 @@ case "$cmd" in
     fi ;;
   hook-turn)
     [ $# -eq 0 ] || { echo "chat-style: hook-turn takes no arguments" >&2; exit 2; }
-    payload=""
-    [ ! -t 0 ] && payload=$(cat)
+    payload=$(read_payload)
     sid=$(resolve_hook_sid "$payload")
     [ -n "$payload" ] && maybe_apply_prompt_command "$payload" "$sid"
     res=$(resolve_for_id "$sid")
     eff_mode=${res%%"$TAB"*}; eff_src=${res#*"$TAB"}
-    key=$(safe_session_key "$sid")
-    rkey="r-${key#s-}"
     if [ "$eff_mode" = "direct" ]; then
+      mark_direct_shown "$sid"
       printf '%s\n' "$DIRECT_TURN_NOTE"
-    elif [ "$eff_mode" = "native" ] && { [ "$eff_src" = "session" ] || [ -f "$STATE_DIR/$rkey" ]; }; then
+    elif [ "$eff_src" = "session" ] || [ -f "$(shown_marker "$sid")" ]; then
       printf '%s\n' "$NATIVE_OVERRIDE_NOTE"
     fi ;;
   *)

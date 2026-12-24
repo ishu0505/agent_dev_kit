@@ -51,6 +51,15 @@ parse_conf_file() {
   ' "$1"
 }
 
+# conf_value <file> <KEY>: the last well-formed value of KEY in a config file
+# (empty when unset or malformed). Same parser as load_conf, so every script
+# reads "KEY=\"value\" # comment" the same way.
+conf_value() {
+  parse_conf_file "$1" | awk -v k="$2=" '
+    index($0, k) == 1 { v = substr($0, length(k) + 1); if (v !~ /^__MALFORMED__:/) val = v }
+    END { printf "%s", val }'
+}
+
 # load_conf [file]: read the KEY="value" lines of the config (default
 # .agents/agent-kit.conf) into shell variables. The file is read as text,
 # never run as shell code, so a value with $ or ` stays exactly as written.
@@ -109,8 +118,7 @@ base_branch() {
   if [ "$_bb_dir" = "." ] && [ -n "${BASE_BRANCH:-}" ]; then
     _bb_val=$BASE_BRANCH
   elif [ -f "$_bb_dir/.agents/agent-kit.conf" ]; then
-    _bb_val=$(tr -d '\r' < "$_bb_dir/.agents/agent-kit.conf" |
-      sed -n 's/^[[:space:]]*BASE_BRANCH="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
+    _bb_val=$(conf_value "$_bb_dir/.agents/agent-kit.conf" BASE_BRANCH)
   fi
   if [ -n "$_bb_val" ]; then
     printf '%s\n' "$_bb_val"

@@ -74,8 +74,8 @@ NOTES=""
 note() { NOTES="$NOTES
 - $1"; }
 say() { echo "  $1"; }
-conf() {  # conf <KEY>: a value from .agents/agent-kit.conf
-  tr -d '\r' < .agents/agent-kit.conf | sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" | tail -1
+conf() {  # conf <KEY>: a value from .agents/agent-kit.conf (same parser as load_conf)
+  conf_value .agents/agent-kit.conf "$1"
 }
 set_conf() {  # set_conf <KEY> <value>: replace or add a config line (the value is literal text)
   if grep -q "^$1=" .agents/agent-kit.conf; then
@@ -522,10 +522,13 @@ $pointer"; done
   fi
 fi
 if [ "$SHARE_AGENT" = yes ]; then
-  # Files each person keeps for themselves (Claude Code writes these).
+  # Files each person keeps for themselves (Claude Code writes these; wire.sh
+  # writes the Codex override and the Cursor rule on each computer).
   shared_rules=".claude/settings.local.json
 .claude/*.local.*
-CLAUDE.local.md"
+CLAUDE.local.md
+/AGENTS.override.md
+/.cursor/rules/agent-kit.mdc"
 fi
 if [ "$MAPS" != beside ] && [ -n "$LEARNING_DIR" ] && [ "$SHARE_LEARNING" = no ]; then
   if [ "$SHARE_AGENT" = yes ]; then

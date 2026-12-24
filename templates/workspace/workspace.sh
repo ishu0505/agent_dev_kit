@@ -55,6 +55,12 @@ MARK="agent-kit workspace"
 
 die() { echo "workspace: $1"; [ -n "${2:-}" ] && echo "  fix: $2"; exit 1; }
 
+# The shared config parser (conf_value): beside this script once installed,
+# in ../kit when run from the kit source.
+for _ws_lib in "$SELF_DIR/lib.sh" "$SELF_DIR/../kit/lib.sh"; do
+  [ -f "$_ws_lib" ] && . "$_ws_lib" && break
+done
+
 find_root() {
   d=$(pwd -P)
   while :; do
@@ -100,7 +106,7 @@ workspace_slug() {
 
 configured_repos() {  # <alias> TAB <path> from REPOS in .agent-workspace/workspace.conf
   [ -f .agent-workspace/workspace.conf ] || return 0
-  raw=$(tr -d '\r' < .agent-workspace/workspace.conf | sed -n 's/^REPOS="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
+  raw=$(conf_value .agent-workspace/workspace.conf REPOS)
   for token in $raw; do
     case "$token" in
       *=*) alias=${token%%=*}; path=${token#*=} ;;
@@ -183,7 +189,7 @@ find_links() {  # repos reached through an OS symlink: not supported (use --link
 
 conf_of() {
   [ -f "$1/.agents/agent-kit.conf" ] || return 0
-  tr -d '\r' < "$1/.agents/agent-kit.conf" 2>/dev/null | sed -n "s/^$2=\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" | tail -1
+  conf_value "$1/.agents/agent-kit.conf" "$2"
 }
 status_of() {
   if [ -f "$1/.agents/kit/VERSION" ]; then echo kit

@@ -17,6 +17,9 @@ ORIG=$(pwd -P)
 
 die() { echo "pod-add: $1"; [ -n "${2:-}" ] && echo "  fix: $2"; exit 1; }
 
+POD_SELF=$(cd "$(dirname "$0")" && pwd)
+[ -f "$POD_SELF/../../kit/lib.sh" ] && . "$POD_SELF/../../kit/lib.sh"
+
 find_ws_root() {
   d=$(pwd -P)
   while :; do
@@ -79,8 +82,8 @@ read_pod() {  # <alias> TAB <path>
 read_first_of() {
   p=$1
   if [ -f "$p/.agents/kit/VERSION" ]; then
-    maps=$(tr -d '\r' < "$p/.agents/agent-kit.conf" 2>/dev/null | sed -n 's/^MAPS="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
-    suf=$(tr -d '\r' < "$p/.agents/agent-kit.conf" 2>/dev/null | sed -n 's/^DOC_SUFFIX="\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' | tail -1)
+    maps=$(conf_value "$p/.agents/agent-kit.conf" MAPS 2>/dev/null)
+    suf=$(conf_value "$p/.agents/agent-kit.conf" DOC_SUFFIX 2>/dev/null)
     [ "$maps" = beside ] && [ -f "$p/AGENTS${suf:-.agentk.md}" ] && { echo "$p/AGENTS${suf:-.agentk.md}"; return; }
   fi
   for f in AGENTS.md CLAUDE.md README.md; do [ -f "$p/$f" ] && { echo "$p/$f"; return; }; done
