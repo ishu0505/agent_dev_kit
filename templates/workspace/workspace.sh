@@ -896,8 +896,28 @@ cmd_check() {
   for arg in "$@"; do
     case "$arg" in -*) die "unknown option $arg" "workspace.sh check [--all | <repo>...]" ;; esac
   done
-  targets=$(resolve_targets "$@") || { printf '%s\n' "$targets"; exit 1; }
   failed=0
+  if [ -f .agent-workspace/workspace.conf ] && [ -f "$SELF_DIR/lib.sh" ]; then
+    (
+      CHAT_STYLE=""
+      . "$SELF_DIR/lib.sh"
+      mal=$(parse_conf_file .agent-workspace/workspace.conf | sed -n 's/^CHAT_STYLE=__MALFORMED__://p' | tail -1)
+      if [ -n "$mal" ]; then
+        echo "  FAIL  .agent-workspace/workspace.conf: CHAT_STYLE=$mal is malformed"
+        echo "    fix: set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" in .agent-workspace/workspace.conf"
+        exit 1
+      fi
+      load_conf .agent-workspace/workspace.conf
+      case "$CHAT_STYLE" in
+        ""|native|off|direct) exit 0 ;;
+        *)
+          echo "  FAIL  .agent-workspace/workspace.conf: CHAT_STYLE=\"$CHAT_STYLE\" is not a chat style"
+          echo "    fix: set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" in .agent-workspace/workspace.conf"
+          exit 1 ;;
+      esac
+    ) || failed=1
+  fi
+  targets=$(resolve_targets "$@") || { printf '%s\n' "$targets"; exit 1; }
   while IFS="$TAB" read -r alias path; do
     [ -n "$alias" ] || continue
     if [ "$(status_of "$path")" != kit ]; then

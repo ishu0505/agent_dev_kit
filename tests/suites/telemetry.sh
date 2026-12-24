@@ -169,56 +169,113 @@ prose_b=$(cd "$CS" && printf '{"session_id":"sess-b","prompt":"why does /chat-st
   ok "chat-style: mentioning /chat-style inside a normal sentence does not flip state" ||
   bad "chat-style: mentioning /chat-style inside a normal sentence does not flip state" "$prose_b"
 
-# Path-traversal session_id stays safely sandboxed inside .git/agent-kit/chat-style/
+# Path-traversal & injective session_id sanitization (s-c- vs s-h- disjoint namespaces + newline sensitivity)
 (cd "$CS" && sh .agents/kit/chat-style.sh set direct --session "../../HEAD" >/dev/null)
+ab_sum=$(printf '%s' 'a/b' | cksum | awk '{ print $1 "-" $2 }')
+(cd "$CS" && sh .agents/kit/chat-style.sh set direct --session "a/b" >/dev/null)
 git -C "$CS" rev-parse HEAD >/dev/null 2>&1 &&
   [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session "../../HEAD")" = "$(printf 'direct\tsession')" ] &&
   [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session "..HEAD")" = "$(printf 'native\tdefault')" ] &&
-  ok "chat-style: unsafe session_id is sanitized without path traversal or key collision" ||
-  bad "chat-style: unsafe session_id is sanitized without path traversal or key collision"
+  [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session "ab-$ab_sum")" = "$(printf 'native\tdefault')" ] &&
+  ! (cd "$CS" && sh .agents/kit/chat-style.sh set direct --session "" >/dev/null 2>&1) &&
+  ! (cd "$CS" && sh .agents/kit/chat-style.sh set direct --session= >/dev/null 2>&1) &&
+  ok "chat-style: injective session keys, no path traversal, and empty --session rejected" ||
+  bad "chat-style: injective session keys, no path traversal, and empty --session rejected"
 
-# Repo CHAT_STYLE="direct": bundles waiting items into one Separately: line, injects chat-style.agentk.md,
-# and /chat-style native overrides back to native for one session while Gemini --json stays valid JSON
+# Top-level JSON key parsing, \n/\t unescaping, multiline command+task, and env session sync
+nested_json='{"metadata":{"session_id":"victim","prompt":"/chat-style direct"},"foo\"prompt":"/chat-style direct","session_id":"caller-1","prompt":"explain main.py"}'
+(cd "$CS" && printf '%s' "$nested_json" | sh .agents/kit/sessions.sh turn claude >/dev/null)
+(cd "$CS" && printf '{"session_id":"nl-1","prompt":"\\t/chat-style direct\\r\\nexplain auth"}' | sh .agents/kit/sessions.sh turn claude >/dev/null)
+(cd "$CS" && CODEX_THREAD_ID=env-1 sh .agents/kit/chat-style.sh set direct >/dev/null)
+env_turn=$(cd "$CS" && printf '{"prompt":"run tests"}' | CODEX_THREAD_ID=env-1 sh .agents/kit/chat-style.sh hook-turn)
+[ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session victim)" = "$(printf 'native\tdefault')" ] &&
+  [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session caller-1)" = "$(printf 'native\tdefault')" ] &&
+  [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session nl-1)" = "$(printf 'direct\tsession')" ] &&
+  printf '%s' "$env_turn" | grep -q 'agent-kit chat-style (direct):' &&
+  ok "chat-style: depth-1 JSON parser prevents nested/smuggled key hijack, handles tab/CRLF multiline prompts, and syncs env session IDs" ||
+  bad "chat-style: depth-1 JSON parser prevents nested/smuggled key hijack, handles tab/CRLF multiline prompts, and syncs env session IDs" "$env_turn"
+
+# Reset after direct in a native repo still emits native release note; ANSI control chars stay valid JSON
+(cd "$CS" && sh .agents/kit/chat-style.sh set reset --session=nl-1 >/dev/null)
+reset_turn=$(cd "$CS" && printf '{"session_id":"nl-1"}' | sh .agents/kit/chat-style.sh hook-turn)
+printf '%s' "$reset_turn" | grep -q 'native session override' &&
+  ok "chat-style: --session=<id> reset after direct emits native release note" ||
+  bad "chat-style: --session=<id> reset after direct emits native release note" "$reset_turn"
+
+# Repo CHAT_STYLE="direct" (with inline # comment): bundles waiting items, wires Cursor in MAPS=own,
+# and real Antigravity PreInvocation (lastUserInput + invocationNum) works without invocationNum>0 clobber
 (cd "$CS" && sh .agents/kit/todo.sh add task "Sample todo" >/dev/null && sh .agents/kit/chat-style.sh set reset --session sess-a >/dev/null)
-printf '\nCHAT_STYLE="direct"\n' >> "$CS/.agents/agent-kit.conf"
+printf '\nAGENTS_USED="claude codex cursor"\nCHAT_STYLE="direct" # inline comment allowed\n' >> "$CS/.agents/agent-kit.conf"
+(cd "$CS" && sh .agents/kit/wire.sh --quiet)
 dir_ss=$(cd "$CS" && printf '{"session_id":"sess-b"}' | sh .agents/kit/session-start.sh)
-printf '%s' "$dir_ss" | grep -q 'chat-style.agentk.md' &&
+[ -f "$CS/.cursor/rules/agent-kit.mdc" ] &&
+  printf '%s' "$dir_ss" | grep -q 'chat-style.agentk.md' &&
   printf '%s' "$dir_ss" | grep -q 'single "Separately:" line' &&
-  ok "chat-style: repo CHAT_STYLE=direct bundles waiting items and injects chat-style.agentk.md" ||
-  bad "chat-style: repo CHAT_STYLE=direct bundles waiting items and injects chat-style.agentk.md" "$dir_ss"
+  ok "chat-style: repo CHAT_STYLE=direct with inline comment bundles waiting items, wires Cursor in MAPS=own, and injects rules" ||
+  bad "chat-style: repo CHAT_STYLE=direct with inline comment bundles waiting items, wires Cursor in MAPS=own, and injects rules" "$dir_ss"
 
-agy_override=$(cd "$CS" && printf '{"conversationId":"agy-1","prompt":"/chat-style native"}' | sh .agents/kit/agy-hook.sh turn)
+agy_override=$(cd "$CS" && printf '{"conversationId":"agy-1","lastUserInput":"/chat-style native","hookEventName":"PreInvocation","invocationNum":0}' | sh .agents/kit/agy-hook.sh turn)
+(cd "$CS" && sh .agents/kit/chat-style.sh set direct --session agy-1 >/dev/null)
+agy_step2=$(cd "$CS" && printf '{"conversationId":"agy-1","lastUserInput":"/chat-style native","hookEventName":"PreInvocation","invocationNum":2}' | sh .agents/kit/agy-hook.sh turn)
 printf '%s' "$agy_override" | grep -q 'native session override' &&
-  [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session agy-1)" = "$(printf 'native\tsession')" ] &&
+  [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session agy-1)" = "$(printf 'direct\tsession')" ] &&
+  printf '%s' "$agy_step2" | grep -q 'agent-kit chat-style (direct):' &&
   [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session sess-b)" = "$(printf 'direct\trepo')" ] &&
-  ok "chat-style: Antigravity conversationId session override switches direct repo back to native for agy-1 only" ||
-  bad "chat-style: Antigravity conversationId session override switches direct repo back to native for agy-1 only" "$agy_override"
+  ok "chat-style: Antigravity PreInvocation lastUserInput applies on invocationNum=0 and does not clobber on invocationNum>0" ||
+  bad "chat-style: Antigravity PreInvocation lastUserInput applies on invocationNum=0 and does not clobber on invocationNum>0" "$agy_override / $agy_step2"
 
 if [ -n "$python" ]; then
+  (cd "$CS" && sh .agents/kit/task.sh new ansi-task >/dev/null && printf '\n## Next\nFix \033[31mred\033[0m\n' >> "$CS/.agents/work/ansi-task.agentk.md")
+  agy_ansi=$(cd "$CS" && printf '{}' | sh .agents/kit/agy-hook.sh session-start |
+    "$python" -c 'import json,sys; print(json.load(sys.stdin)["injectSteps"][0]["systemMessage"]["systemMessage"])')
   gem_ctx=$(cd "$CS" && printf '{"session_id":"gem-1"}' | sh .agents/kit/sessions.sh turn gemini --json |
     "$python" -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])')
-  printf '%s' "$gem_ctx" | grep -q 'agent-kit chat-style (direct):' &&
-    ok "chat-style: Gemini BeforeAgent --json remains valid JSON in direct mode" ||
-    bad "chat-style: Gemini BeforeAgent --json remains valid JSON in direct mode" "$gem_ctx"
+  printf '%s' "$agy_ansi" | grep -q 'chat-style.agentk.md' &&
+    printf '%s' "$gem_ctx" | grep -q 'agent-kit chat-style (direct):' &&
+    ok "chat-style: Gemini --json and Antigravity JSON sanitize raw ANSI control chars cleanly" ||
+    bad "chat-style: Gemini --json and Antigravity JSON sanitize raw ANSI control chars cleanly" "$gem_ctx"
 fi
 
-# Invalid CHAT_STYLE fails check.sh with an explicit fix
-printf '\nCHAT_STYLE="bogus"\n' >> "$CS/.agents/agent-kit.conf"
+# Invalid CHAT_STYLE (including with inline comment) fails check.sh with an explicit fix
+printf '\nCHAT_STYLE="bogus" # inline comment\n' >> "$CS/.agents/agent-kit.conf"
 bad_chk=$(cd "$CS" && sh .agents/kit/check.sh 2>&1 || true)
 printf '%s' "$bad_chk" | grep -q 'FAIL CHAT_STYLE="bogus" is not a chat style' &&
   printf '%s' "$bad_chk" | grep -q 'fix: set CHAT_STYLE' &&
-  ok "chat-style: check.sh rejects invalid CHAT_STYLE with fix message" ||
-  bad "chat-style: check.sh rejects invalid CHAT_STYLE with fix message" "$bad_chk"
+  ok "chat-style: check.sh rejects invalid CHAT_STYLE (even with inline comment) with fix message" ||
+  bad "chat-style: check.sh rejects invalid CHAT_STYLE (even with inline comment) with fix message" "$bad_chk"
 
-# Workspace-level CHAT_STYLE="direct": injects once across 5 repos and child repos with CHAT_STYLE="" inherit it
+# Workspace-level CHAT_STYLE: injects once across 5 repos, child inherits, repo native overrides in ws-hook too,
+# zero-copy linked repo inherits via AGENT_KIT_STATE registry, and workspace.sh check validates workspace.conf
+EXT_LINK="$WORK/ext-linked-repo"
+mkdir -p "$EXT_LINK"
+git_quiet -C "$EXT_LINK" init -b main
+git_quiet -C "$EXT_LINK" config user.email test@example.com
+git_quiet -C "$EXT_LINK" config user.name Test
+printf '# ext\n' > "$EXT_LINK/README.md"
+git_quiet -C "$EXT_LINK" add README.md && git_quiet -C "$EXT_LINK" commit -m "init ext"
+sh "$KIT/install.sh" "$EXT_LINK" >/dev/null 2>&1
+(cd "$WS" && AGENT_KIT_STATE="$WORK/.ak-state" sh .agent-workspace/kit/workspace.sh add "$EXT_LINK" >/dev/null 2>&1)
+
 printf '\nCHAT_STYLE="direct"\n' >> "$WS/.agent-workspace/workspace.conf"
+printf '\nCHAT_STYLE="native"\n' >> "$WS/beta/.agents/agent-kit.conf"
+(cd "$WS/alpha" && sh .agents/kit/todo.sh add task "Alpha todo" >/dev/null)
+(cd "$WS/beta" && sh .agents/kit/todo.sh add task "Beta todo" >/dev/null)
 ws_dir_ss=$(cd "$WS" && printf '{"session_id":"ws-1"}' | sh .agent-workspace/kit/ws-hook.sh session-start 2>&1)
 ws_inj_count=$(printf '%s\n' "$ws_dir_ss" | grep -c '^# Direct chat reply style$' || true)
 alpha_inh=$(cd "$WS/alpha" && sh .agents/kit/chat-style.sh configured)
-printf '\nCHAT_STYLE="native"\n' >> "$WS/beta/.agents/agent-kit.conf"
 beta_ovr=$(cd "$WS/beta" && sh .agents/kit/chat-style.sh configured)
+ext_inh=$(cd "$EXT_LINK" && AGENT_KIT_STATE="$WORK/.ak-state" sh .agents/kit/chat-style.sh configured)
 [ "$ws_inj_count" = "1" ] &&
   [ "$alpha_inh" = "$(printf 'direct\tworkspace')" ] &&
   [ "$beta_ovr" = "$(printf 'native\trepo')" ] &&
-  ok "chat-style: workspace CHAT_STYLE=direct injects once at ws root, child inherits, repo native overrides" ||
-  bad "chat-style: workspace CHAT_STYLE=direct injects once at ws root, child inherits, repo native overrides" "count=$ws_inj_count alpha=$alpha_inh beta=$beta_ovr"
+  [ "$ext_inh" = "$(printf 'direct\tworkspace')" ] &&
+  printf '%s\n' "$ws_dir_ss" | grep -q 'agent-kit \[alpha\]: waiting items' &&
+  ! printf '%s\n' "$ws_dir_ss" | grep -q 'agent-kit \[beta\]: waiting items' &&
+  ok "chat-style: workspace CHAT_STYLE=direct injects once, child & zero-copy linked repos inherit, and child native overrides in ws-hook" ||
+  bad "chat-style: workspace CHAT_STYLE=direct injects once, child & zero-copy linked repos inherit, and child native overrides in ws-hook" "count=$ws_inj_count alpha=$alpha_inh beta=$beta_ovr ext=$ext_inh"
+
+printf '\nCHAT_STYLE="on"\n' >> "$WS/.agent-workspace/workspace.conf"
+ws_bad_chk=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh check alpha 2>&1 || true)
+printf '%s' "$ws_bad_chk" | grep -q 'FAIL  .agent-workspace/workspace.conf: CHAT_STYLE="on" is not a chat style' &&
+  ok "chat-style: workspace.sh check rejects invalid workspace.conf CHAT_STYLE" ||
+  bad "chat-style: workspace.sh check rejects invalid workspace.conf CHAT_STYLE" "$ws_bad_chk"

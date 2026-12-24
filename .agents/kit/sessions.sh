@@ -73,9 +73,9 @@ every_reply() {  # every_reply <line> [agent]: the ask for the header and the fo
   fi
   echo "agent-kit: start every reply with this one line: \"$1\", with the path of each other folder's map you read for this prompt added after \"map:\". $footer_ask"
 }
-json_string() {  # stdin as one JSON string body: \ " tab and newlines escaped, CR dropped
+json_string() {  # stdin as one JSON string body: \ " tab and newlines escaped, CR and raw control chars dropped
   awk 'BEGIN { ORS = "" }
-    { gsub(/\r/, ""); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t")
+    { gsub(/\r/, ""); gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/[[:cntrl:]]/, "")
       if (NR > 1) print "\\n"; print }'
 }
 banner() {  # banner <agent>: the instruction with the line to say first
@@ -91,7 +91,9 @@ turn() {  # turn <agent> [--json]: the per-prompt reminder; --json for Gemini's 
   input=""
   [ ! -t 0 ] && input=$(cat)
   style_note=""
+  hook_sid=""
   if [ -f .agents/kit/chat-style.sh ]; then
+    hook_sid=$(printf '%s' "$input" | sh .agents/kit/chat-style.sh hook-sid 2>/dev/null)
     style_note=$(printf '%s' "$input" | sh .agents/kit/chat-style.sh hook-turn 2>/dev/null)
   fi
   ask=""
@@ -104,6 +106,9 @@ turn() {  # turn <agent> [--json]: the per-prompt reminder; --json for Gemini's 
         sh .agents/kit/turn-state.sh reset 2>/dev/null
       fi
       ask=$(every_reply "$(session_line "$1")" "$1")
+      if [ -n "$hook_sid" ]; then
+        ask="$ask (chat-style session: $hook_sid)"
+      fi
       ;;
   esac
   if [ -n "$style_note" ]; then

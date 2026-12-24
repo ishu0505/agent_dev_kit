@@ -1,7 +1,6 @@
 ---
 name: chat-style
 description: Switch or inspect the chat reply style (direct zero-fluff replies vs. native model replies) for the current chat session without editing repo config or affecting other open sessions. Run it ONLY when the user names it ("chat-style", "/chat-style", "$chat-style") or explicitly asks to change chat reply style; never offer or start it from another skill. Arguments - direct (default), native, reset, or status.
-disable-model-invocation: true
 ---
 
 # Chat style (session-level direct vs. native replies)
@@ -28,10 +27,10 @@ sessions.
    - At a multi-repo workspace root (`.agent-workspace/kit/chat-style.sh`
      exists): use `sh .agent-workspace/kit/chat-style.sh --workspace .`
    - Inside a git repository: use `sh .agents/kit/chat-style.sh`
-2. If your system context exposes a conversation or session ID (for example
-   Antigravity `Conversation ID`), pass `--session <id>` to the command so the
-   override binds to this exact conversation even when several tabs share one
-   worktree.
+2. Pass `--session <id>` whenever a session identifier is visible in your
+   system or hook context (`chat-style session: <id>` in the `agent-kit` turn
+   message, or Antigravity `Conversation ID`) so the override binds to this
+   exact conversation even when several tabs share one worktree.
 3. Run the requested action:
    - `direct` (or bare `/chat-style`): `<helper> set direct [--session <id>]`,
      then read `.agents/kit/chat-style.agentk.md` (or

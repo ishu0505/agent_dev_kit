@@ -536,10 +536,11 @@ if [ "$MAPS" != beside ] && [ -n "$LEARNING_DIR" ] && [ "$SHARE_LEARNING" = no ]
 /$LEARNING_DIR/"
   fi
 fi
-# Own mode in a multi-repo workspace: wire.sh may write a root
-# AGENTS.override.md for Codex; it stays on this computer.
+# Own mode in a multi-repo workspace or with Cursor direct chat style: wire.sh
+# may write local AGENTS.override.md or .cursor/rules/agent-kit.mdc.
 [ "$MAPS" = beside ] || local_rules="${local_rules:+$local_rules
-}/AGENTS.override.md"
+}/AGENTS.override.md
+/.cursor/rules/agent-kit.mdc"
 # Task files (.agents/work/) are personal notes for work in progress: never
 # committed, in every mode (beside mode already keeps all of .agents/ local).
 [ "$MAPS" = beside ] || local_rules="$local_rules
@@ -627,6 +628,8 @@ if [ "$MAPS" = beside ]; then
   echo
   echo "Local wiring (your maps -> each agent; sh .agents/kit/wire.sh --plan shows it):"
   sh .agents/kit/wire.sh | sed 's/^/  /'
+else
+  sh .agents/kit/wire.sh --quiet >/dev/null 2>&1 || true
 fi
 
 if [ -n "$NOTES" ]; then

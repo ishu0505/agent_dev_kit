@@ -532,6 +532,14 @@ check_numbers() {  # every number setting is a whole number; a bad one falls bac
 }
 
 check_chat_style() {  # CHAT_STYLE in agent-kit.conf is empty (inherit), native, off, or direct
+  if command -v parse_conf_file >/dev/null 2>&1; then
+    malformed=$(parse_conf_file "$CONF" | sed -n 's/^CHAT_STYLE=__MALFORMED__://p' | tail -1)
+    if [ -n "$malformed" ]; then
+      fail "CHAT_STYLE=$malformed in $CONF is malformed" \
+        "set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" (inherit workspace) in $CONF"
+      return
+    fi
+  fi
   case "$CHAT_STYLE" in
     ""|native|off|direct) ;;
     *) fail "CHAT_STYLE=\"$CHAT_STYLE\" is not a chat style" \

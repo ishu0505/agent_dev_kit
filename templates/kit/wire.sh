@@ -43,6 +43,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 MAPS="own"
 DOC_SUFFIX=""
 AGENTS_USED="claude codex"
+CHAT_STYLE=""
 SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj study_docs"
 LEARNING_DIR="learning_docs"
 . "$KIT_LIB" && load_conf
@@ -177,17 +178,22 @@ wire_folder() {  # wire_folder <folder>
 
 if [ "$MAPS" != beside ]; then
   # Own mode: the kit owns AGENTS.md, so nothing needs wiring, except in a
-  # workspace: Codex reads AGENTS.md only from the git root down, so a local
-  # AGENTS.override.md adds the pointer to the workspace map. Claude Code
-  # finds the workspace CLAUDE.md in the parent folder by itself.
+  # workspace (Codex AGENTS.override.md pointer) or when Cursor uses direct
+  # CHAT_STYLE (.cursor/rules/agent-kit.mdc, kept local out of git).
   path=AGENTS.override.md
   kit_override=no
   [ -f "$path" ] && ! tracked "$path" && grep -q "$MARK" "$path" && kit_override=yes
+  mdc_path=.cursor/rules/agent-kit.mdc
+  kit_mdc=no
+  [ -f "$mdc_path" ] && ! tracked "$mdc_path" && grep -q "$MARK" "$mdc_path" && kit_mdc=yes
   if [ "$MODE" = remove ]; then
     [ "$kit_override" = yes ] && rm -f "$path" && echo "removed $path"
+    [ "$kit_mdc" = yes ] && rm -f "$mdc_path" && echo "removed $mdc_path"
     exit 0
   fi
+  wired_any=no
   if [ -n "$WS_MAP" ] && uses codex && [ -f AGENTS.md ]; then
+    wired_any=yes
     {
       echo "<!-- $MARK from AGENTS.md and the workspace map; local only, never"
       echo "     committed. Do not edit it: edit AGENTS.md, then run sh .agents/kit/wire.sh -->"
@@ -203,8 +209,29 @@ if [ "$MAPS" != beside ]; then
       apply codex "$path" "$TMP/codex" "AGENTS.md, then a pointer to $WS_MAP"
     fi
   elif [ "$kit_override" = yes ]; then
+    wired_any=yes
     drop codex "$path" "no workspace here any more"
-  elif [ "$MODE" = plan ]; then
+  fi
+  if uses cursor && [ "$CHAT_STYLE" = direct ]; then
+    wired_any=yes
+    {
+      echo "---"
+      echo "description: Agent kit direct chat style (local only, never committed)"
+      echo "alwaysApply: true"
+      echo "---"
+      echo "<!-- $MARK; local only, never committed -->"
+      echo "Follow @.agents/kit/chat-style.agentk.md for direct, zero-fluff chat replies (switch off for a session with /chat-style native)."
+    } > "$TMP/own_mdc"
+    if [ -f "$mdc_path" ] && [ "$kit_mdc" = no ]; then
+      say cursor skip "$mdc_path" "not the kit's (tracked or hand-written)"
+    else
+      apply cursor "$mdc_path" "$TMP/own_mdc" "always-on rule for CHAT_STYLE=direct"
+    fi
+  elif [ "$kit_mdc" = yes ]; then
+    wired_any=yes
+    drop cursor "$mdc_path" "CHAT_STYLE is no longer direct"
+  fi
+  if [ "$wired_any" = no ] && [ "$MODE" = plan ]; then
     echo "MAPS is \"$MAPS\": the kit owns AGENTS.md here, so there is nothing to wire"
   fi
   [ "$MODE" = check ] && [ "$STALE" = 1 ] && exit 1
@@ -260,7 +287,7 @@ if uses cursor; then
       first) echo "Start your first reply in each chat with one line, once: \"$line\". The first time you read another folder's $MAP_FILE, say one line: \"agent-kit: now also using <its path>\"." ;;
       *) echo "Start every reply with one line: \"$line\", with each other $MAP_FILE you read for the prompt added after \"map:\". End every reply with one line: \"agent-kit used: maps <maps read, or none> · skills <skills run, or none> · tools <tool ×count, or none>\"." ;;
     esac
-    if [ -f .agents/kit/chat-style.sh ] && sh .agents/kit/chat-style.sh configured 2>/dev/null | grep -q '^direct	'; then
+    if [ "$CHAT_STYLE" = direct ]; then
       echo "Follow @.agents/kit/chat-style.agentk.md for direct, zero-fluff chat replies (switch off for a session with /chat-style native)."
     fi
   } > "$TMP/mdc"
