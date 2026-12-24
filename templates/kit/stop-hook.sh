@@ -6,7 +6,10 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 for python in python3 python py; do
   if command -v "$python" >/dev/null 2>&1 &&
      "$python" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
-    exec "$python" "$ROOT/.agents/kit/docs_reminder.py" "$@"
+    "$python" "$ROOT/.agents/kit/docs_reminder.py" "$@"
+    rc=$?
+    case " $* " in *" --baseline "*) ;; *) [ -f "$ROOT/.agents/kit/turn-state.sh" ] && sh "$ROOT/.agents/kit/turn-state.sh" reset 2>/dev/null ;; esac
+    exit $rc
   fi
 done
 exit 0

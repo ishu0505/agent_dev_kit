@@ -138,10 +138,10 @@ printf '%s' "$out" | grep -q 'no answer yet about the kit for: back\.' &&
   ok "workspace: session start names repos without an answer" || bad "workspace: session start names repos without an answer" "$out"
 [ "$(printf '%s\n' "$out" | grep -c "$std_line")" = 1 ] &&
   ok "workspace: session start prints the coding standard once" || bad "workspace: session start prints the coding standard once" "$out"
-[ "$(printf '%s\n' "$out" | grep -c 'level: ')" = 1 ] && printf '%s\n' "$out" | head -1 | grep -q 'level: workspace · map: WORKSPACE.agentk.md · repos with the kit: front ' &&
-  ok "workspace: one session line, at the workspace level, with each repo's kit version" || bad "workspace: one session line, at the workspace level, with each repo's kit version" "$out"
+[ "$(printf '%s\n' "$out" | grep -c 'level: ')" = 1 ] && printf '%s\n' "$out" | head -1 | grep -q 'workspace: .* · level: workspace · map: WORKSPACE.agentk.md · repos (3): back, front, legacy · root:' &&
+  ok "workspace: one compact session line with workspace name, level, total repos, and top kit repos" || bad "workspace: one compact session line with workspace name, level, total repos, and top kit repos" "$out"
 out=$(echo "$ev" | sh "$WS/.agent-workspace/kit/ws-hook.sh" turn)
-printf '%s' "$out" | grep -q 'start every reply with this one line: "agent-kit .* · level: workspace' && printf '%s' "$out" | grep -q 'agent-kit used: maps' &&
+printf '%s' "$out" | grep -q 'start every reply with this one line: "agent-kit .* · workspace: .* · level: workspace' && printf '%s' "$out" | grep -q 'agent-kit used: repos ' &&
   grep -q 'ws-hook.sh\\" turn' "$WS/.claude/settings.json" &&
   ok "workspace: the per-prompt hook asks for the line in every reply" || bad "workspace: the per-prompt hook asks for the line in every reply" "$out"
 out=$(cd "$WS/front" && printf '{"transcript_path":"/u/.claude/p/s.jsonl"}' | sh .agents/kit/session-start.sh | head -1)

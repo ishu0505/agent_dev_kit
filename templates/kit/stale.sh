@@ -120,11 +120,18 @@ done
 
 # Learning docs.
 if [ -n "$LEARNING_DIR" ] && [ -d "$LEARNING_DIR" ]; then
+  def_branch=$(base_branch . 2>/dev/null || echo "")
   for doc in $(find "$LEARNING_DIR" \( -path "$LEARNING_DIR/orca" -o -path "$LEARNING_DIR/interactive_l_docs" -o -path "$LEARNING_DIR/architecture" \) -prune -o -name '*.md' -type f -print | LC_ALL=C sort); do
     paths=$(front_paths "$doc" source_paths); [ -n "$paths" ] || continue
+    doc_branch=$(front_paths "$doc" source_branch | tr -d ' ')
     base=$(base_of "$doc" "$(front_paths "$doc" source_commit | tr -d ' ')"); [ -n "$base" ] || continue
     # shellcheck disable=SC2086
-    say "$doc" "$(changes "$base" all $paths)"
+    changed=$(changes "$base" all $paths)
+    if [ -n "$doc_branch" ] && [ -n "$def_branch" ] && [ "$doc_branch" != "$def_branch" ]; then
+      changed="${changed:+$changed
+}source_branch=$doc_branch (default: $def_branch)"
+    fi
+    say "$doc" "$changed"
   done
 fi
 

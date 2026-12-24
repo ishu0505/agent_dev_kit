@@ -65,8 +65,13 @@ session_line() {  # session_line <agent>: "agent-kit <version> · repo: ... · m
   fi
   echo "agent-kit ${VERSION:-unknown} · $level · map: $maps · root: $ROOT · branch: $(git symbolic-ref --short -q HEAD || echo detached)"
 }
-every_reply() {  # every_reply <line>: the ask for the header and the footer
-  echo "agent-kit: start every reply with this one line: \"$1\", with the path of each other folder's map you read for this prompt added after \"map:\". End every reply with one line: \"agent-kit used: maps <the maps you read for this prompt, or none> · skills <the skills you ran, or none> · tools <each tool you called with its count, such as Read ×3, Bash ×2, or none>\"."
+every_reply() {  # every_reply <line> [agent]: the ask for the header and the footer
+  footer_ask="End every reply with one line: \"agent-kit used: maps <the maps you read for this prompt, or none> · skills <the skills you ran, or none> · tools <each tool you called with its count, such as Read ×3, Bash ×2, or none> · checks <checks/tests run, or none> · standard <injected|off>\"."
+  if [ -f .agents/kit/turn-state.sh ] && sh .agents/kit/turn-state.sh has-activity 2>/dev/null; then
+    fact=$(sh .agents/kit/turn-state.sh summary 2>/dev/null)
+    [ -n "$fact" ] && footer_ask="End every reply with this programmatic receipt line (append any unhooked items if needed): \"agent-kit used: $fact\"."
+  fi
+  echo "agent-kit: start every reply with this one line: \"$1\", with the path of each other folder's map you read for this prompt added after \"map:\". $footer_ask"
 }
 banner() {  # banner <agent>: the instruction with the line to say first
   [ "$SESSION_BANNER" = off ] && return 0
@@ -79,7 +84,12 @@ banner() {  # banner <agent>: the instruction with the line to say first
 }
 turn() {  # turn <agent> [--json]: the per-prompt reminder; --json for Gemini's BeforeAgent
   case "$SESSION_BANNER" in off|first) return 0 ;; esac
-  ask=$(every_reply "$(session_line "$1")")
+  # Claude/Codex/Gemini fire turn once at prompt start; reset previous turn's counters.
+  # Antigravity fires PreInvocation before every model call inside a turn, so Stop resets it.
+  if [ "${1:-}" != antigravity ] && [ -f .agents/kit/turn-state.sh ]; then
+    sh .agents/kit/turn-state.sh reset 2>/dev/null
+  fi
+  ask=$(every_reply "$(session_line "$1")" "$1")
   if [ "${2:-}" = --json ]; then  # the ask holds quotes but no backslash, tab or newline
     printf '{"hookSpecificOutput": {"hookEventName": "BeforeAgent", "additionalContext": "%s"}}\n' "$(printf '%s' "$ask" | sed 's/"/\\"/g')"
     return 0

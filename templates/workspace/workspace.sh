@@ -648,7 +648,7 @@ cmd_init() {
   mkdir -p .agent-workspace/kit .agent-workspace/maps
   cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/workspace/ws-goals.sh" \
     "$T/workspace/GOALS.md" "$T/workspace/GOAL.md" "$T/workspace/HANDOFF.md" \
-    "$T/kit/lib.sh" "$T/kit/scope-warning.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
+    "$T/kit/lib.sh" "$T/kit/scope-warning.sh" "$T/kit/turn-state.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
     "$T/kit/explain-standard.agentk.md" "$T/kit/writing-style.agentk.md" "$T/kit/coding-standard.agentk.md" \
     .agent-workspace/kit/
   echo "$kit" > .agent-workspace/kit/kit-path
@@ -705,7 +705,12 @@ cmd_init() {
     sh .agent-workspace/kit/scope-warning.sh --register-scope-hook "$settings" "$T/workspace/$template"
   done
   if [ "$meta" = no ] && [ -f "$T/workspace/agy-hooks.json" ]; then
-    write_new .agents/hooks.json "$T/workspace/agy-hooks.json" && made="$made .agents/hooks.json" || true
+    if [ -f .agents/hooks.json ]; then
+    grep -q 'pre-tool' .agents/hooks.json 2>/dev/null ||
+      echo "NOTE .agents/hooks.json already exists without PreToolUse; merge PreToolUse from $T/workspace/agy-hooks.json for workspace turn telemetry"
+  else
+    write_new .agents/hooks.json "$T/workspace/agy-hooks.json" && made="$made .agents/hooks.json"
+  fi || true
   fi
   if [ "$meta" = yes ]; then
     exclude=$(git rev-parse --git-path info/exclude)

@@ -4,7 +4,7 @@
 
 set -u
 KIT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
-SUITES="checks install sharing upgrades hooks team legacy workspace tasks skills kit"
+SUITES="checks install sharing upgrades hooks team legacy workspace tasks skills telemetry kit"
 
 case "$#:${1:-}" in
   0:) ;;

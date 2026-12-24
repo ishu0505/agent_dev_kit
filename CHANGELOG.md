@@ -3,6 +3,25 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.7
+
+- **Compact workspace banner (`ws-hook.sh`)**: includes `workspace: <name>`,
+  `level: workspace`, total repo count, and at most the top 3 repos + `+<N>`
+  instead of listing every repo in the workspace.
+- **Programmatic per-turn receipt tracker (`turn-state.sh`)**: hooks record
+  ground-truth facts per turn into local state (never committed) — coding
+  standard injection (`injected`/`off`), tools and MCPs called, full relative
+  maps and skills opened, shell checks/tests run, and (in workspace mode) only
+  the repos touched during that turn. Antigravity `PreInvocation` feeds the
+  exact programmatic receipt into the footer ask; `Stop` resets per-turn
+  counters.
+- **Default-branch tracking for learning docs (`learning-docs`, `learning-doc.md`, `stale.sh`)**:
+  learning docs now record `source_branch` (always from the repo's default
+  `BASE_BRANCH`, e.g., `main` or `dev`, never unmerged feature-branch code),
+  and `stale.sh` flags any learning doc whose `source_branch` differs from
+  `BASE_BRANCH`.
+- Upgrade with `agent-kit upgrade` (or `sh upgrade.sh workspace <ws-root>`).
+
 ## 0.26.6
 
 - Skip `study_docs/` in default `SKIP_DIRS`, `load_conf`, and `docs_reminder.py`

@@ -47,10 +47,13 @@ $lines"
     printf '{"injectSteps": [{"ephemeralMessage": "%s"}]}\n' "$(printf '%s\n' "$ask" | json_string)"
     ;;
   pre-tool)
+    [ -f .agents/kit/turn-state.sh ] &&
+      printf '%s' "$input" | sh .agents/kit/turn-state.sh tool antigravity 2>/dev/null
     printf '%s' "$input" | sh .agents/kit/pre-edit.sh agy 2>/dev/null
     ;;
   stop)
     printf '%s' "$input" | sh .agents/kit/stop-hook.sh --agy 2>/dev/null
+    [ -f .agents/kit/turn-state.sh ] && sh .agents/kit/turn-state.sh reset 2>/dev/null
     ;;
 esac
 exit 0
