@@ -43,7 +43,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 MAPS="own"
 DOC_SUFFIX=""
 AGENTS_USED="claude codex"
-SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj"
+SKIP_DIRS="node_modules .venv venv vendor target build dist out bin obj study_docs"
 LEARNING_DIR="learning_docs"
 . "$KIT_LIB" && load_conf
 MAP_FILE="AGENTS${DOC_SUFFIX:-.agentk.md}"

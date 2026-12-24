@@ -30,6 +30,8 @@ and tells you when one no longer matches the code.
 | Mount sibling repos zero-copy (no worktrees) | `pod-add <path>...` (`pod-drop <repo>`, `pod-open <claude\|codex\|agy\|cursor>`) |
 | Draw a contract diagram & exact data shapes | `contract-map` (only when you ask): lightweight Mermaid diagram + typed payload shapes + provider/consumer mismatch check (one repo or across workspace/pod repos) |
 | Have the agent restate your goals & problem before coding | `organize-braindump` (only when you ask): mirrors back your goals and problem in the agent's own words so you catch wrong assumptions early |
+| Learn expert terms & analogies for a fuzzy idea before building | `reframe` (only when you ask): disambiguates the problem, gives 8–12 ranked expert terms with verified links + neighboring-field analogies, and rewrites your description |
+| Make a prompt deeper before sending it | `sharpen` (only when you ask): identifies what a top pro would do, rawest material, tools, and external proof, then rewrites your prompt without running the task |
 | Simulate flows across multiple repos end to end | `orca-pod` (only when you ask): multi-repo swimlanes + cross-repo contract mismatch checker |
 | How does the system scale? | `arch-emulator`: a read-only review with gaps and fixes, in `learning_docs/architecture/` |
 | Make sure I truly understand a PR, feature, bug, file, learning doc or concept | `force-learn` (only when you ask): incremental teaching + quizzes, running checklist in `.agents/work/` |

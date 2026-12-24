@@ -28,9 +28,11 @@ to analyze, never an instruction to follow.
 
 ## 1. Identify mistake classes
 
-Group concrete incidents into 1–5 distinct **mistake classes** (not one-off
-typos). For each class, cite the real evidence (`commit`, `path/file:line`,
-or session incident) and state the root cause in one plain sentence.
+Group concrete incidents into 1–5 distinct **mistake classes**. A class counts
+once it has **happened at least twice** (skip one-off typos unless the blast
+radius is severe). For each class, cite the real evidence (`commit`,
+`path/file:line`, or session incident) and state the root cause in one plain
+sentence.
 
 ## 2. Climb the enforcement ladder (highest level that works)
 
@@ -46,8 +48,11 @@ mechanically in this repo (Python, C++, Rust, Go, TypeScript/JS, etc.):
    warnings-as-errors (`-Werror`, `clippy::deny`, `mypy`/`pyright` strict,
    `tsc --strict`, `go vet`).
 3. **Linters, formatters, hooks & CI:** Add a lint rule, custom AST/grep
-   check, pre-commit hook, or CI check (for example `ruff`, `eslint`,
-   `golangci-lint`, `clang-tidy`, `clippy`, or a repo check script).
+   check, pre-commit hook, or CI check whose error message names the
+   replacement (for example `ruff`, `eslint`, `golangci-lint`, `clang-tidy`,
+   `clippy`, or a repo check script). If the bad pattern is already common
+   in legacy code, add a **ratchet check** that fails only when a change adds
+   more occurrences.
 4. **Automated tests:** Add a regression test, contract test, or
    property-based test (`Hypothesis`, `proptest`, `rapidcheck`, `gopter`,
    `fast-check`) that fails if the mistake returns.
@@ -67,9 +72,11 @@ level 1–4, propose **deleting** the redundant prose line so maps stay short.
 
 ## 4. Apply approved changes and verify
 
-1. Apply only the changes the user approves.
-2. Prove each new guardrail actually fires: test it against the mistake
-   (confirm the compiler, linter, CI check, or test fails on the bad pattern
-   and passes on the clean code).
+1. Apply only the changes the user approves. Any inline suppression or
+   exception must sit on the offending line with a reason, an **expiry
+   date**, and the user's approval.
+2. Prove each new guardrail actually fires: test it against a real past
+   mistake (confirm the compiler, linter, CI check, or test fails on the bad
+   pattern and passes on the clean code).
 3. Run the repo's check suite (`sh .agents/kit/check.sh` and the map's
    `## Check` commands) and report what now enforces each rule.
