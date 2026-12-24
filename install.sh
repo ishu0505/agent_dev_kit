@@ -120,6 +120,14 @@ remove_legacy_rules() {  # rules written by kit 0.1 / 0.2 before blocks existed
 
 echo "agent-kit $NEW_VERSION -> $ROOT (installed before: $OLD_VERSION)"
 
+# A guess at these two could expose a private setup or edit the team's files.
+unclear=$(parse_conf_file .agents/agent-kit.conf | awk -F= '/^(MAPS|SHARE)=__MALFORMED__:/ { print $1; exit }')
+if [ -n "$unclear" ]; then
+  echo "agent-kit: cannot read $unclear in .agents/agent-kit.conf; nothing was changed"
+  echo "  fix: write it as $unclear=\"value\", with nothing after the closing quote but an optional # comment"
+  exit 1
+fi
+
 # Beside mode: the repo is the team's; the kit works next to its files.
 MAPS=$MAPS_ARG
 [ -n "$MAPS" ] || { [ -f .agents/agent-kit.conf ] && MAPS=$(conf MAPS); }

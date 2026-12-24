@@ -18,7 +18,10 @@ ORIG=$(pwd -P)
 die() { echo "pod-add: $1"; [ -n "${2:-}" ] && echo "  fix: $2"; exit 1; }
 
 POD_SELF=$(cd "$(dirname "$0")" && pwd)
-[ -f "$POD_SELF/../../kit/lib.sh" ] && . "$POD_SELF/../../kit/lib.sh"
+# The config parser: beside .agents/skills, or in the repo when .claude/skills is a copy.
+for pod_lib in "$POD_SELF/../../kit/lib.sh" "$(git rev-parse --show-toplevel 2>/dev/null)/.agents/kit/lib.sh"; do
+  [ -f "$pod_lib" ] && . "$pod_lib" && break
+done
 
 find_ws_root() {
   d=$(pwd -P)
@@ -82,8 +85,8 @@ read_pod() {  # <alias> TAB <path>
 read_first_of() {
   p=$1
   if [ -f "$p/.agents/kit/VERSION" ]; then
-    maps=$(conf_value "$p/.agents/agent-kit.conf" MAPS 2>/dev/null)
-    suf=$(conf_value "$p/.agents/agent-kit.conf" DOC_SUFFIX 2>/dev/null)
+    maps=$(conf_value "$p/.agents/agent-kit.conf" MAPS)
+    suf=$(conf_value "$p/.agents/agent-kit.conf" DOC_SUFFIX)
     [ "$maps" = beside ] && [ -f "$p/AGENTS${suf:-.agentk.md}" ] && { echo "$p/AGENTS${suf:-.agentk.md}"; return; }
   fi
   for f in AGENTS.md CLAUDE.md README.md; do [ -f "$p/$f" ] && { echo "$p/$f"; return; }; done

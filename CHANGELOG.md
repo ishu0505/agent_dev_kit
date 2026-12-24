@@ -3,6 +3,29 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.9
+
+Fixes for side effects of 0.26.7 and 0.26.8:
+
+- **Config values:** a missing quote (`MAPS="beside`) is read as before 0.26.8;
+  in 0.26.8 an upgrade could turn a team repo into own mode, or `SHARE="none`
+  into a shared setup. A `#` inside a word (`release#2`) stays. Any other
+  malformed line keeps the default, `check.sh` names it with its fix, and
+  `install.sh` stops when it cannot read `MAPS` or `SHARE`.
+- **Prompt hook:** a long pasted prompt no longer stalls it (a 240 KB prompt
+  took 6 to 12 seconds), and `SESSION_BANNER="off"` or `"first"` prints
+  nothing per prompt again while the chat style is native.
+- **`/chat-style`** works in a `--meta` workspace opened through a linked path.
+- **"used" line (`turn-state.sh`):** maps and repos are recognised through
+  linked paths, Windows paths and zero-copy linked repos.
+- **`pod-add`** finds a team repo's kit map when `.claude/skills` is a copy.
+- Not listed in 0.26.8: config files accept a `# comment` after a value;
+  `install.sh` runs `wire.sh` in own mode and adds `/AGENTS.override.md` and
+  `/.cursor/rules/agent-kit.mdc` to the kit block in `.gitignore`.
+- Upgrade with `agent-kit upgrade`, then commit the `.gitignore` change if one
+  appears. If you upgraded to 0.26.8 with a missing quote in `MAPS` or `SHARE`,
+  check both values in `.agents/agent-kit.conf` first.
+
 ## 0.26.8
 
 - **Three-level `CHAT_STYLE` (`session > repo > workspace`, default `"native"`)**:

@@ -907,10 +907,10 @@ cmd_check() {
     (
       CHAT_STYLE=""
       . "$SELF_DIR/lib.sh"
-      mal=$(parse_conf_file .agent-workspace/workspace.conf | sed -n 's/^CHAT_STYLE=__MALFORMED__://p' | tail -1)
-      if [ -n "$mal" ]; then
-        echo "  FAIL  .agent-workspace/workspace.conf: CHAT_STYLE=$mal is malformed"
-        echo "    fix: set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" in .agent-workspace/workspace.conf"
+      malformed=$(parse_conf_file .agent-workspace/workspace.conf | sed -n 's/=__MALFORMED__:.*//p' | tr '\n' ' ')
+      if [ -n "$malformed" ]; then
+        echo "  FAIL  .agent-workspace/workspace.conf: malformed: $malformed"
+        echo "    fix: write each as KEY=\"value\", with nothing after the closing quote but an optional # comment"
         exit 1
       fi
       load_conf .agent-workspace/workspace.conf

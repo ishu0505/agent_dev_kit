@@ -109,7 +109,8 @@ turn() {  # turn <agent> [--json]: the per-prompt reminder; --json for Gemini's 
       ;;
   esac
   # The session id lets the chat-style skill bind to this exact conversation.
-  [ -n "$hook_sid" ] && ask="${ask:+$ask }(agent-kit chat-style session: $hook_sid)"
+  # With the banner off and native style there is nothing to say: stay silent.
+  [ -n "$hook_sid" ] && [ -n "$ask$style_note" ] && ask="${ask:+$ask }(agent-kit chat-style session: $hook_sid)"
   [ -n "$style_note" ] && ask="${ask:+$ask }$style_note"
   [ -n "$ask" ] || return 0
   if [ "${2:-}" = --json ]; then
