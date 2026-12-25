@@ -1,6 +1,6 @@
 ---
 id: D-003
-status: accepted
+status: superseded by D-006
 date: 2026-12-20
 supersedes: none
 source_paths: [install.sh, templates/workspace/workspace.sh, templates/config/, templates/kit/pre-edit.sh, learning/]

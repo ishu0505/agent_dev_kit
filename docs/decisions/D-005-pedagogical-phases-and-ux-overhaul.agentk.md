@@ -1,6 +1,6 @@
 ---
 id: D-005
-status: accepted
+status: superseded by D-006
 date: 2026-12-21
 supersedes: none
 source_paths: [learning/tutor/workflow.py, learning/tutor/session.py, learning/tutor/ui.py, learning/tutor/cli.py, learning/tutor/web.py, learning/tutor/web_ui.html]
