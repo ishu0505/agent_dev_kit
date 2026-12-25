@@ -48,16 +48,6 @@ Refs: `PLAN.agentk.md`, `templates/kit/task.agentk.md`, `templates/kit/task.sh`,
 
 Save a local handoff for active work when Claude Code, Codex, or Antigravity approaches a five-hour or weekly limit. Make the handoff usable in a later session or another CLI. See [the draft plan](PLAN.agentk.md#t-020-save-task-handoffs-before-agent-quota-runs-out).
 
-## T-025: Build opt-in learning mode and repository mastery tutor
-
-Category: task
-Status: doing
-Added: 2026-12-20
-From: user idea; D-003
-Refs: `learning/START-HERE.agentk.md`, `learning/PROGRESS.agentk.md`, `learning/ISOLATION.agentk.md`, `learning/DESIGN.agentk.md`, `learning/PLAN.agentk.md`, `learning/REFERENCE.agentk.md`, `docs/decisions/D-003-opt-in-learning-module.agentk.md`
-
-Explicitly opt into `learn` for building projects or `learn-repo` for mastering existing code. Strict human-controlled modes, read-only tutor, adaptive teaching and evidence-based assessments, no learning-specific skills, context or tracking in normal installs or sessions. Start with existing coding agents and review sandbox feasibility before implementation.
-
 ## T-027: Add 10-minute 4-bullet progress notifier for long-running agent tasks
 
 Category: task
