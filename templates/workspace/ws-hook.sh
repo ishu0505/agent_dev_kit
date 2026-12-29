@@ -142,8 +142,8 @@ EOF
   fi
   chat_doc=.agent-workspace/kit/chat-style.agentk.md
   if [ "$chat_mode" = direct ] && [ -f "$chat_doc" ]; then
-    echo "agent-kit workspace: direct chat style ($chat_doc) is active. Apply it to every reply in this session unless overridden with /chat-style native."
-    tr -d '\r' < "$chat_doc"
+    # Claude Code cuts hook output over 10,000 characters, so name the file only.
+    echo "agent-kit workspace: direct chat style is active. Read $chat_doc before your first reply and apply it to every reply in this session unless overridden with /chat-style native."
   fi
   reminder --baseline >/dev/null
   if [ -d .agent-workspace/work ]; then

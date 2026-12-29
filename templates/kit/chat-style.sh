@@ -58,7 +58,7 @@ fi
 [ -f "$KIT_DIR/lib.sh" ] && . "$KIT_DIR/lib.sh"
 TAB=$(printf '\t')
 
-DIRECT_TURN_NOTE='agent-kit chat-style (direct): lead line 1 (right after any agent-kit banner) with the answer or result; cut preambles, tool narration, prompt echoes, recaps and closers; restate multi-step progress in one line; cap visible list items at 5 per group (exempt teaching/explanation skills and explicit "explain" asks); put tangents in one "Separately:" line at the end; report errors with exact file:line + verified Cause/Fix or Top hypothesis + 1 probe.'
+DIRECT_TURN_NOTE='agent-kit chat-style (direct): lead line 1 (right after any agent-kit banner) with the answer or result; use common words (keep code names, paths and commands exact) and sentences of about 20 words with one idea each, explain a technical term in a few words on first use, and keep one word per meaning; cut preambles, tool narration, prompt echoes, recaps and closers; restate multi-step progress in one line; cap visible list items at 5 per group (exempt teaching/explanation skills and explicit "explain" asks); put tangents in one "Separately:" line at the end; report errors with exact file:line + verified Cause/Fix or Top hypothesis + 1 probe. Full rules: '"${KIT_DIR#"$ROOT"/}/chat-style.agentk.md."
 NATIVE_OVERRIDE_NOTE='agent-kit chat-style (native): ignore any earlier direct chat-style rules in this conversation and reply in your normal default style.'
 
 normalize_mode() {  # normalize_mode <raw>: direct | native | "" | invalid

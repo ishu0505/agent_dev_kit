@@ -162,6 +162,13 @@ printf '%s' "$turn_a" | grep -q 'agent-kit chat-style (direct):' &&
   ok "chat-style: session override isolates sess-a from sess-b" ||
   bad "chat-style: session override isolates sess-a from sess-b" "$turn_a / $turn_b"
 
+# Direct mode asks for plain words in the rules file and in every turn note
+printf '%s' "$turn_a" | grep -q 'use common words (keep code names, paths and commands exact)' &&
+  printf '%s' "$turn_a" | grep -q 'Full rules: .agents/kit/chat-style.agentk.md' &&
+  grep -q 'Plain words, short sentences' "$CS/.agents/kit/chat-style.agentk.md" &&
+  ok "chat-style: direct asks for plain words and short sentences" ||
+  bad "chat-style: direct asks for plain words and short sentences" "$turn_a"
+
 # Prose mentioning /chat-style does not flip session state
 prose_b=$(cd "$CS" && printf '{"session_id":"sess-b","prompt":"why does /chat-style direct exist?"}' | sh .agents/kit/sessions.sh turn claude)
 [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session sess-b)" = "$(printf 'native\tdefault')" ] &&
@@ -220,6 +227,14 @@ dir_ss=$(cd "$CS" && printf '{"session_id":"sess-b"}' | sh .agents/kit/session-s
   ok "chat-style: repo CHAT_STYLE=direct with inline comment bundles waiting items, wires Cursor in MAPS=own, and injects rules" ||
   bad "chat-style: repo CHAT_STYLE=direct with inline comment bundles waiting items, wires Cursor in MAPS=own, and injects rules" "$dir_ss"
 
+# Claude Code cuts hook output over 10,000 characters (bytes are the stricter count)
+dir_ss_size=$(printf '%s' "$dir_ss" | wc -c | tr -d ' ')
+[ "$dir_ss_size" -lt 10000 ] &&
+  printf '%s' "$dir_ss" | grep -q 'Read .agents/kit/chat-style.agentk.md before your first reply' &&
+  printf '%s' "$dir_ss" | grep -q '^# Coding standard' &&
+  ok "chat-style: direct SessionStart output stays under 10,000 characters and names the rules file" ||
+  bad "chat-style: direct SessionStart output stays under 10,000 characters and names the rules file" "size=$dir_ss_size"
+
 agy_override=$(cd "$CS" && printf '{"conversationId":"agy-1","lastUserInput":"/chat-style native","hookEventName":"PreInvocation","invocationNum":0}' | sh .agents/kit/agy-hook.sh turn)
 (cd "$CS" && sh .agents/kit/chat-style.sh set direct --session agy-1 >/dev/null)
 agy_step2=$(cd "$CS" && printf '{"conversationId":"agy-1","lastUserInput":"/chat-style native","hookEventName":"PreInvocation","invocationNum":2}' | sh .agents/kit/agy-hook.sh turn)
@@ -267,18 +282,21 @@ printf '\nCHAT_STYLE="native"\n' >> "$WS/beta/.agents/agent-kit.conf"
 (cd "$WS/alpha" && sh .agents/kit/todo.sh add task "Alpha todo" >/dev/null)
 (cd "$WS/beta" && sh .agents/kit/todo.sh add task "Beta todo" >/dev/null)
 ws_dir_ss=$(cd "$WS" && printf '{"session_id":"ws-1"}' | sh .agent-workspace/kit/ws-hook.sh session-start 2>&1)
-ws_inj_count=$(printf '%s\n' "$ws_dir_ss" | grep -c '^# Direct chat reply style$' || true)
+ws_inj_count=$(printf '%s\n' "$ws_dir_ss" | grep -c 'Read .agent-workspace/kit/chat-style.agentk.md before your first reply' || true)
+ws_dir_size=$(printf '%s' "$ws_dir_ss" | wc -c | tr -d ' ')
+ws_dir_turn=$(cd "$WS" && printf '{"session_id":"ws-1"}' | sh .agent-workspace/kit/chat-style.sh hook-turn)
 alpha_inh=$(cd "$WS/alpha" && sh .agents/kit/chat-style.sh configured)
 beta_ovr=$(cd "$WS/beta" && sh .agents/kit/chat-style.sh configured)
 ext_inh=$(cd "$EXT_LINK" && AGENT_KIT_STATE="$WORK/.ak-state" sh .agents/kit/chat-style.sh configured)
-[ "$ws_inj_count" = "1" ] &&
+[ "$ws_inj_count" = "1" ] && [ "$ws_dir_size" -lt 10000 ] &&
+  printf '%s' "$ws_dir_turn" | grep -q 'Full rules: .agent-workspace/kit/chat-style.agentk.md' &&
   [ "$alpha_inh" = "$(printf 'direct\tworkspace')" ] &&
   [ "$beta_ovr" = "$(printf 'native\trepo')" ] &&
   [ "$ext_inh" = "$(printf 'direct\tworkspace')" ] &&
   printf '%s\n' "$ws_dir_ss" | grep -q 'agent-kit \[alpha\]: waiting items' &&
   ! printf '%s\n' "$ws_dir_ss" | grep -q 'agent-kit \[beta\]: waiting items' &&
   ok "chat-style: workspace CHAT_STYLE=direct injects once, child & zero-copy linked repos inherit, and child native overrides in ws-hook" ||
-  bad "chat-style: workspace CHAT_STYLE=direct injects once, child & zero-copy linked repos inherit, and child native overrides in ws-hook" "count=$ws_inj_count alpha=$alpha_inh beta=$beta_ovr ext=$ext_inh"
+  bad "chat-style: workspace CHAT_STYLE=direct injects once, child & zero-copy linked repos inherit, and child native overrides in ws-hook" "count=$ws_inj_count size=$ws_dir_size turn=$ws_dir_turn alpha=$alpha_inh beta=$beta_ovr ext=$ext_inh"
 
 printf '\nCHAT_STYLE="on"\n' >> "$WS/.agent-workspace/workspace.conf"
 ws_bad_chk=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh check alpha 2>&1 || true)

@@ -35,6 +35,14 @@ low cognitive load. Installed by agent_dev_kit; do not edit here.
    - State the exact failure (`path/file:line`, expected vs. actual).
    - State `Cause + Fix` **only** when verified against code or output; when
      unverified, state `Top hypothesis + 1 probe command` instead of guessing.
+6. **Plain words, short sentences**:
+   - Use common words. Keep code names, paths and commands exactly as they are.
+   - Keep sentences to about 20 words, with one idea in each.
+   - Explain a technical term in a few words the first time you use it.
+   - Use the same word for the same thing every time.
+   - Example: not "The override is session-scoped and falls back to the repo
+     default", but "This setting works only in this chat. New chats use the
+     repo's setting."
 
 ## When to override
 
