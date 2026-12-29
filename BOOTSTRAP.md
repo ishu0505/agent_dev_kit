@@ -332,8 +332,9 @@ Every case:
     does not get them. (Sets `SHARE`.)
 12. **Your Markdown files.** Explain: "Every Markdown file the kit writes
     ends in `.agentk.md` (`README.agentk.md`, `DECISIONS.agentk.md`). The
-    kit never edits your other Markdown files, such as `README.md`; it reads
-    them and tells you when one no longer matches the code. `AGENTS.md` and
+    kit reads your other Markdown files, such as `README.md`, and tells you when
+    one no longer matches the code; it edits one only when you ask and approve
+    the change. `AGENTS.md` and
     `CLAUDE.md` keep their names, because agents need them." Choices: OK,
     use `.agentk.md` (recommended); use another ending (type it); use plain
     names like kit 0.5 (the kit may then write `README.md` files in

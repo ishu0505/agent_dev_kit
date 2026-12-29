@@ -9,8 +9,9 @@ choice has a lasting reason, record it here under `## Setup decisions`.
 
 Every Markdown file the kit writes ends in `.agentk.md`, except `AGENTS.md`,
 `CLAUDE.md` and `GEMINI.md`, which agents need by those exact names. The kit
-never edits your other Markdown files, such as `README.md`: it reads them,
-and tells you when one no longer matches the code.
+reads your other Markdown files, such as `README.md`, and tells you when one no
+longer matches the code. It edits one only when you ask through `repo-md-sync`
+or `write-doc`, and approve the change.
 
 | Situation | Do this |
 |---|---|
@@ -19,6 +20,7 @@ and tells you when one no longer matches the code.
 | End of a task, or before a PR | ask the agent: `wrap-up` |
 | You wrote code by hand | `catch-up`: the agent explains it, proposes docs and docstrings, you approve |
 | Explain a branch or PR, with a quiz | `explain-diff` (`explain-diff --post` adds it to the PR) |
+| Write or improve a document by the writing standard | `write-doc <file>` (changes one of your own docs only after your yes) |
 | The same in plain words, quiz from easy to hard | `explain-d-ez` (`--post` adds it to the PR) |
 | The same as a live Before/After diff simulator | `explain-d-in` |
 | Check the docs after a pull of other people's work | `docs-sync` with scope `pulled` |
@@ -55,7 +57,7 @@ and tells you when one no longer matches the code.
 | Work on a todo, or finish one | say "start T-007" (the agent reads its refs as context) or "T-007 is done" (the item is deleted) |
 | Find folders agents should skip, or old copies that look like live code | `sh .agents/kit/candidates.sh [folder]` (read only); confirmed rows go in a map's "Do not read unless asked" and "Lookalikes" sections |
 | How should agents write code here? | `.agents/kit/coding-standard.agentk.md`: loaded at every Claude, Codex and Antigravity session start; your map's `## Code style` wins on conflict. Turn it off with `CODING_STANDARD="off"` in `.agents/agent-kit.conf` |
-| Switch chat replies between native and direct (zero-fluff) mode | `/chat-style direct` (`native`, `reset`, `status`) changes only this chat session; set `CHAT_STYLE="direct"` (or `"native"`) in `.agents/agent-kit.conf` or `.agent-workspace/workspace.conf` for the repo or workspace |
+| Switch chat replies between native, direct (zero-fluff) and flight (teaches in simple English) | `/chat-style` asks which one; `/chat-style direct` (`flight`, `native`, `reset`, `status`) changes only this chat session; set `CHAT_STYLE="direct"` (or `"flight"`, `"native"`) in `.agents/agent-kit.conf` or `.agent-workspace/workspace.conf` for the repo or workspace |
 | Is the kit in use, and what did the agent use? | every reply starts with `agent-kit <version> · level: <repo\|workspace> · map: ...` and ends with `agent-kit used: maps ... · skills ... · tools ...`; `SESSION_BANNER="first"` in `.agents/agent-kit.conf` keeps only the first reply's line, `"off"` stops it |
 | A reply with no `agent-kit` line (Cursor, or hooks that did not run) | type `/use-adkit` (Codex: `$use-adkit`) before or inside the prompt: the agent reads the maps and says the line |
 | Which agents use the kit here? | `sh .agents/kit/sessions.sh report` (each agent's wiring and last session); for a folder of repos: `agent-kit doctor` |

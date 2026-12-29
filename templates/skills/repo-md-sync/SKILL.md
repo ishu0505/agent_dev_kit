@@ -6,9 +6,9 @@ description: Bring the repo's own Markdown files (README.md, CONTRIBUTING.md, do
 # Repo Markdown sync
 
 The repo's own Markdown files belong to the people here. Every other kit
-skill only reports drift in them. This skill is the one way an agent edits
-them, and only when the user starts it: never on your own, never from
-another skill. Even then, it edits file by file after the user says yes
+skill only reports drift in them, except `write-doc`, which writes or improves
+one file the user names. This skill brings them up to date with the code, and
+only when the user starts it: never on your own, never from another skill. Even then, it edits file by file after the user says yes
 twice: once to the files, once to each file's edits. It never commits.
 
 **Never touch** with this skill: kit docs (names ending in `DOC_SUFFIX`,

@@ -76,7 +76,7 @@ footer { color: var(--muted); font-size: 14px; }
 
 <div class="wrap">
 <header>
-  <span class="eyebrow">agent_dev_kit 0.26.10 · any agent · any language</span>
+  <span class="eyebrow">agent_dev_kit 0.27.0 · any agent · any language</span>
   <h1>Agent Context Kit</h1>
   <p class="lede">Give any coding agent a map of a repo instead of the whole codebase. Decisions keep their reasons, conventions are written once, checks keep the docs true without anyone remembering to run them, and local learning docs teach people the architecture.</p>
 </header>
@@ -159,7 +159,7 @@ footer { color: var(--muted); font-size: 14px; }
 
 <section>
   <h2>Your skills are safe, and the repo gets a clean-up first</h2>
-  <p>The kit brings twenty-seven skills (fifteen of them, <code>orca</code>, <code>orca-pod</code>, <code>pod-add</code>, <code>contract-map</code>, <code>organize-braindump</code>, <code>reframe</code>, <code>sharpen</code>, <code>arch-emulator</code>, <code>repo-md-sync</code>, <code>force-learn</code>, <code>force-learn-deep</code>, <code>interrogate</code>, <code>blast-radius</code>, <code>formal-verify</code>, <code>correct</code>, <code>architect</code> and <code>refactor</code>, run only when you ask). A skill with any other name is never touched. For those it records a fingerprint at install, so it can tell whether you edited one.</p>
+  <p>The kit brings thirty-four skills (nineteen of them, <code>chat-style</code>, <code>orca</code>, <code>orca-pod</code>, <code>orca-dig</code>, <code>pod-add</code>, <code>contract-map</code>, <code>organize-braindump</code>, <code>reframe</code>, <code>sharpen</code>, <code>arch-emulator</code>, <code>repo-md-sync</code>, <code>force-learn</code>, <code>force-learn-deep</code>, <code>interrogate</code>, <code>blast-radius</code>, <code>formal-verify</code>, <code>correct</code>, <code>architect</code> and <code>refactor</code>, run only when you ask). A skill with any other name is never touched. For those it records a fingerprint at install, so it can tell whether you edited one.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>The skill in your repo</th><th>What the install does</th></tr></thead>
     <tbody>
@@ -175,13 +175,13 @@ footer { color: var(--muted); font-size: 14px; }
 
 <section>
   <h2>What lands in a repo</h2>
-  <p>The scripts and skills are copied from the kit, ready-made and tested. The agent writes only what is specific to the repo. Every Markdown file it writes ends in <code>.agentk.md</code>, so you can see what came from the kit; <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code> and <code>SKILL.md</code> keep their exact names, because agents load them only by those names. The kit never edits your own Markdown files, such as <code>README.md</code>: it reads them and reports drift.</p>
+  <p>The scripts and skills are copied from the kit, ready-made and tested. The agent writes only what is specific to the repo. Every Markdown file it writes ends in <code>.agentk.md</code>, so you can see what came from the kit; <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code> and <code>SKILL.md</code> keep their exact names, because agents load them only by those names. The kit reads your own Markdown files, such as <code>README.md</code>, and reports drift. It edits one only when you ask through <code>repo-md-sync</code> or <code>write-doc</code>, and approve the change.</p>
   <p><strong>A team repo</strong> that already has its own <code>AGENTS.md</code> or <code>CLAUDE.md</code>: the setup asks "personal or team repo?" first. In a team repo the kit works beside the team's files and never edits them; your map is <code>AGENTS.agentk.md</code>, connected to each agent by local files that are never committed (<code>CLAUDE.local.md</code> for Claude Code, <code>AGENTS.override.md</code> for Codex, your <code>~/.gemini/settings.json</code> for Gemini). Nothing of yours reaches the team's remote.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>File</th><th>What</th><th>Owner</th></tr></thead>
     <tbody>
       <tr><td><code>.agents/kit/</code></td><td><code>check.sh</code>, the Stop and SessionStart hooks, <code>queue.sh</code>, <code>stale.sh</code>, <code>map-rows.sh</code>, <code>writing-style.agentk.md</code>, <code>coding-standard.agentk.md</code> (loaded at every session start), <code>VERSION</code></td><td><span class="pill ok">kit</span></td></tr>
-      <tr><td><code>.agents/skills/</code></td><td><code>lineage</code>, <code>scaffold</code>, <code>docs-sync</code>, <code>learning-docs</code>, <code>wrap-up</code>, <code>catch-up</code>, <code>explain-diff</code>, <code>explain-d-ez</code>, <code>explain-d-in</code>, <code>todo</code>, <code>use-adkit</code>, <code>portfolio-update</code>, <code>orca</code>, <code>orca-pod</code>, <code>pod-add</code>, <code>contract-map</code>, <code>organize-braindump</code>, <code>reframe</code>, <code>sharpen</code>, <code>arch-emulator</code>, <code>repo-md-sync</code>, <code>force-learn</code>, <code>force-learn-deep</code>, <code>interrogate</code>, <code>blast-radius</code>, <code>formal-verify</code>, <code>correct</code>, <code>architect</code>, <code>refactor</code>; <code>.claude/skills</code> links here</td><td><span class="pill ok">kit</span></td></tr>
+      <tr><td><code>.agents/skills/</code></td><td><code>lineage</code>, <code>scaffold</code>, <code>docs-sync</code>, <code>learning-docs</code>, <code>wrap-up</code>, <code>catch-up</code>, <code>explain-diff</code>, <code>explain-d-ez</code>, <code>explain-d-in</code>, <code>write-doc</code>, <code>todo</code>, <code>handoff</code>, <code>ws-goals</code>, <code>use-adkit</code>, <code>chat-style</code>, <code>portfolio-update</code>, <code>orca</code>, <code>orca-pod</code>, <code>orca-dig</code>, <code>pod-add</code>, <code>contract-map</code>, <code>organize-braindump</code>, <code>reframe</code>, <code>sharpen</code>, <code>arch-emulator</code>, <code>repo-md-sync</code>, <code>force-learn</code>, <code>force-learn-deep</code>, <code>interrogate</code>, <code>blast-radius</code>, <code>formal-verify</code>, <code>correct</code>, <code>architect</code>, <code>refactor</code>; <code>.claude/skills</code> links here</td><td><span class="pill ok">kit</span></td></tr>
       <tr><td><code>.githooks/pre-commit</code>, <code>post-commit</code></td><td>Checks what a commit breaks; queues code committed without its docs</td><td><span class="pill ok">kit</span></td></tr>
       <tr><td><code>.agents/agent-kit.conf</code></td><td>Units, map thresholds, line limits, pointer files, interface files, ledger, decisions folder</td><td><span class="pill check">repo</span></td></tr>
       <tr><td><code>AGENTS.md</code> + <code>CLAUDE.md</code></td><td>Maps at the root and in every unit past the size threshold</td><td><span class="pill check">repo</span></td></tr>
@@ -666,8 +666,9 @@ Every case:
     does not get them. (Sets `SHARE`.)
 12. **Your Markdown files.** Explain: &quot;Every Markdown file the kit writes
     ends in `.agentk.md` (`README.agentk.md`, `DECISIONS.agentk.md`). The
-    kit never edits your other Markdown files, such as `README.md`; it reads
-    them and tells you when one no longer matches the code. `AGENTS.md` and
+    kit reads your other Markdown files, such as `README.md`, and tells you when
+    one no longer matches the code; it edits one only when you ask and approve
+    the change. `AGENTS.md` and
     `CLAUDE.md` keep their names, because agents need them.&quot; Choices: OK,
     use `.agentk.md` (recommended); use another ending (type it); use plain
     names like kit 0.5 (the kit may then write `README.md` files in

@@ -67,6 +67,14 @@ TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 STALE=0
 
+cursor_style_rule() {  # the line that points Cursor to the active chat style
+  case "$EFFECTIVE_CHAT_STYLE" in
+    flight) style_gist="flight-manual chat replies (simple words, terms explained, steps in order)" ;;
+    *) style_gist="direct, zero-fluff chat replies" ;;
+  esac
+  echo "Follow @.agents/kit/$(chat_style_doc "$EFFECTIVE_CHAT_STYLE") for $style_gist (unless this chat switched to another style with /chat-style)."
+}
+styled() { [ -n "$(chat_style_doc "$EFFECTIVE_CHAT_STYLE")" ]; }  # the chat style has rules to follow
 uses() { case " $AGENTS_USED " in *" $1 "*) return 0 ;; esac; return 1; }
 rel() { if [ "$1" = . ]; then printf '%s' "$2"; else printf '%s/%s' "$1" "$2"; fi; }
 tracked() { git ls-files --error-unmatch -- "$1" >/dev/null 2>&1; }
@@ -217,24 +225,24 @@ if [ "$MAPS" != beside ]; then
     wired_any=yes
     drop codex "$path" "no workspace here any more"
   fi
-  if uses cursor && [ "$EFFECTIVE_CHAT_STYLE" = direct ]; then
+  if uses cursor && styled; then
     wired_any=yes
     {
       echo "---"
-      echo "description: Agent kit direct chat style (local only, never committed)"
+      echo "description: Agent kit $EFFECTIVE_CHAT_STYLE chat style (local only, never committed)"
       echo "alwaysApply: true"
       echo "---"
       echo "<!-- $MARK; local only, never committed -->"
-      echo "Follow @.agents/kit/chat-style.agentk.md for direct, zero-fluff chat replies (switch off for a session with /chat-style native)."
+      cursor_style_rule
     } > "$TMP/own_mdc"
     if [ -f "$mdc_path" ] && [ "$kit_mdc" = no ]; then
       say cursor skip "$mdc_path" "not the kit's (tracked or hand-written)"
     else
-      apply cursor "$mdc_path" "$TMP/own_mdc" "always-on rule for CHAT_STYLE=direct"
+      apply cursor "$mdc_path" "$TMP/own_mdc" "always-on rule for CHAT_STYLE=$EFFECTIVE_CHAT_STYLE"
     fi
   elif [ "$kit_mdc" = yes ]; then
     wired_any=yes
-    drop cursor "$mdc_path" "CHAT_STYLE is no longer direct"
+    drop cursor "$mdc_path" "CHAT_STYLE is native"
   fi
   if [ "$wired_any" = no ] && [ "$MODE" = plan ]; then
     echo "MAPS is \"$MAPS\": the kit owns AGENTS.md here, so there is nothing to wire"
@@ -292,8 +300,8 @@ if uses cursor; then
       first) echo "Start your first reply in each chat with one line, once: \"$line\". The first time you read another folder's $MAP_FILE, say one line: \"agent-kit: now also using <its path>\"." ;;
       *) echo "Start every reply with one line: \"$line\", with each other $MAP_FILE you read for the prompt added after \"map:\". End every reply with one line: \"agent-kit used: maps <maps read, or none> · skills <skills run, or none> · tools <tool ×count, or none>\"." ;;
     esac
-    if [ "$EFFECTIVE_CHAT_STYLE" = direct ]; then
-      echo "Follow @.agents/kit/chat-style.agentk.md for direct, zero-fluff chat replies (switch off for a session with /chat-style native)."
+    if styled; then
+      cursor_style_rule
     fi
   } > "$TMP/mdc"
   if [ -f "$path" ] && tracked "$path"; then say cursor skip "$path" "tracked by git"

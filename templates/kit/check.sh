@@ -541,12 +541,12 @@ $(parse_conf_file "$CONF" | grep '=__MALFORMED__:')
 EOF
 }
 
-check_chat_style() {  # CHAT_STYLE in agent-kit.conf is empty (inherit), native, off, or direct
+check_chat_style() {  # CHAT_STYLE in agent-kit.conf is empty (inherit), native, off, direct, or flight
   parse_conf_file "$CONF" | grep -q '^CHAT_STYLE=__MALFORMED__:' && return  # check_conf_syntax reports it
   case "$CHAT_STYLE" in
-    ""|native|off|direct) ;;
+    ""|native|off|direct|flight) ;;
     *) fail "CHAT_STYLE=\"$CHAT_STYLE\" is not a chat style" \
-         "set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" (inherit workspace) in $CONF" ;;
+         "set CHAT_STYLE to \"native\" (default), \"direct\", \"flight\", \"off\", or \"\" (inherit workspace) in $CONF" ;;
   esac
 }
 

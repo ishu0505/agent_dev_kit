@@ -74,6 +74,10 @@ banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hoo
     hook_sid=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-sid 2>/dev/null)
     style_note=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-turn 2>/dev/null)
     [ -n "$hook_sid" ] && [ -n "$style_note" ] && style_note="(agent-kit chat-style session: $hook_sid) $style_note"
+    # A /chat-style prompt always gets the id: the skill may ask first and set later.
+    if [ -n "$hook_sid" ] && [ -z "$style_note" ]; then
+      case "$input" in *[/\$]chat-style*) style_note="(agent-kit chat-style session: $hook_sid)" ;; esac
+    fi
   fi
   if [ "$setting" = off ]; then
     [ -n "$style_note" ] && printf '%s\n' "$style_note"
@@ -140,10 +144,10 @@ EOF
     echo "agent-kit workspace: the coding standard ($std_path) follows. Apply it whenever you plan or write code in a repo that has the kit."
     tr -d '\r' < "$std_path"
   fi
-  chat_doc=.agent-workspace/kit/chat-style.agentk.md
-  if [ "$chat_mode" = direct ] && [ -f "$chat_doc" ]; then
+  chat_doc=".agent-workspace/kit/$(. .agent-workspace/kit/lib.sh && chat_style_doc "$chat_mode")"
+  if [ "$chat_mode" != native ] && [ -f "$chat_doc" ]; then
     # Claude Code cuts hook output over 10,000 characters, so name the file only.
-    echo "agent-kit workspace: direct chat style is active. Read $chat_doc before your first reply and apply it to every reply in this session unless overridden with /chat-style native."
+    echo "agent-kit workspace: $chat_mode chat style is active. Read $chat_doc before your first reply and apply it to every reply in this session unless overridden with /chat-style native."
   fi
   reminder --baseline >/dev/null
   if [ -d .agent-workspace/work ]; then
