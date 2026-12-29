@@ -14,6 +14,20 @@ Each entry says what changed and what a repo must do when it upgrades
 - **`write-doc` skill (new)**: writes or improves a document by
   `writing-style.agentk.md`. It changes one of the repo's own docs only when you
   name the file and approve the change.
+- **Fixed: a workspace upgrade no longer replaces your own skill** when it has
+  the same name as a kit skill. The kit now records what it installs at the
+  workspace root (`.agent-workspace/kit/skills.sum`), keeps what you wrote or
+  edited, and says so. On the first upgrade it saves older copies in
+  `.agent-workspace/replaced-skills/`.
+- **Fixed: a chat keeps its style while you use it.** The kit forgot it 7 days
+  after the last switch, even in a chat you used every day.
+- **Fixed: `/chat-style` binds to the right tab** in Claude Code when
+  `SESSION_BANNER` is `"off"` or `"first"` and two tabs share a worktree.
+- **Fixed: `--meta` workspaces upgrade both kit copies** (the repo's and the
+  workspace's), so their hooks always agree on the chat style.
+- **Your map:** upgrades never change it. If its `## Docs` rules say to edit
+  other Markdown files only through `repo-md-sync`, add: "or `write-doc` when I
+  name the file and approve the change".
 - Upgrade with `agent-kit upgrade`. Before you set `CHAT_STYLE="flight"` for a
   workspace, upgrade its repos too: an older kit reads `flight` as `native`.
 

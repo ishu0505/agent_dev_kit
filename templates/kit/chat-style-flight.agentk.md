@@ -29,7 +29,8 @@ answer. Keep a natural tone, and keep "the", "a" and "an".
 
 ## What this style does not change
 
-- **No quiz**, unless the user asks for one.
+- **No quiz**, unless the user asks for one or a skill they run needs one. A
+  skill that sets its own output format keeps it.
 - **Docs, code comments and commit messages** keep their own rules
   (`writing-style.agentk.md`).
 - **Destructive actions**: confirm before `rm -rf`, force-push, dropping data,

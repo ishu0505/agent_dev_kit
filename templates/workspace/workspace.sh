@@ -594,15 +594,47 @@ write_new() {
   mkdir -p "$(dirname "$1")"; cp "$2" "$1"; echo "created $1"
 }
 
+# The skills that kits up to 0.26.10 put at a workspace root, before the kit
+# recorded what it installs there. Never add a newer skill to this list.
+UNRECORDED_SKILLS="arch-emulator architect blast-radius catch-up chat-style contract-map correct docs-sync explain-d-ez explain-d-in explain-diff force-learn force-learn-deep formal-verify handoff interrogate learning-docs lineage orca orca-dig orca-pod organize-braindump pod-add portfolio-update refactor reframe repo-md-sync scaffold sharpen todo use-adkit wrap-up ws-goals"
+
 sync_workspace_skills() {  # install kit skills at the workspace root (.agents/skills + .claude/skills)
   src_skills="$1"
+  sums=.agent-workspace/kit/skills.sum  # <skill> <fingerprint of what the kit installed>
+  old_version=$(tr -d '\r\n' < .agent-workspace/kit/VERSION 2>/dev/null)
+  backup=".agent-workspace/replaced-skills/$old_version"
   mkdir -p .agents/skills
+  : > "$sums.tmp"
   for skill in "$src_skills"/*/; do
     [ -d "$skill" ] || continue
     sname=$(basename "$skill")
-    rm -rf ".agents/skills/$sname"
-    cp -R "${skill%/}" ".agents/skills/$sname"
+    dest=".agents/skills/$sname"
+    kit_sum=$(skill_sum "$skill") || die "cannot read the kit skill $sname" "check the files in $skill"
+    if [ -d "$dest" ]; then
+      current=$(skill_sum "$dest") || die "cannot read $dest" "check that its files are readable"
+      installed=""
+      [ -f "$sums" ] && installed=$(awk -v name="$sname" '$1 == name { print $2; exit }' "$sums")
+      if [ "$current" != "$kit_sum" ] && [ "$current" != "$installed" ]; then
+        unrecorded=no
+        if [ -n "$old_version" ] && [ ! -f "$sums" ]; then
+          case " $UNRECORDED_SKILLS " in *" $sname "*) unrecorded=yes ;; esac
+        fi
+        if [ "$unrecorded" = no ]; then
+          [ -z "$installed" ] || echo "$sname $installed" >> "$sums.tmp"
+          echo "NOTE kept $dest: it is yours, or you edited it. The kit's version is in $skill"
+          continue
+        fi
+        # Most likely an older kit copy, but an edit cannot be ruled out: keep it.
+        rm -rf "$backup/$sname"
+        mkdir -p "$backup" && cp -R "$dest" "$backup/$sname" || die "cannot save $dest to $backup" "check free space and permissions"
+        echo "saved the old $dest in $backup/ (delete it if you never edited that skill)"
+      fi
+    fi
+    rm -rf "$dest"
+    cp -R "${skill%/}" "$dest"
+    echo "$sname $kit_sum" >> "$sums.tmp"
   done
+  mv "$sums.tmp" "$sums"
   if [ -d .claude/skills ] && [ ! -L .claude/skills ]; then
     mkdir -p .claude/skills
     for skill in .agents/skills/*/; do
@@ -793,6 +825,24 @@ EOF
   fi
 }
 
+upgrade_repo() {  # upgrade_repo <name to show> <path>: install this kit version in one repo
+  old_ver=$(tr -d '\r\n' < "$2/.agents/kit/VERSION" 2>/dev/null)
+  if ! out=$(sh "$kit/install.sh" "$2" 2>&1); then
+    echo "  FAIL        $1: install.sh failed"
+    printf '%s\n' "$out" | sed 's/^/    /'
+    return 1
+  fi
+  if [ "$(conf_of "$2" MAPS)" = beside ] && [ -f "$2/.agents/kit/wire.sh" ]; then
+    (cd "$2" && sh .agents/kit/wire.sh >/dev/null 2>&1) || true
+  fi
+  new_ver=$(tr -d '\r\n' < "$2/.agents/kit/VERSION" 2>/dev/null)
+  if [ "$old_ver" = "$new_ver" ]; then
+    echo "  up to date  $1 ($new_ver)"
+  else
+    echo "  upgraded    $1 ($old_ver -> $new_ver)"
+  fi
+}
+
 cmd_upgrade() {
   if [ "${1:-}" = --all ]; then shift; fi
   for arg in "$@"; do
@@ -808,6 +858,7 @@ cmd_upgrade() {
   done <<EOF
 $targets
 EOF
+  check_upgrade_version .agents/kit/VERSION "$kit/VERSION" || exit 1
   if git rev-parse --git-dir >/dev/null 2>&1; then
     cmd_init --meta
   else
@@ -816,27 +867,14 @@ EOF
   echo
   echo "Repos:"
   failed=0
+  # A --meta workspace is itself a kit repo: both copies share one state.
+  if [ -f .agents/kit/VERSION ]; then
+    upgrade_repo "this folder" . || failed=1
+  fi
   while IFS="$TAB" read -r alias path; do
     [ -n "$alias" ] || continue
     case "$(status_of "$path")" in
-      kit)
-        old_ver=$(tr -d '\r\n' < "$path/.agents/kit/VERSION" 2>/dev/null)
-        if ! out=$(sh "$kit/install.sh" "$path" 2>&1); then
-          echo "  FAIL        $alias: install.sh failed"
-          printf '%s\n' "$out" | sed 's/^/    /'
-          failed=1
-          continue
-        fi
-        if [ "$(conf_of "$path" MAPS)" = beside ] && [ -f "$path/.agents/kit/wire.sh" ]; then
-          (cd "$path" && sh .agents/kit/wire.sh >/dev/null 2>&1) || true
-        fi
-        new_ver=$(tr -d '\r\n' < "$path/.agents/kit/VERSION" 2>/dev/null)
-        if [ "$old_ver" = "$new_ver" ]; then
-          echo "  up to date  $alias ($new_ver)"
-        else
-          echo "  upgraded    $alias ($old_ver -> $new_ver)"
-        fi
-        ;;
+      kit) upgrade_repo "$alias" "$path" || failed=1 ;;
       none)
         echo "  waiting     $alias (no kit — install with: sh .agent-workspace/kit/workspace.sh install $alias)"
         ;;

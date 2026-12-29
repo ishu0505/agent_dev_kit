@@ -32,6 +32,11 @@ awk '/id="quiz-data"/ { on = 1; next } on && /<\/script>/ { exit } on { print }'
   ok "write-doc: installed for every agent, and it and the writing standard name each other" ||
   bad "write-doc: installed for every agent, and it and the writing standard name each other"
 
+for doc in "$KIT"/templates/docs/*.md; do
+  ! grep -q 'repo-md-sync' "$doc" || grep -q 'write-doc' "$doc" ||
+    bad "write-doc: $(basename "$doc") allows edits to people's docs only through repo-md-sync"
+done
+
 # --- On-request simulator, pod, contract & architecture skills ---
 for skill in chat-style orca orca-pod orca-dig pod-add contract-map organize-braindump reframe sharpen arch-emulator; do
   [ -f "$R/.agents/skills/$skill/SKILL.md" ] && [ -f "$R/.claude/skills/$skill/SKILL.md" ] &&

@@ -362,36 +362,6 @@ if ! create_if_missing "$T/config/agy-hooks.json" .agents/hooks.json; then
 fi
 
 # Skills: replace only what the repo never edited.
-skill_checksums() {
-  files=$(find . -type f) || return 1
-  printf '%s\n' "$files" | LC_ALL=C sort | (
-    set --
-    while IFS= read -r file; do
-      [ -n "$file" ] || continue
-      set -- "$@" "$file"
-      if [ "$#" -eq 32 ]; then
-        cksum "$@" || exit 1
-        set --
-      fi
-    done
-    if [ "$#" -gt 0 ]; then cksum "$@" || exit 1; fi
-  )
-}
-skill_sum() (
-  cd "$1" || exit 1
-  checksums=$(skill_checksums) || {
-    printf 'agent-kit: cannot fingerprint %s. Check that its files are readable.\n' "$1" >&2
-    exit 1
-  }
-  # Keep the old path/CRC/size stream byte for byte for existing skills.sum files.
-  printf '%s\n' "$checksums" | LC_ALL=C awk '
-    NF {
-      checksum = $1 " " $2
-      sub(/^[0-9]+ [0-9]+ /, "")
-      print $0 " " checksum
-    }
-  ' | cksum | cut -d' ' -f1
-)
 SUMS=.agents/kit/skills.sum   # <skill> <fingerprint installed, or -> <fingerprint of that kit version>
 INCOMING="$(git rev-parse --git-dir)/agent-kit/incoming"
 recorded() {  # recorded <skill> <field>: from skills.sum; empty when not recorded
@@ -643,6 +613,9 @@ else
   sh .agents/kit/wire.sh --quiet >/dev/null 2>&1 || true
 fi
 
+if [ -f .agent-workspace/kit/VERSION ] && [ "$(tr -d '\r\n' < .agent-workspace/kit/VERSION)" != "$NEW_VERSION" ]; then
+  note "the workspace scripts in .agent-workspace/kit/ are from another kit version and share this repo's chat style. Run: sh $KIT/upgrade.sh repo $(pwd)"
+fi
 if [ -n "$NOTES" ]; then
   echo
   echo "For the agent:$NOTES"

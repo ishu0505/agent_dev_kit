@@ -1,3 +1,6 @@
+# The agent that runs the tests must not lend them its own session id.
+unset AGENT_KIT_SESSION_ID CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID CODEX_THREAD_ID
+
 ok() { echo "ok   $1"; }
 bad() { FAILED=$((FAILED + 1)); echo "FAIL $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/     /'; }
 git_quiet() { git -c user.name=test -c user.email=test@example.com "$@" >/dev/null 2>&1; }

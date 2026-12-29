@@ -364,6 +364,34 @@ printf '%s' "$ws_bad_chk" | grep -q 'FAIL  .agent-workspace/workspace.conf: CHAT
   ok "chat-style: workspace.sh check rejects invalid workspace.conf CHAT_STYLE" ||
   bad "chat-style: workspace.sh check rejects invalid workspace.conf CHAT_STYLE" "$ws_bad_chk"
 
+# The style question sets the tab that asked, even with the banner off and another tab in between
+PICK=$(variant picker_repo)
+printf '\nSESSION_BANNER="off"\n' >> "$PICK/.agents/agent-kit.conf"
+pick_turn=$(cd "$PICK" && printf '{"session_id":"tab-a","prompt":"/chat-style"}' | sh .agents/kit/sessions.sh turn claude)
+(cd "$PICK" && printf '{"session_id":"tab-b","prompt":"fix login"}' | sh .agents/kit/sessions.sh turn claude >/dev/null
+  CLAUDE_CODE_SESSION_ID=tab-a sh .agents/kit/chat-style.sh set flight >/dev/null)
+printf '%s' "$pick_turn" | grep -q 'chat-style session: tab-a' &&
+  [ "$(cd "$PICK" && sh .agents/kit/chat-style.sh resolve --session tab-a)" = "$(printf 'flight\tsession')" ] &&
+  [ "$(cd "$PICK" && sh .agents/kit/chat-style.sh resolve --session tab-b)" = "$(printf 'native\tdefault')" ] &&
+  ok "chat-style: the style question sets the tab that asked, not the last one used" ||
+  bad "chat-style: the style question sets the tab that asked, not the last one used" "$pick_turn"
+pick_ws=$(cd "$WS" && printf '\nSESSION_BANNER="off"\nCHAT_STYLE="native"\n' >> .agent-workspace/workspace.conf &&
+  printf '{"session_id":"ws-pick","prompt":"/chat-style"}' | sh .agent-workspace/kit/ws-hook.sh turn)
+printf '%s' "$pick_ws" | grep -q 'chat-style session: ws-pick' &&
+  ok "chat-style: a workspace root also names the session for the style question" ||
+  bad "chat-style: a workspace root also names the session for the style question" "$pick_ws"
+
+# A chat in use keeps its style past the 7-day clean-up; an unused one is cleaned
+style_dir="$(git -C "$PICK" rev-parse --absolute-git-dir)/agent-kit/chat-style"
+(cd "$PICK" && sh .agents/kit/chat-style.sh set flight --session idle >/dev/null)
+touch -t 202001010000 "$style_dir"/s-* "$style_dir"/d-*
+(cd "$PICK" && printf '{"session_id":"tab-a","prompt":"go on"}' | sh .agents/kit/sessions.sh turn claude >/dev/null
+  printf '{"session_id":"tab-c"}' | sh .agents/kit/chat-style.sh hook-start >/dev/null)
+[ "$(cd "$PICK" && sh .agents/kit/chat-style.sh resolve --session tab-a)" = "$(printf 'flight\tsession')" ] &&
+  [ ! -f "$style_dir/s-c-idle" ] &&
+  ok "chat-style: a chat in use keeps its style after 7 days" ||
+  bad "chat-style: a chat in use keeps its style after 7 days" "$(ls -l "$style_dir")"
+
 # --- 5. Follow-ups to 0.26.8: paths, config syntax, and where the style reaches ---
 # A path written through a link (or a Windows C:/ form) is the same folder.
 AL=$(variant alias_target)
@@ -442,6 +470,20 @@ MW=$(variant meta_ws)
 (cd "$MW" && AGENT_KIT_STATE="$WORK/.ak-meta" sh "$KIT/templates/workspace/workspace.sh" init --meta >/dev/null 2>&1 &&
   sh .agent-workspace/kit/chat-style.sh --workspace . set direct --session m1 >/dev/null)
 meta_turn=$(cd "$MW" && printf '{"session_id":"m1"}' | sh .agents/kit/sessions.sh turn claude)
+# Both upgrade paths keep the two kit copies of a --meta workspace on one version
+printf '\nCHAT_STYLE="flight"\n' >> "$MW/.agents/agent-kit.conf"
+for scope in repo workspace; do
+  echo 0.26.10 > "$MW/.agents/kit/VERSION"; echo 0.26.10 > "$MW/.agent-workspace/kit/VERSION"
+  rm -f "$MW/.agents/kit/chat-style-flight.agentk.md" "$MW/.agent-workspace/kit/chat-style-flight.agentk.md"
+  meta_up=$(AGENT_KIT_STATE="$WORK/.ak-meta" sh "$KIT/upgrade.sh" "$scope" "$MW" 2>&1)
+  meta_repo=$(cd "$MW" && printf '{"session_id":"m2"}' | sh .agents/kit/chat-style.sh hook-turn)
+  meta_ws=$(cd "$MW" && printf '{"session_id":"m2"}' | sh .agent-workspace/kit/chat-style.sh hook-turn)
+  [ "$(cat "$MW/.agents/kit/VERSION")" = "$(cat "$KIT/VERSION")" ] &&
+    [ "$(cat "$MW/.agent-workspace/kit/VERSION")" = "$(cat "$KIT/VERSION")" ] &&
+    [ -n "$meta_repo" ] && [ "$meta_repo" = "$meta_ws" ] && [ -f "$MW/.agents/kit/chat-style-flight.agentk.md" ] &&
+    ok "chat-style: upgrade.sh $scope keeps both kit copies of a --meta workspace in step" ||
+    bad "chat-style: upgrade.sh $scope keeps both kit copies of a --meta workspace in step" "$meta_up / $meta_repo / $meta_ws"
+done
 printf '%s' "$meta_turn" | grep -q 'agent-kit chat-style (direct)' &&
   ok "chat-style: a --meta workspace and its repo hooks share the session style" ||
   bad "chat-style: a --meta workspace and its repo hooks share the session style" "$meta_turn"

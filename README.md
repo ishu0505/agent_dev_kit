@@ -22,9 +22,10 @@ repo of any language, on macOS, Linux and Windows. The HTML guide is
 **Your Markdown files stay yours.** Every Markdown file the kit writes ends
 in `.agentk.md` (`README.agentk.md`, `DECISIONS.agentk.md`,
 `KIT.agentk.md`), so you can see at a glance what came from the kit. The kit
-never edits, renames or deletes your other Markdown files, such as
-`README.md` or `docs/*.md`: agents read them, and `docs-sync` reports when
-one no longer matches the code, with a sentence you can paste in. Four
+never renames or deletes your other Markdown files, such as `README.md` or
+`docs/*.md`: agents read them, and `docs-sync` reports when one no longer
+matches the code, with a sentence you can paste in. It edits one only when you
+ask through `repo-md-sync` or `write-doc`, and approve the change. Four
 names keep no suffix, because agents load them only by these exact names:
 `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `SKILL.md`. The ending is
 `DOC_SUFFIX` in `.agents/agent-kit.conf`.

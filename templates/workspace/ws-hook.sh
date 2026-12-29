@@ -74,6 +74,10 @@ banner() {  # banner [turn]: the session line ask; "turn" for the per-prompt hoo
     hook_sid=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-sid 2>/dev/null)
     style_note=$(printf '%s' "$input" | sh .agent-workspace/kit/chat-style.sh --workspace "$ROOT" hook-turn 2>/dev/null)
     [ -n "$hook_sid" ] && [ -n "$style_note" ] && style_note="(agent-kit chat-style session: $hook_sid) $style_note"
+    # A /chat-style prompt always gets the id: the skill may ask first and set later.
+    if [ -n "$hook_sid" ] && [ -z "$style_note" ]; then
+      case "$input" in *[/\$]chat-style*) style_note="(agent-kit chat-style session: $hook_sid)" ;; esac
+    fi
   fi
   if [ "$setting" = off ]; then
     [ -n "$style_note" ] && printf '%s\n' "$style_note"

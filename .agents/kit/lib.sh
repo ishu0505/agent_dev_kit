@@ -25,6 +25,38 @@ chat_style_doc() {  # chat_style_doc <mode>: the name of its rules file; nothing
   esac
 }
 
+skill_checksums() {  # skill_checksums: one cksum line per file below this folder, in byte order
+  files=$(find . -type f) || return 1
+  printf '%s\n' "$files" | LC_ALL=C sort | (
+    set --
+    while IFS= read -r file; do
+      [ -n "$file" ] || continue
+      set -- "$@" "$file"
+      if [ "$#" -eq 32 ]; then
+        cksum "$@" || exit 1
+        set --
+      fi
+    done
+    if [ "$#" -gt 0 ]; then cksum "$@" || exit 1; fi
+  )
+}
+
+skill_sum() (  # skill_sum <skill folder>: one fingerprint of all its files
+  cd "$1" || exit 1
+  checksums=$(skill_checksums) || {
+    printf 'agent-kit: cannot fingerprint %s. Check that its files are readable.\n' "$1" >&2
+    exit 1
+  }
+  # Keep the old path/CRC/size stream byte for byte for existing skills.sum files.
+  printf '%s\n' "$checksums" | LC_ALL=C awk '
+    NF {
+      checksum = $1 " " $2
+      sub(/^[0-9]+ [0-9]+ /, "")
+      print $0 " " checksum
+    }
+  ' | cksum | cut -d' ' -f1
+)
+
 # parse_conf_file <file>: emit KEY=value lines from a config file. Supports
 # quoted values with optional trailing "# comment", unquoted values with
 # trailing spaces/comments trimmed (a # inside a word is kept), one missing

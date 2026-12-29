@@ -72,7 +72,7 @@ cursor_style_rule() {  # the line that points Cursor to the active chat style
     flight) style_gist="flight-manual chat replies (simple words, terms explained, steps in order)" ;;
     *) style_gist="direct, zero-fluff chat replies" ;;
   esac
-  echo "Follow @.agents/kit/$(chat_style_doc "$EFFECTIVE_CHAT_STYLE") for $style_gist (switch off for a session with /chat-style native)."
+  echo "Follow @.agents/kit/$(chat_style_doc "$EFFECTIVE_CHAT_STYLE") for $style_gist (unless this chat switched to another style with /chat-style)."
 }
 styled() { [ -n "$(chat_style_doc "$EFFECTIVE_CHAT_STYLE")" ]; }  # the chat style has rules to follow
 uses() { case " $AGENTS_USED " in *" $1 "*) return 0 ;; esac; return 1; }

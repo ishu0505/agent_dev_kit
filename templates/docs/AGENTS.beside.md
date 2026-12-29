@@ -58,6 +58,7 @@ or none>`. When a kit hook gives you these lines, use its words.
 - Write only kit docs: `AGENTS.agentk.md`, and files ending in `.agentk.md`.
   The team's `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `README.md` and every
   other Markdown file are theirs: read them, report drift. Edit a README or
-  other doc only through `repo-md-sync` when I start it; never agent files.
+  other doc only through `repo-md-sync` when I start it, or `write-doc` when I
+  name the file and approve the change; never agent files.
 - At the end of every task, and before a pull request, run the `wrap-up`
   skill. Never commit a kit file: nothing of mine goes to the team's repo.

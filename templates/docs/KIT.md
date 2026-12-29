@@ -9,8 +9,9 @@ choice has a lasting reason, record it here under `## Setup decisions`.
 
 Every Markdown file the kit writes ends in `.agentk.md`, except `AGENTS.md`,
 `CLAUDE.md` and `GEMINI.md`, which agents need by those exact names. The kit
-never edits your other Markdown files, such as `README.md`: it reads them,
-and tells you when one no longer matches the code.
+reads your other Markdown files, such as `README.md`, and tells you when one no
+longer matches the code. It edits one only when you ask through `repo-md-sync`
+or `write-doc`, and approve the change.
 
 | Situation | Do this |
 |---|---|

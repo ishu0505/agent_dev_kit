@@ -60,7 +60,7 @@ TAB=$(printf '\t')
 
 RULES_DIR=${KIT_DIR#"$ROOT"/}
 DIRECT_TURN_NOTE='agent-kit chat-style (direct): this replaces any other chat-style rules earlier in this conversation; lead line 1 (right after any agent-kit banner) with the answer or result; use common words (keep code names, paths and commands exact) and sentences of about 20 words with one idea each, explain a technical term in a few words on first use, and keep one word per meaning; cut preambles, tool narration, prompt echoes, recaps and closers; restate multi-step progress in one line; cap visible list items at 5 per group (exempt teaching/explanation skills and explicit "explain" asks); put tangents in one "Separately:" line at the end; report errors with exact file:line + verified Cause/Fix or Top hypothesis + 1 probe. Full rules: '"$RULES_DIR/chat-style.agentk.md."
-FLIGHT_TURN_NOTE='agent-kit chat-style (flight): this replaces any other chat-style rules earlier in this conversation; answer first in one or two sentences, then explain why, then how, with as much depth as the question needs; use common words (keep code names, paths and commands exact), active voice and short sentences with one idea each; explain each technical term in one sentence on first use and keep one word per meaning; give a small invented example before a general rule; number steps in order, one action each; cite the real file:line and never guess; no quiz unless asked. Full rules: '"$RULES_DIR/chat-style-flight.agentk.md."
+FLIGHT_TURN_NOTE='agent-kit chat-style (flight): this replaces any other chat-style rules earlier in this conversation; answer first in one or two sentences, then explain why, then how, with as much depth as the question needs; use common words (keep code names, paths and commands exact), active voice and short sentences with one idea each; explain each technical term in one sentence on first use and keep one word per meaning; give a small invented example before a general rule; number steps in order, one action each; cite the real file:line and never guess; no quiz unless the user asks or a skill needs one. Full rules: '"$RULES_DIR/chat-style-flight.agentk.md."
 NATIVE_OVERRIDE_NOTE='agent-kit chat-style (native): ignore any earlier direct or flight chat-style rules in this conversation and reply in your normal default style.'
 
 normalize_mode() {  # normalize_mode <raw>: direct | flight | native | "" | invalid
@@ -209,7 +209,7 @@ record_last_session() {  # record_last_session <id>
 }
 
 env_session_id() {  # env_session_id: first non-empty session env var
-  for cand in "${AGENT_KIT_SESSION_ID:-}" "${CLAUDE_SESSION_ID:-}" "${CODEX_THREAD_ID:-}"; do
+  for cand in "${AGENT_KIT_SESSION_ID:-}" "${CLAUDE_CODE_SESSION_ID:-}" "${CLAUDE_SESSION_ID:-}" "${CODEX_THREAD_ID:-}"; do
     clean_cand=$(sanitize_sid "$cand")
     if [ -n "$clean_cand" ]; then printf '%s' "$clean_cand"; return 0; fi
   done
@@ -372,11 +372,16 @@ extract_hook_sid() {  # extract_hook_sid <json_payload>: the session id in the h
   done
 }
 
+keep_session_fresh() {  # keep_session_fresh <id>: the 7-day clean-up counts from the last use, not the last switch
+  touch -c "$STATE_DIR/$(safe_session_key "$1")" "$(shown_marker "$1")" 2>/dev/null || true
+}
+
 resolve_hook_sid() {  # resolve_hook_sid <json_payload>: hook JSON > env > (empty stdin: last-session) > default
   sid=$(extract_hook_sid "$1")
   [ -n "$sid" ] || sid=$(env_session_id)
   if [ -n "$sid" ]; then
     record_last_session "$sid"
+    keep_session_fresh "$sid"
     printf '%s' "$sid"
     return 0
   fi
@@ -384,6 +389,7 @@ resolve_hook_sid() {  # resolve_hook_sid <json_payload>: hook JSON > env > (empt
     # A hook event with no id: later CLI calls without --session must act on
     # this same "default" session, not on another tab's last id.
     record_last_session "default"
+    keep_session_fresh "default"
     printf 'default'
     return 0
   fi

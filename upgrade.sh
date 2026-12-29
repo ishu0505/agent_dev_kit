@@ -18,6 +18,12 @@ case "$scope" in
     [ -f .agents/kit/VERSION ] || usage
     git_root=$(git rev-parse --show-toplevel 2>/dev/null) || usage
     [ "$(cd "$git_root" && pwd -P)" = "$root" ] || usage
+    if [ -f .agent-workspace/kit/VERSION ]; then
+      # A --meta workspace: its scripts share the repo's state, so keep one version.
+      . "$KIT/templates/kit/lib.sh"
+      check_upgrade_version .agents/kit/VERSION "$KIT/VERSION" || exit 1
+      AGENT_KIT_HOME="$KIT" sh "$KIT/templates/workspace/workspace.sh" init --meta
+    fi
     exec sh "$KIT/install.sh" "$root"
     ;;
   workspace)

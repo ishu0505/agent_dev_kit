@@ -1,6 +1,37 @@
 python=$(command -v python3 || command -v python) || exit 1
 mkdir "$WORK/norepo"
 
+# --- A workspace root keeps the skills its owner wrote or edited -----------------
+OWN="$WORK/own_skills_ws"; mkdir -p "$OWN/.agents/skills/write-doc"
+own_ws() { (cd "$OWN" && AGENT_KIT_STATE="$WORK/.ak-own" sh "$KIT/templates/workspace/workspace.sh" "$@" 2>&1); }  # own_ws <command>
+echo MINE > "$OWN/.agents/skills/write-doc/SKILL.md"; echo house > "$OWN/.agents/skills/write-doc/house.txt"
+own_init=$(own_ws init)
+echo "- my step" >> "$OWN/.agents/skills/todo/SKILL.md"
+own_up=$(own_ws upgrade)
+grep -qx MINE "$OWN/.agents/skills/write-doc/SKILL.md" && [ -f "$OWN/.agents/skills/write-doc/house.txt" ] &&
+  grep -q 'my step' "$OWN/.agents/skills/todo/SKILL.md" &&
+  printf '%s' "$own_init" | grep -q 'NOTE kept .agents/skills/write-doc' &&
+  printf '%s' "$own_up" | grep -q 'NOTE kept .agents/skills/write-doc' &&
+  printf '%s' "$own_up" | grep -q 'NOTE kept .agents/skills/todo' &&
+  ok "workspace: init and upgrade keep a skill the owner wrote or edited, and say so" ||
+  bad "workspace: init and upgrade keep a skill the owner wrote or edited, and say so" "$own_init / $own_up"
+# A workspace from a kit that recorded nothing: old copies are replaced, but saved.
+rm "$OWN/.agent-workspace/kit/skills.sum"; echo 0.26.10 > "$OWN/.agent-workspace/kit/VERSION"
+old_up=$(own_ws upgrade)
+grep -qx MINE "$OWN/.agents/skills/write-doc/SKILL.md" &&
+  ! grep -q 'my step' "$OWN/.agents/skills/todo/SKILL.md" &&
+  grep -q 'my step' "$OWN/.agent-workspace/replaced-skills/0.26.10/todo/SKILL.md" &&
+  grep -q '^todo [0-9]' "$OWN/.agent-workspace/kit/skills.sum" &&
+  ok "workspace: the first recorded upgrade saves what it replaces, and keeps a skill older kits never had" ||
+  bad "workspace: the first recorded upgrade saves what it replaces, and keeps a skill older kits never had" "$old_up"
+# A newer kit replaces an unedited copy without a backup.
+echo "old kit text" > "$OWN/.agents/skills/todo/SKILL.md"
+old_todo_sum=$(. "$KIT/templates/kit/lib.sh" && skill_sum "$OWN/.agents/skills/todo")
+sed "s/^todo .*/todo $old_todo_sum/" "$OWN/.agent-workspace/kit/skills.sum" > "$WORK/sums" && cp "$WORK/sums" "$OWN/.agent-workspace/kit/skills.sum"
+plain_up=$(own_ws upgrade)
+grep -q '^name: todo' "$OWN/.agents/skills/todo/SKILL.md" && ! printf '%s' "$plain_up" | grep -q 'skills/todo' &&
+  ok "workspace: an unedited skill takes the new version" || bad "workspace: an unedited skill takes the new version" "$plain_up"
+
 # --- Multi-repo workspaces ------------------------------------------------------
 export AGENT_KIT_STATE="$WORK/kit-state"
 WS="$WORK/ws"; mkdir -p "$WS"
