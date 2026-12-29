@@ -3,6 +3,18 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.26.10
+
+- **`/chat-style direct` now asks for easy language**: common words, sentences
+  of about 20 words with one idea each, a short explanation of a technical term
+  on first use, and one word per meaning. The rule is in `chat-style.agentk.md`
+  and in the reminder sent with each prompt. `native` replies do not change.
+- **Session start with `CHAT_STYLE="direct"`** names the style file to read
+  instead of printing it. The full text took the output over the 10,000
+  characters Claude Code accepts from a hook, so the coding standard could be
+  cut too. The reminder sent with each prompt also names the file.
+- Upgrade with `agent-kit upgrade`; nothing else to do.
+
 ## 0.26.9
 
 Fixes for side effects of 0.26.7 and 0.26.8:
