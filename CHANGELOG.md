@@ -3,6 +3,20 @@
 Each entry says what changed and what a repo must do when it upgrades
 (`agent-kit upgrade`). Versions follow `VERSION`.
 
+## 0.27.0
+
+- **`/chat-style flight`**: replies that teach, in simple English (about 80% of
+  ASD-STE100): answer first, terms explained, an example, steps in order, no
+  quiz. The rules are in `chat-style-flight.agentk.md`. Set it for one chat, or
+  with `CHAT_STYLE="flight"` for a repo or workspace.
+- **Changed: `/chat-style` with no argument** asks which style to use. Before,
+  it turned on `direct`. Type `/chat-style direct` for the old behavior.
+- **`write-doc` skill (new)**: writes or improves a document by
+  `writing-style.agentk.md`. It changes one of the repo's own docs only when you
+  name the file and approve the change.
+- Upgrade with `agent-kit upgrade`. Before you set `CHAT_STYLE="flight"` for a
+  workspace, upgrade its repos too: an older kit reads `flight` as `native`.
+
 ## 0.26.10
 
 - **`/chat-style direct` now asks for easy language**: common words, sentences

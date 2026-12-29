@@ -18,6 +18,13 @@ check_upgrade_version() {
   }
 }
 
+chat_style_doc() {  # chat_style_doc <mode>: the name of its rules file; nothing for native
+  case "${1:-}" in
+    direct) echo chat-style.agentk.md ;;
+    flight) echo chat-style-flight.agentk.md ;;
+  esac
+}
+
 # parse_conf_file <file>: emit KEY=value lines from a config file. Supports
 # quoted values with optional trailing "# comment", unquoted values with
 # trailing spaces/comments trimmed (a # inside a word is kept), one missing

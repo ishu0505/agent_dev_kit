@@ -56,5 +56,6 @@ low cognitive load. Installed by agent_dev_kit; do not edit here.
 3. **Debug spiral**: after three failed fixes sharing an assumption, stop
    editing, name the assumption, and run or ask one diagnostic check.
 4. **Switching style**: `/chat-style native` (Codex `$chat-style native`)
-   turns direct mode off for this session; `/chat-style reset` restores the
-   repo or workspace setting.
+   turns direct mode off for this session, `/chat-style flight` gives fuller
+   replies that teach, and `/chat-style reset` restores the repo or
+   workspace setting.

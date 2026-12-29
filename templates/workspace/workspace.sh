@@ -654,7 +654,7 @@ cmd_init() {
   mkdir -p .agent-workspace/kit .agent-workspace/maps
   cp "$T/workspace/workspace.sh" "$T/workspace/ws-hook.sh" "$T/workspace/ws-goals.sh" \
     "$T/workspace/GOALS.md" "$T/workspace/GOAL.md" "$T/workspace/HANDOFF.md" \
-    "$T/kit/lib.sh" "$T/kit/chat-style.sh" "$T/kit/chat-style.agentk.md" "$T/kit/scope-warning.sh" "$T/kit/turn-state.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
+    "$T/kit/lib.sh" "$T/kit/chat-style.sh" "$T/kit/chat-style.agentk.md" "$T/kit/chat-style-flight.agentk.md" "$T/kit/scope-warning.sh" "$T/kit/turn-state.sh" "$T/kit/docs_reminder.py" "$T/kit/handoff.sh" "$T/kit/task.sh" "$T/kit/task.agentk.md" \
     "$T/kit/explain-standard.agentk.md" "$T/kit/writing-style.agentk.md" "$T/kit/coding-standard.agentk.md" \
     .agent-workspace/kit/
   echo "$kit" > .agent-workspace/kit/kit-path
@@ -915,10 +915,10 @@ cmd_check() {
       fi
       load_conf .agent-workspace/workspace.conf
       case "$CHAT_STYLE" in
-        ""|native|off|direct) exit 0 ;;
+        ""|native|off|direct|flight) exit 0 ;;
         *)
           echo "  FAIL  .agent-workspace/workspace.conf: CHAT_STYLE=\"$CHAT_STYLE\" is not a chat style"
-          echo "    fix: set CHAT_STYLE to \"native\" (default), \"direct\", \"off\", or \"\" in .agent-workspace/workspace.conf"
+          echo "    fix: set CHAT_STYLE to \"native\" (default), \"direct\", \"flight\", \"off\", or \"\" in .agent-workspace/workspace.conf"
           exit 1 ;;
       esac
     ) || failed=1

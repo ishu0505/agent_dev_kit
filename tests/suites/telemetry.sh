@@ -169,6 +169,35 @@ printf '%s' "$turn_a" | grep -q 'use common words (keep code names, paths and co
   ok "chat-style: direct asks for plain words and short sentences" ||
   bad "chat-style: direct asks for plain words and short sentences" "$turn_a"
 
+# Flight mode: each switch replaces the style before it, for every agent
+turn() { (cd "$CS" && printf '{"session_id":"fl-1","prompt":"%s"}' "$2" | sh .agents/kit/sessions.sh turn "$1"); }  # turn <agent> <prompt>
+flight_failed=""
+for switch in "flight:(flight):" "direct:(direct):" "flight:(flight):" "native:(native):" "flight:(flight):" "off:(native):"; do
+  for agent in claude codex; do
+    first=$(turn "$agent" "/chat-style ${switch%%:*}")
+    next=$(turn "$agent" "fix login")
+    for note in "$first" "$next"; do
+      [ "$(printf '%s' "$note" | grep -o 'agent-kit chat-style ([a-z]*):' | sort -u)" = "agent-kit chat-style ${switch#*:}" ] ||
+        flight_failed="$flight_failed $agent:$switch"
+    done
+  done
+done
+flight_note=$(turn claude "/chat-style flight")
+[ -z "$flight_failed" ] &&
+  printf '%s' "$flight_note" | grep -q 'replaces any other chat-style rules' &&
+  printf '%s' "$flight_note" | grep -q 'Full rules: .agents/kit/chat-style-flight.agentk.md' &&
+  [ -f "$CS/.agents/kit/chat-style-flight.agentk.md" ] &&
+  ok "chat-style: flight, direct and native replace each other" ||
+  bad "chat-style: flight, direct and native replace each other" "$flight_failed / $flight_note"
+
+# A bare /chat-style keeps the style: the skill asks which one to use
+bare_flight=$(turn claude "/chat-style")
+bare_native=$(cd "$CS" && printf '{"session_id":"bare-1","prompt":"/chat-style"}' | sh .agents/kit/sessions.sh turn claude)
+printf '%s' "$bare_flight" | grep -q 'agent-kit chat-style (flight):' &&
+  ! printf '%s' "$bare_native" | grep -q 'agent-kit chat-style (' &&
+  ok "chat-style: a bare /chat-style changes nothing by itself" ||
+  bad "chat-style: a bare /chat-style changes nothing by itself" "$bare_flight / $bare_native"
+
 # Prose mentioning /chat-style does not flip session state
 prose_b=$(cd "$CS" && printf '{"session_id":"sess-b","prompt":"why does /chat-style direct exist?"}' | sh .agents/kit/sessions.sh turn claude)
 [ "$(cd "$CS" && sh .agents/kit/chat-style.sh resolve --session sess-b)" = "$(printf 'native\tdefault')" ] &&
@@ -235,6 +264,23 @@ dir_ss_size=$(printf '%s' "$dir_ss" | wc -c | tr -d ' ')
   ok "chat-style: direct SessionStart output stays under 10,000 characters and names the rules file" ||
   bad "chat-style: direct SessionStart output stays under 10,000 characters and names the rules file" "size=$dir_ss_size"
 
+# The same for CHAT_STYLE="flight" in the config, including Cursor's rule and check.sh
+FL=$(variant flight_repo)
+printf '\nAGENTS_USED="claude cursor"\nCHAT_STYLE="flight"\n' >> "$FL/.agents/agent-kit.conf"
+flight_ss=$(cd "$FL" && printf '{"session_id":"f1"}' | sh .agents/kit/session-start.sh)
+flight_chk=$(cd "$FL" && sh .agents/kit/check.sh 2>&1)
+[ "$(printf '%s' "$flight_ss" | wc -c | tr -d ' ')" -lt 10000 ] &&
+  printf '%s' "$flight_ss" | grep -q 'flight chat style is active. Read .agents/kit/chat-style-flight.agentk.md before your first reply' &&
+  ! printf '%s' "$flight_ss" | grep -q 'kit/chat-style.agentk.md' &&
+  grep -q '@.agents/kit/chat-style-flight.agentk.md' "$FL/.cursor/rules/agent-kit.mdc" &&
+  ! printf '%s' "$flight_chk" | grep -q 'is not a chat style' &&
+  ok "chat-style: CHAT_STYLE=flight reaches SessionStart and Cursor, and check.sh accepts it" ||
+  bad "chat-style: CHAT_STYLE=flight reaches SessionStart and Cursor, and check.sh accepts it" "$flight_ss / $flight_chk"
+(cd "$FL" && printf '\nCHAT_STYLE="native"\n' >> .agents/agent-kit.conf && sh .agents/kit/wire.sh --quiet)
+[ ! -f "$FL/.cursor/rules/agent-kit.mdc" ] &&
+  ok "chat-style: going back to native removes Cursor's style rule" ||
+  bad "chat-style: going back to native removes Cursor's style rule"
+
 agy_override=$(cd "$CS" && printf '{"conversationId":"agy-1","lastUserInput":"/chat-style native","hookEventName":"PreInvocation","invocationNum":0}' | sh .agents/kit/agy-hook.sh turn)
 (cd "$CS" && sh .agents/kit/chat-style.sh set direct --session agy-1 >/dev/null)
 agy_step2=$(cd "$CS" && printf '{"conversationId":"agy-1","lastUserInput":"/chat-style native","hookEventName":"PreInvocation","invocationNum":2}' | sh .agents/kit/agy-hook.sh turn)
@@ -297,6 +343,20 @@ ext_inh=$(cd "$EXT_LINK" && AGENT_KIT_STATE="$WORK/.ak-state" sh .agents/kit/cha
   ! printf '%s\n' "$ws_dir_ss" | grep -q 'agent-kit \[beta\]: waiting items' &&
   ok "chat-style: workspace CHAT_STYLE=direct injects once, child & zero-copy linked repos inherit, and child native overrides in ws-hook" ||
   bad "chat-style: workspace CHAT_STYLE=direct injects once, child & zero-copy linked repos inherit, and child native overrides in ws-hook" "count=$ws_inj_count size=$ws_dir_size turn=$ws_dir_turn alpha=$alpha_inh beta=$beta_ovr ext=$ext_inh"
+
+printf '\nCHAT_STYLE="flight"\n' >> "$WS/.agent-workspace/workspace.conf"
+ws_fl_ss=$(cd "$WS" && printf '{"session_id":"ws-2"}' | sh .agent-workspace/kit/ws-hook.sh session-start 2>&1)
+ws_fl_turn=$(cd "$WS" && printf '{"session_id":"ws-2"}' | sh .agent-workspace/kit/chat-style.sh hook-turn)
+ws_fl_chk=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh check alpha 2>&1 || true)
+printf '%s' "$ws_fl_ss" | grep -q 'flight chat style is active. Read .agent-workspace/kit/chat-style-flight.agentk.md' &&
+  printf '%s' "$ws_fl_turn" | grep -q 'Full rules: .agent-workspace/kit/chat-style-flight.agentk.md' &&
+  [ -f "$WS/.agent-workspace/kit/chat-style-flight.agentk.md" ] &&
+  [ "$(cd "$WS/alpha" && sh .agents/kit/chat-style.sh configured)" = "$(printf 'flight\tworkspace')" ] &&
+  [ "$(cd "$WS/beta" && sh .agents/kit/chat-style.sh configured)" = "$(printf 'native\trepo')" ] &&
+  [ "$(cd "$EXT_LINK" && AGENT_KIT_STATE="$WORK/.ak-state" sh .agents/kit/chat-style.sh configured)" = "$(printf 'flight\tworkspace')" ] &&
+  ! printf '%s' "$ws_fl_chk" | grep -q 'is not a chat style' &&
+  ok "chat-style: workspace CHAT_STYLE=flight reaches the root, child and linked repos" ||
+  bad "chat-style: workspace CHAT_STYLE=flight reaches the root, child and linked repos" "$ws_fl_ss / $ws_fl_turn / $ws_fl_chk"
 
 printf '\nCHAT_STYLE="on"\n' >> "$WS/.agent-workspace/workspace.conf"
 ws_bad_chk=$(cd "$WS" && sh .agent-workspace/kit/workspace.sh check alpha 2>&1 || true)

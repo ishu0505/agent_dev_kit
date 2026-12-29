@@ -86,9 +86,9 @@ if [ "$std_status" = injected ] && [ -z "${AGENT_KIT_SKIP_STANDARD:-}" ]; then
   echo "agent-kit: this repo's coding standard ($standard) follows. Apply it whenever you plan or write code."
   tr -d '\r' < "$standard"
 fi
-chat_doc=.agents/kit/chat-style.agentk.md
-if [ "$chat_mode" = direct ] && [ -z "${AGENT_KIT_SKIP_CHAT_STYLE:-}" ] && [ -f "$chat_doc" ]; then
+chat_doc=".agents/kit/$(chat_style_doc "$chat_mode")"
+if [ "$chat_mode" != native ] && [ -z "${AGENT_KIT_SKIP_CHAT_STYLE:-}" ] && [ -f "$chat_doc" ]; then
   # Claude Code cuts hook output over 10,000 characters, so name the file only.
-  echo "agent-kit: direct chat style is active. Read $chat_doc before your first reply and apply it to every reply in this session unless overridden with /chat-style native."
+  echo "agent-kit: $chat_mode chat style is active. Read $chat_doc before your first reply and apply it to every reply in this session unless overridden with /chat-style native."
 fi
 exit 0

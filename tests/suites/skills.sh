@@ -24,6 +24,14 @@ awk '/id="quiz-data"/ { on = 1; next } on && /<\/script>/ { exit } on { print }'
   grep -q 'data-sim-step' "$SKEL" &&
   ok "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links" || bad "explain-d-in skeleton: valid quiz and Before/After diff sim-data JSON with hunk links"
 
+# --- write-doc -----------------------------------------------------------------
+[ -f "$R/.agents/skills/write-doc/SKILL.md" ] && [ -f "$R/.claude/skills/write-doc/SKILL.md" ] &&
+  grep -q '^name: write-doc$' "$R/.agents/skills/write-doc/SKILL.md" &&
+  grep -q 'writing-style.agentk.md' "$R/.agents/skills/write-doc/SKILL.md" &&
+  grep -q '`write-doc`' "$R/.agents/kit/writing-style.agentk.md" &&
+  ok "write-doc: installed for every agent, and it and the writing standard name each other" ||
+  bad "write-doc: installed for every agent, and it and the writing standard name each other"
+
 # --- On-request simulator, pod, contract & architecture skills ---
 for skill in chat-style orca orca-pod orca-dig pod-add contract-map organize-braindump reframe sharpen arch-emulator; do
   [ -f "$R/.agents/skills/$skill/SKILL.md" ] && [ -f "$R/.claude/skills/$skill/SKILL.md" ] &&

@@ -140,10 +140,10 @@ EOF
     echo "agent-kit workspace: the coding standard ($std_path) follows. Apply it whenever you plan or write code in a repo that has the kit."
     tr -d '\r' < "$std_path"
   fi
-  chat_doc=.agent-workspace/kit/chat-style.agentk.md
-  if [ "$chat_mode" = direct ] && [ -f "$chat_doc" ]; then
+  chat_doc=".agent-workspace/kit/$(. .agent-workspace/kit/lib.sh && chat_style_doc "$chat_mode")"
+  if [ "$chat_mode" != native ] && [ -f "$chat_doc" ]; then
     # Claude Code cuts hook output over 10,000 characters, so name the file only.
-    echo "agent-kit workspace: direct chat style is active. Read $chat_doc before your first reply and apply it to every reply in this session unless overridden with /chat-style native."
+    echo "agent-kit workspace: $chat_mode chat style is active. Read $chat_doc before your first reply and apply it to every reply in this session unless overridden with /chat-style native."
   fi
   reminder --baseline >/dev/null
   if [ -d .agent-workspace/work ]; then

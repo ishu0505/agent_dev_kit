@@ -1,6 +1,6 @@
 # Todo
 
-Next ID: 28
+Next ID: 29
 
 <!-- Ideas and follow-ups for a later session, one block per item. The todo
 skill writes this file with sh .agents/kit/todo.sh (add, list, show, set,
@@ -57,3 +57,13 @@ From: user idea; review of [ayghri/i-have-adhd](https://github.com/ayghri/i-have
 Refs: `PLAN.agentk.md`, `templates/kit/turn-state.sh`, `templates/kit/task.sh`, `templates/kit/task.agentk.md`, `templates/kit/handoff.sh`, `templates/kit/stop-hook.sh`, `templates/workspace/workspace.conf`, `templates/config/agent-kit.conf`
 
 State: still in discussion (`Status: open`). Broadcast a deterministic 4-bullet update (`Now`, `Done`, `Proof`, `Need you`) tagged with `[host · ws · repo (branch)]` every ~10 minutes during long-running tasks to one or multiple platforms at once (`NOTIFY_TARGETS` at workspace or repo level; secrets kept local out of git). Support built-in POSIX `curl` (Telegram, Slack, Discord, `ntfy`, `n8n` JSON webhook hub for WhatsApp/multi-server routing) plus optional `Apprise` CLI pass-through, while pairing with external open-source bridges (`OpenACP`, `Takopi`, `Happy`, or `T-021`) if 2-way remote control is wanted. See [the refined discussion notes in PLAN.agentk.md](PLAN.agentk.md#t-027-add-10-minute-4-bullet-progress-notifier-for-long-running-agent-tasks).
+
+## T-028: Add /chat-style flight, a style picker and a /write-doc skill
+
+Category: task
+Status: doing
+Added: 2026-12-29
+From: user idea
+Refs: `PLAN.agentk.md`, `templates/kit/chat-style.sh`, `templates/kit/writing-style.agentk.md`, `templates/kit/explain-standard.agentk.md`, `templates/skills/chat-style/`
+
+See [the plan](PLAN.agentk.md#t-028-add-chat-style-flight-a-style-picker-and-a-write-doc-skill).
