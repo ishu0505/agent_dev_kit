@@ -375,6 +375,11 @@ printf '%s' "$pick_turn" | grep -q 'chat-style session: tab-a' &&
   [ "$(cd "$PICK" && sh .agents/kit/chat-style.sh resolve --session tab-b)" = "$(printf 'native\tdefault')" ] &&
   ok "chat-style: the style question sets the tab that asked, not the last one used" ||
   bad "chat-style: the style question sets the tab that asked, not the last one used" "$pick_turn"
+(cd "$PICK" && CLAUDE_CODE_SESSION_ID=tab-a CODEX_THREAD_ID=codex-in-claude sh .agents/kit/chat-style.sh set direct >/dev/null)
+[ "$(cd "$PICK" && sh .agents/kit/chat-style.sh resolve --session codex-in-claude)" = "$(printf 'direct\tsession')" ] &&
+  [ "$(cd "$PICK" && sh .agents/kit/chat-style.sh resolve --session tab-a)" = "$(printf 'flight\tsession')" ] &&
+  ok "chat-style: Codex started from a Claude shell sets its own style" ||
+  bad "chat-style: Codex started from a Claude shell sets its own style"
 pick_ws=$(cd "$WS" && printf '\nSESSION_BANNER="off"\nCHAT_STYLE="native"\n' >> .agent-workspace/workspace.conf &&
   printf '{"session_id":"ws-pick","prompt":"/chat-style"}' | sh .agent-workspace/kit/ws-hook.sh turn)
 printf '%s' "$pick_ws" | grep -q 'chat-style session: ws-pick' &&

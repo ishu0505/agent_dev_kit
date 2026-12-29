@@ -18,7 +18,7 @@ Each entry says what changed and what a repo must do when it upgrades
   the same name as a kit skill. The kit now records what it installs at the
   workspace root (`.agent-workspace/kit/skills.sum`), keeps what you wrote or
   edited, and says so. On the first upgrade it saves older copies in
-  `.agent-workspace/replaced-skills/`.
+  `.agent-workspace/replaced-skills/`. A stopped upgrade can be run again.
 - **Fixed: a chat keeps its style while you use it.** The kit forgot it 7 days
   after the last switch, even in a chat you used every day.
 - **Fixed: `/chat-style` binds to the right tab** in Claude Code when

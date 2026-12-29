@@ -598,69 +598,116 @@ write_new() {
 # recorded what it installs there. Never add a newer skill to this list.
 UNRECORDED_SKILLS="arch-emulator architect blast-radius catch-up chat-style contract-map correct docs-sync explain-d-ez explain-d-in explain-diff force-learn force-learn-deep formal-verify handoff interrogate learning-docs lineage orca orca-dig orca-pod organize-braindump pod-add portfolio-update refactor reframe repo-md-sync scaffold sharpen todo use-adkit wrap-up ws-goals"
 
-sync_workspace_skills() {  # install kit skills at the workspace root (.agents/skills + .claude/skills)
-  src_skills="$1"
-  sums=.agent-workspace/kit/skills.sum  # <skill> <fingerprint of what the kit installed>
-  old_version=$(tr -d '\r\n' < .agent-workspace/kit/VERSION 2>/dev/null)
-  backup=".agent-workspace/replaced-skills/$old_version"
-  mkdir -p .agents/skills
-  : > "$sums.tmp"
-  for skill in "$src_skills"/*/; do
-    [ -d "$skill" ] || continue
-    sname=$(basename "$skill")
-    dest=".agents/skills/$sname"
-    kit_sum=$(skill_sum "$skill") || die "cannot read the kit skill $sname" "check the files in $skill"
-    if [ -d "$dest" ]; then
-      current=$(skill_sum "$dest") || die "cannot read $dest" "check that its files are readable"
-      installed=""
-      [ -f "$sums" ] && installed=$(awk -v name="$sname" '$1 == name { print $2; exit }' "$sums")
-      if [ "$current" != "$kit_sum" ] && [ "$current" != "$installed" ]; then
-        unrecorded=no
-        if [ -n "$old_version" ] && [ ! -f "$sums" ]; then
-          case " $UNRECORDED_SKILLS " in *" $sname "*) unrecorded=yes ;; esac
-        fi
-        if [ "$unrecorded" = no ]; then
-          [ -z "$installed" ] || echo "$sname $installed" >> "$sums.tmp"
-          echo "NOTE kept $dest: it is yours, or you edited it. The kit's version is in $skill"
-          continue
-        fi
-        # Most likely an older kit copy, but an edit cannot be ruled out: keep it.
-        rm -rf "$backup/$sname"
-        mkdir -p "$backup" && cp -R "$dest" "$backup/$sname" || die "cannot save $dest to $backup" "check free space and permissions"
-        echo "saved the old $dest in $backup/ (delete it if you never edited that skill)"
-      fi
-    fi
-    rm -rf "$dest"
-    cp -R "${skill%/}" "$dest"
-    echo "$sname $kit_sum" >> "$sums.tmp"
+WS_SKILL_SUMS=.agent-workspace/kit/skills.sum  # <skill> <fingerprint installed> [<the one it replaced>]
+WS_NEW_SKILL=.agent-workspace/new-skill.tmp
+WS_OLD_SKILL=.agent-workspace/old-skill.tmp
+
+older_than_records() {  # older_than_records <version>: a kit before 0.27 recorded no workspace skills
+  case "$1" in 0.[0-9].*|0.1[0-9].*|0.2[0-6].*) return 0 ;; esac
+  return 1
+}
+
+skill_is_unedited() {  # skill_is_unedited <name> <fingerprint>: the kit installed exactly this
+  [ -f "$WS_SKILL_SUMS" ] || return 1
+  tr -d '\r' < "$WS_SKILL_SUMS" |
+    awk -v name="$1" -v sum="$2" '$1 == name && ($2 == sum || $3 == sum) { found = 1 } END { exit !found }'
+}
+
+record_skill() {  # record_skill <name> <new fingerprint> <replaced fingerprint, or empty>
+  {
+    [ ! -f "$WS_SKILL_SUMS" ] || tr -d '\r' < "$WS_SKILL_SUMS" | awk -v name="$1" '$1 != name'
+    echo "$1 $2 $3"
+  } > "$WS_SKILL_SUMS.tmp" && mv "$WS_SKILL_SUMS.tmp" "$WS_SKILL_SUMS" ||
+    die "cannot write $WS_SKILL_SUMS" "check free space and permissions"
+}
+
+save_replaced_skill() {  # save_replaced_skill <folder> <version>: move it away; never over an earlier copy
+  saved_base=".agent-workspace/replaced-skills/${2:-unknown}/${1##*/}"
+  saved=$saved_base
+  copy_number=2
+  while [ -e "$saved" ] || [ -L "$saved" ]; do
+    saved="$saved_base-$copy_number"
+    copy_number=$((copy_number + 1))
   done
-  mv "$sums.tmp" "$sums"
-  if [ -d .claude/skills ] && [ ! -L .claude/skills ]; then
-    mkdir -p .claude/skills
-    for skill in .agents/skills/*/; do
-      [ -d "$skill" ] || continue
-      sname=${skill%/}; sname=${sname##*/}
-      dest=".claude/skills/$sname"
-      if [ -e "$dest" ] && [ ! -f "$dest/.agent-kit" ]; then continue; fi
-      rm -rf "$dest"
-      cp -R "${skill%/}" "$dest"
-      : > "$dest/.agent-kit"
-    done
-  else
-    mkdir -p .claude
-    rm -rf .claude/skills
-    ln -s ../.agents/skills .claude/skills 2>/dev/null || true
-    if [ ! -L .claude/skills ]; then
-      rm -rf .claude/skills
-      mkdir -p .claude/skills
-      for skill in .agents/skills/*/; do
-        [ -d "$skill" ] || continue
-        sname=${skill%/}; sname=${sname##*/}
-        cp -R "${skill%/}" ".claude/skills/$sname"
-        : > ".claude/skills/$sname/.agent-kit"
-      done
+  mkdir -p "${saved_base%/*}" && mv "$1" "$saved" || die "cannot move $1 to $saved" "check free space and permissions"
+  echo "saved the old $1 as $saved (delete it if you never edited that skill)"
+}
+
+put_skill() {  # put_skill <source folder> <dest> [<marker text>]: a full copy first, then the swap
+  rm -rf "$WS_NEW_SKILL" "$WS_OLD_SKILL"
+  cp -R "${1%/}" "$WS_NEW_SKILL" || die "cannot copy ${1%/}" "check free space and permissions, then run this again"
+  if [ -n "${3:-}" ]; then echo "$3" > "$WS_NEW_SKILL/.agent-kit" || die "cannot write the marker for $2" "check free space"; fi
+  # Two renames, so a stopped run never leaves half a skill behind.
+  if [ -d "$2" ]; then
+    mv "$2" "$WS_OLD_SKILL" || die "cannot replace $2" "check permissions, then run this again"
+  fi
+  mv "$WS_NEW_SKILL" "$2" || die "cannot put $2 in place" "check permissions, then run this again"
+  rm -rf "$WS_OLD_SKILL"
+}
+
+sync_one_skill() {  # sync_one_skill <kit skill folder> <version installed before>
+  sname=$(basename "$1")
+  dest=".agents/skills/$sname"
+  kept="NOTE kept $dest: it is yours, or you edited it. The kit's version is in $1"
+  kit_sum=$(skill_sum "$1") || die "cannot read the kit skill $sname" "check the files in $1"
+  current=""
+  # The kit installs plain folders only, so a link or a file is the owner's.
+  if [ -L "$dest" ] || { [ -e "$dest" ] && [ ! -d "$dest" ]; }; then
+    echo "$kept"
+    return 0
+  fi
+  if [ -d "$dest" ]; then
+    current=$(skill_sum "$dest") || die "cannot read $dest" "check that its files are readable"
+    if [ "$current" != "$kit_sum" ] && ! skill_is_unedited "$sname" "$current"; then
+      # An older kit left no record of its copy: replace it, but save it first.
+      case " $UNRECORDED_SKILLS " in *" $sname "*) from_old_kit=yes ;; *) from_old_kit=no ;; esac
+      if [ "$from_old_kit" = no ] || ! older_than_records "$2" ||
+         { [ -f "$WS_SKILL_SUMS" ] && grep -q "^$sname " "$WS_SKILL_SUMS"; }; then
+        echo "$kept"
+        return 0
+      fi
+      save_replaced_skill "$dest" "$2"
+      current=""
     fi
   fi
+  [ "$current" = "$kit_sum" ] && { record_skill "$sname" "$kit_sum" ""; return 0; }
+  # Record both sides before the swap: a stopped run must not make either look edited.
+  record_skill "$sname" "$kit_sum" "$current"
+  put_skill "$1" "$dest"
+}
+
+mirror_skills() {  # mirror_skills <version installed before>: copies in .claude/skills, where links do not work
+  for skill in .agents/skills/*/; do
+    [ -d "$skill" ] || continue
+    sname=${skill%/}; sname=${sname##*/}
+    mirror=".claude/skills/$sname"
+    if { [ -e "$mirror" ] || [ -L "$mirror" ]; } && [ ! -f "$mirror/.agent-kit" ]; then continue; fi
+    source_sum=$(skill_sum "$skill") || die "cannot read $skill" "check that its files are readable"
+    if [ -d "$mirror" ]; then
+      mirror_sum=$(skill_sum "$mirror") || die "cannot read $mirror" "check that its files are readable"
+      if [ "$mirror_sum" != "$source_sum" ] && [ "$mirror_sum" != "$(tr -d '\r\n' < "$mirror/.agent-kit")" ]; then
+        save_replaced_skill "$mirror" "${1:-unknown}/claude"
+      fi
+    fi
+    put_skill "$skill" "$mirror" "$source_sum"
+  done
+}
+
+sync_workspace_skills() {  # install kit skills at the workspace root (.agents/skills + .claude/skills)
+  old_version=""
+  [ ! -f .agent-workspace/kit/VERSION ] || old_version=$(tr -d '\r\n' < .agent-workspace/kit/VERSION)
+  mkdir -p .agents/skills .claude
+  for kit_skill in "$1"/*/; do
+    [ -d "$kit_skill" ] || continue
+    sync_one_skill "$kit_skill" "$old_version"
+  done
+  if [ ! -d .claude/skills ] || [ -L .claude/skills ]; then
+    rm -rf .claude/skills
+    ln -s ../.agents/skills .claude/skills 2>/dev/null || true
+    # Git Bash on Windows makes a plain copy instead of a link: start clean.
+    [ -L .claude/skills ] || { rm -rf .claude/skills; mkdir -p .claude/skills; }
+  fi
+  [ -L .claude/skills ] || mirror_skills "$old_version"
   echo "updated .agents/skills/ (workspace skills, linked to .claude/skills)"
 }
 

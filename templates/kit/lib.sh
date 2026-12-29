@@ -26,7 +26,7 @@ chat_style_doc() {  # chat_style_doc <mode>: the name of its rules file; nothing
 }
 
 skill_checksums() {  # skill_checksums: one cksum line per file below this folder, in byte order
-  files=$(find . -type f) || return 1
+  files=$(find . -type f ! -name .agent-kit) || return 1  # .agent-kit: the kit's own marker
   printf '%s\n' "$files" | LC_ALL=C sort | (
     set --
     while IFS= read -r file; do
@@ -48,13 +48,19 @@ skill_sum() (  # skill_sum <skill folder>: one fingerprint of all its files
     exit 1
   }
   # Keep the old path/CRC/size stream byte for byte for existing skills.sum files.
-  printf '%s\n' "$checksums" | LC_ALL=C awk '
-    NF {
-      checksum = $1 " " $2
-      sub(/^[0-9]+ [0-9]+ /, "")
-      print $0 " " checksum
-    }
-  ' | cksum | cut -d' ' -f1
+  # Links add lines only when there are some: the kit ships none.
+  {
+    printf '%s\n' "$checksums" | LC_ALL=C awk '
+      NF {
+        checksum = $1 " " $2
+        sub(/^[0-9]+ [0-9]+ /, "")
+        print $0 " " checksum
+      }
+    '
+    find . -type l | LC_ALL=C sort | while IFS= read -r link; do
+      printf '%s -> %s\n' "$link" "$(ls -ld "$link" | sed 's/.* -> //')"
+    done
+  } | cksum | cut -d' ' -f1
 )
 
 # parse_conf_file <file>: emit KEY=value lines from a config file. Supports

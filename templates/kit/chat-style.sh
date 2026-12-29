@@ -209,7 +209,8 @@ record_last_session() {  # record_last_session <id>
 }
 
 env_session_id() {  # env_session_id: first non-empty session env var
-  for cand in "${AGENT_KIT_SESSION_ID:-}" "${CLAUDE_CODE_SESSION_ID:-}" "${CLAUDE_SESSION_ID:-}" "${CODEX_THREAD_ID:-}"; do
+  # CLAUDE_CODE_SESSION_ID last: a Codex started from a Claude shell inherits it.
+  for cand in "${AGENT_KIT_SESSION_ID:-}" "${CLAUDE_SESSION_ID:-}" "${CODEX_THREAD_ID:-}" "${CLAUDE_CODE_SESSION_ID:-}"; do
     clean_cand=$(sanitize_sid "$cand")
     if [ -n "$clean_cand" ]; then printf '%s' "$clean_cand"; return 0; fi
   done

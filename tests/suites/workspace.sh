@@ -17,11 +17,11 @@ grep -qx MINE "$OWN/.agents/skills/write-doc/SKILL.md" && [ -f "$OWN/.agents/ski
   bad "workspace: init and upgrade keep a skill the owner wrote or edited, and say so" "$own_init / $own_up"
 # A workspace from a kit that recorded nothing: old copies are replaced, but saved.
 rm "$OWN/.agent-workspace/kit/skills.sum"; echo 0.26.10 > "$OWN/.agent-workspace/kit/VERSION"
-old_up=$(own_ws upgrade)
+old_up=$(own_ws upgrade); again_up=$(own_ws upgrade)
 grep -qx MINE "$OWN/.agents/skills/write-doc/SKILL.md" &&
   ! grep -q 'my step' "$OWN/.agents/skills/todo/SKILL.md" &&
   grep -q 'my step' "$OWN/.agent-workspace/replaced-skills/0.26.10/todo/SKILL.md" &&
-  grep -q '^todo [0-9]' "$OWN/.agent-workspace/kit/skills.sum" &&
+  grep -q '^todo [0-9]' "$OWN/.agent-workspace/kit/skills.sum" && ! printf '%s' "$again_up" | grep -q 'saved the old' &&
   ok "workspace: the first recorded upgrade saves what it replaces, and keeps a skill older kits never had" ||
   bad "workspace: the first recorded upgrade saves what it replaces, and keeps a skill older kits never had" "$old_up"
 # A newer kit replaces an unedited copy without a backup.
@@ -31,6 +31,51 @@ sed "s/^todo .*/todo $old_todo_sum/" "$OWN/.agent-workspace/kit/skills.sum" > "$
 plain_up=$(own_ws upgrade)
 grep -q '^name: todo' "$OWN/.agents/skills/todo/SKILL.md" && ! printf '%s' "$plain_up" | grep -q 'skills/todo' &&
   ok "workspace: an unedited skill takes the new version" || bad "workspace: an unedited skill takes the new version" "$plain_up"
+
+# A stopped upgrade: nothing the owner wrote is lost, and the next run repairs the rest.
+STOP="$WORK/stopped_ws"; mkdir -p "$STOP" "$WORK/badcp"
+stop_ws() { (cd "$STOP" && AGENT_KIT_STATE="$WORK/.ak-stop" sh "$KIT/templates/workspace/workspace.sh" "$@" 2>&1); }  # stop_ws <command>
+stop_first=$(stop_ws init)
+rm "$STOP/.agent-workspace/kit/skills.sum"; echo 0.26.10 > "$STOP/.agent-workspace/kit/VERSION"
+echo "- my step" >> "$STOP/.agents/skills/todo/SKILL.md"
+real_cp=$(command -v cp)
+cat > "$WORK/badcp/cp" <<EOF
+#!/bin/sh
+case "\$*" in
+  *skills/use-adkit*new-skill.tmp) mkdir -p .agent-workspace/new-skill.tmp; echo partial > .agent-workspace/new-skill.tmp/SKILL.md; exit 1 ;;
+esac
+exec "$real_cp" "\$@"
+EOF
+chmod +x "$WORK/badcp/cp"
+echo "old kit text" >> "$STOP/.agents/skills/use-adkit/SKILL.md"
+if (PATH="$WORK/badcp:$PATH"; export PATH; stop_ws upgrade > "$WORK/stopped.log"); then stop_rc=0; else stop_rc=1; fi
+stop_version=$(cat "$STOP/.agent-workspace/kit/VERSION")
+stop_again=$(stop_ws upgrade)
+[ "$stop_rc" = 1 ] && [ "$stop_version" = 0.26.10 ] &&
+  [ "$(grep -rl 'my step' "$STOP/.agent-workspace/replaced-skills" | wc -l | tr -d ' ')" = 1 ] &&
+  [ "$(cksum < "$STOP/.agents/skills/use-adkit/SKILL.md")" = "$(cksum < "$KIT/templates/skills/use-adkit/SKILL.md")" ] &&
+  ! printf '%s' "$stop_again" | grep -q 'NOTE kept' &&
+  ok "workspace: a stopped upgrade loses nothing, and the next run finishes it" ||
+  bad "workspace: a stopped upgrade loses nothing, and the next run finishes it" "rc=$stop_rc version=$stop_version / $(cat "$WORK/stopped.log") / $stop_again"
+
+# Files, links and .claude/skills copies that the owner made are kept or saved too.
+ODD="$WORK/odd_ws"; mkdir -p "$ODD/.agents/skills" "$ODD/.claude/skills"
+odd_ws() { (cd "$ODD" && AGENT_KIT_STATE="$WORK/.ak-odd" sh "$KIT/templates/workspace/workspace.sh" "$@" 2>&1); }  # odd_ws <command>
+echo "my notes" > "$ODD/.agents/skills/write-doc"
+odd_init=$(odd_ws init)
+echo "claude edit" >> "$ODD/.claude/skills/todo/SKILL.md"
+odd_up=$(odd_ws upgrade)
+grep -qx 'my notes' "$ODD/.agents/skills/write-doc" && ! printf '%s' "$odd_init" | grep -q 'No such file' &&
+  grep -rq 'claude edit' "$ODD/.agent-workspace/replaced-skills" && ! grep -q 'claude edit' "$ODD/.claude/skills/todo/SKILL.md" &&
+  ok "workspace: a file at a skill's path is kept, and an edited .claude/skills copy is saved" ||
+  bad "workspace: a file at a skill's path is kept, and an edited .claude/skills copy is saved" "$odd_init / $odd_up"
+if ln -s ../../../notes.md "$ODD/.agents/skills/todo/notes.md" 2>/dev/null && [ -L "$ODD/.agents/skills/todo/notes.md" ]; then
+  plain_todo=$(. "$KIT/templates/kit/lib.sh" && skill_sum "$KIT/templates/skills/todo")
+  linked_todo=$(. "$KIT/templates/kit/lib.sh" && skill_sum "$ODD/.agents/skills/todo")
+  odd_link=$(odd_ws upgrade)
+  [ "$plain_todo" != "$linked_todo" ] && [ -L "$ODD/.agents/skills/todo/notes.md" ] && printf '%s' "$odd_link" | grep -q 'NOTE kept .agents/skills/todo' &&
+    ok "workspace: a link added to a kit skill counts as an edit" || bad "workspace: a link added to a kit skill counts as an edit" "$odd_link"
+fi
 
 # --- Multi-repo workspaces ------------------------------------------------------
 export AGENT_KIT_STATE="$WORK/kit-state"
