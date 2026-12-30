@@ -5,7 +5,8 @@ Kit `0.21.0` shipped `T-011`, `T-012`, `T-013` and `T-015`
 `0.22.3` shipped `T-016` (`docs/plans/T-016-workspace-batch-commands.agentk.md`);
 kit `0.23.0` shipped `T-017` (`docs/plans/T-017-orca-simulation-world.agentk.md`);
 kit `0.24.0` shipped `T-018` (`docs/plans/T-018-orca-visual-v2.agentk.md`);
-kit `0.26.8` shipped `T-026` (three-level `CHAT_STYLE` + `chat-style` skill; see `CHANGELOG.md`).
+kit `0.26.8` shipped `T-026` (three-level `CHAT_STYLE` + `chat-style` skill; see `CHANGELOG.md`);
+kit `0.27.0` shipped `T-028` (`/chat-style flight`, the style picker and `write-doc`; see `CHANGELOG.md`).
 `T-025` (the learning tutor) moved to the separate
 [pair-tutor](https://github.com/ishu0505/pair-tutor) repo, with a copy of the old tutor.
 Add the next todo's section here when work starts.
@@ -71,15 +72,6 @@ When any repo or multi-repo workspace running `agent_dev_kit` (across multiple s
 5. **Scope boundary vs. 2-way remote agent control**:
    - Keep `T-027` in `agent_dev_kit` focused on **1-way universal ground-truth status & blocker alerts** across Claude Code, Codex, Gemini CLI, and Antigravity.
    - For **2-way remote chat control and mobile Allow/Deny buttons** across multiple servers, pair or integrate with existing open-source bridges instead of building a PTY chat daemon inside `agent_dev_kit`: **OpenACP** (`@openacp/cli`, multi-agent Telegram/Slack/Discord via ACP), **Takopi** (`banteg/takopi`, Telegram + worktrees for Claude/Codex), **Happy** (`slopus/happy`, E2E mobile/web supervisor), or the standalone `T-021` (`artemis-arma`) approval service.
-
-## T-028: Add /chat-style flight, a style picker and a /write-doc skill
-
-In progress. See [T-028 in the todo list](TODO.agentk.md#t-028-add-chat-style-flight-a-style-picker-and-a-write-doc-skill).
-
-1. `/chat-style flight`: a third style next to `direct` and `native`, for one chat, a repo or a workspace. It uses the 80% ASD-STE100 rules without the quiz.
-2. `/chat-style` with no argument asks which style to use, instead of turning on `direct`.
-3. `write-doc`: a skill that writes or improves a document by the writing standard. It changes one of the repo's own docs only after the user names it and says yes.
-4. Dropped: an `adk` chat style. Most of the writing standard is about files and code comments, and its language rules are close to `flight`.
 
 ## Later
 
